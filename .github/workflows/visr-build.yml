@@ -104,7 +104,7 @@ jobs:
       - name: Source bundle (what VISR running from source updates from)
         run: python tools/make_bundle.py dist/VISR-src.zip
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: VISR-windows
           path: |
@@ -153,7 +153,7 @@ jobs:
             echo "Xvfb/xdotool not installed on this runner: skipping the end-to-end test"
           fi
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: VISR-linux
           path: |
