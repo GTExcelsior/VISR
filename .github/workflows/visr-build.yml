@@ -204,6 +204,10 @@ jobs:
           if (Test-Path $out) { Remove-Item -Recurse -Force $out }
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item (Join-Path $art "VISR-windows\*") $out
+          # never publish a half-empty branch if the artifacts didn't arrive as expected
+          foreach ($need in "VISR.exe", "VISR.exe.sha256", "VISR-src.zip", "VISR-src.zip.sha256") {
+            if (-not (Test-Path (Join-Path $out $need))) { throw "$need is missing from the Windows build artifact: nothing published" }
+          }
           $linux = Join-Path $art "VISR-linux"
           if (Test-Path $linux) { Copy-Item (Join-Path $linux "*") $out } else { Write-Warning "No Linux build this time" }
           $readme = "VISR builds from $env:GITHUB_SHA. VISR-src.zip = run from source on Windows or Linux (recommended; drop it next to visr.py as VISR-new.zip to update), VISR.exe = Windows exe, VISR = Linux binary (x86-64, glibc 2.38+). This branch is overwritten on every build."
