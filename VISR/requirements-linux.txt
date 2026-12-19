@@ -1,4 +1,4 @@
-pynput==1.8.1
+pynput==1.8.2
 python-xlib>=0.33
 pystray==0.19.5
 pillow>=10
