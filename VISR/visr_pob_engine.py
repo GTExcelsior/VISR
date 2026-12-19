@@ -1,0 +1,296 @@
+"""Path of Building 2's own calculations inside VISR: "equipping this item gives +14% DPS,
++21 life, -10% cold resistance", computed by PoB exactly like its item tooltips.
+
+VISR runs PoB's Lua code (from the player's own PoB2 install, so it matches the PoB version that
+made their save) headless and read-only, in LuaJIT loaded through ctypes (visr_lua): on Windows the
+lua51.dll PoB ships, on Linux the system LuaJIT. It boots once
+in a background thread (several seconds) and answers each F2 in well under a second.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import logging
+import os
+import queue
+import sys
+import threading
+import time
+from pathlib import Path
+
+import visr_core as core
+
+log = logging.getLogger("visr")
+
+HEADLESS_DIR = core._resource("pob_headless")
+POB_FOLDER = "Path of Building Community (PoE2)"
+KEY_STATS = ("FullDPS", "CombinedDPS", "TotalDPS", "Life", "EnergyShield", "TotalEHP", "Mana", "Spirit",
+             "FireResist", "ColdResist", "LightningResist", "ChaosResist", "Evasion", "Armour",
+             "EffectiveMovementSpeedMod", "Str", "Dex", "Int")
+
+
+def _is_pob_dir(p: Path) -> bool:
+    return (p / "Launch.lua").is_file() and (p / "Modules" / "Calcs.lua").is_file()
+
+
+def install_candidates(cfg: dict) -> list[Path]:
+    if cfg.get("pob_install_dir"):
+        return [Path(os.path.expandvars(os.path.expanduser(cfg["pob_install_dir"])))]
+    home = Path.home()
+    out: list[Path] = []
+    if sys.platform == "win32":
+        for env in ("APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+            if os.environ.get(env):
+                out.append(Path(os.environ[env]) / POB_FOLDER)
+    else:  # PoB2 runs under Wine/Proton on Linux; its files sit inside the prefix
+        for pattern in (".wine/drive_c/users/*/AppData/Roaming/" + POB_FOLDER,
+                        ".local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/Roaming/" + POB_FOLDER,
+                        ".steam/steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/Roaming/" + POB_FOLDER,
+                        "Games/*/drive_c/users/*/AppData/Roaming/" + POB_FOLDER,
+                        ".local/share/bottles/bottles/*/drive_c/users/*/AppData/Roaming/" + POB_FOLDER):
+            out += [Path(p) for p in sorted(glob.glob(str(home / pattern)))]
+    for p in list(out):
+        out.append(p / "src")  # a source checkout keeps the Lua files in src/
+    # The patched PoB2 clone from pob2-fork/README.md, used when no installed PoB2 is found.
+    out.append(home / "PathOfBuilding-PoE2" / "src")
+    return out
+
+
+def find_pob_install(cfg: dict) -> Path | None:
+    for p in install_candidates(cfg):
+        if _is_pob_dir(p):
+            return p
+    return None
+
+
+def install_stamp(install: Path | None) -> float:
+    """Changes whenever PoB updates itself (it rewrites manifest.xml and its program files)."""
+    if not install:
+        return 0.0
+    stamps = []
+    for name in ("manifest.xml", "Launch.lua", "Modules/Calcs.lua"):
+        try:
+            stamps.append((install / name).stat().st_mtime)
+        except OSError:
+            pass
+    return max(stamps, default=0.0)
+
+
+class PobEngine:
+    """One worker thread owns the Lua runtime; other threads send it jobs."""
+
+    def __init__(self, cfg: dict) -> None:
+        self.cfg = cfg
+        self.state = "off"        # off / starting / ready / failed
+        self.error = ""
+        self.install: Path | None = None
+        self.jobs: queue.Queue = queue.Queue()
+        self.loaded_key = None
+        self.stamp = 0.0
+        self.lib_path = ""
+        self.swap_stats: dict | None = None
+        self.thread: threading.Thread | None = None
+
+    # ------------------------------------------------------------------ lifecycle
+    def start(self) -> None:
+        if self.state in ("starting", "ready") or self.cfg.get("pob_engine") is False:
+            return
+        self.install = find_pob_install(self.cfg)
+        if not self.install:
+            self.state, self.error = "failed", "Path of Building 2 install not found (set pob_install_dir)"
+            return
+        self.stamp = install_stamp(self.install)
+        self.state = "starting"
+        self.thread = threading.Thread(target=self._run, daemon=True, name="pob-engine")
+        self.thread.start()
+
+    def _run(self) -> None:
+        t0 = time.time()
+        try:
+            import visr_lua
+            import visr_luapatch
+            lib, self.lib_path = visr_lua.load_library(
+                visr_lua.library_candidates(self.install, self.cfg.get("luajit_path")))
+            lua = visr_lua.Lua(lib)
+            # PoB's own LuaJIT (Windows) parses PoB's syntax extensions itself; a stock LuaJIT
+            # (Linux) gets the Python rewriter. (Python callbacks into PoB's lua51.dll crash on
+            # Windows, so they're only set up where they're needed.)
+            if lua.execute("return loadstring('local x = 1 x += 1') and 'native' or 'stock'") == "stock":
+                lua.register("__visr_rewrite", visr_luapatch.rewrite)
+            lua.set_global("VISR_HEADLESS_DIR", str(HEADLESS_DIR).replace("\\", "/"))
+            lua.set_global("VISR_POB_ROOT", str(self.install).replace("\\", "/"))
+            lua.execute('dofile(VISR_HEADLESS_DIR .. "/visr_boot.lua")', "=visr_boot")
+            self.lua = lua
+            self.state = "ready"
+            log.info("PoB engine ready in %.1fs from %s (LuaJIT %s)", time.time() - t0, self.install, self.lib_path)
+        except Exception as exc:  # noqa: BLE001
+            self.state, self.error = "failed", " ".join(l for l in str(exc).replace("^1", "").replace("^0", "").replace("^8", "").splitlines() if l.strip() and not l.startswith("Press "))[:400]
+            log.warning("PoB engine failed to start: %s", self.error)
+            return
+        while True:
+            fn, args, box, done = self.jobs.get()
+            try:
+                box["result"] = fn(*args)
+            except Exception as exc:  # noqa: BLE001
+                box["error"] = str(exc).splitlines()[0][:300]
+            finally:
+                done.set()
+
+    def _call(self, fn, *args, timeout: float = 5.0):
+        if self.state != "ready":
+            raise RuntimeError(f"PoB engine {self.state}" + (f": {self.error}" if self.error else ""))
+        box: dict = {}
+        done = threading.Event()
+        self.jobs.put((fn, args, box, done))
+        if not done.wait(timeout):
+            raise TimeoutError("PoB engine took too long")
+        if "error" in box:
+            raise RuntimeError(box["error"])
+        return box.get("result")
+
+    # ------------------------------------------------------------------ jobs (run on the engine thread)
+    def _json_call(self, fname: str, arg: str):
+        out = self.lua.call("__visr_call", fname, arg)
+        return json.loads(out) if out else None
+
+    def _load(self, xml: str) -> dict:
+        return self._json_call("visr_load", xml)
+
+    def _compare(self, item_text: str) -> dict:
+        return self._json_call("visr_compare", item_text)
+
+    def outdated(self) -> bool:
+        """True once Path of Building has updated itself since this engine started."""
+        return self.state in ("ready", "failed") and bool(self.install) and install_stamp(self.install) > self.stamp
+
+    # ------------------------------------------------------------------ public API
+    def _equip(self, swaps_json: str) -> dict:
+        return self._json_call("visr_equip", swaps_json)
+
+    def ensure_loaded(self, pob: dict, swaps: list[dict] | None = None, timeout: float = 8.0) -> None:
+        """Load the PoB save (only when it or the swaps changed), then put in the items the player
+        marked as equipped in VISR since that save ("I equipped this")."""
+        swaps = swaps or []
+        key = (pob["path"], pob.get("mtime"), json.dumps(swaps, sort_keys=True))
+        if key == self.loaded_key:
+            return
+        xml = Path(pob["path"]).read_text(encoding="utf-8")
+        info = self._call(self._load, xml, timeout=timeout)
+        if not info or not info.get("ok"):
+            raise RuntimeError("PoB couldn't calculate this build")
+        self.swap_stats = None
+        if swaps:
+            res = self._call(self._equip, json.dumps([{"slot": s["slot_id"], "item": s["item"]} for s in swaps]),
+                             timeout=timeout)
+            self.swap_stats = res
+        self.loaded_key = key
+
+    def gear_report(self, pob: dict, swaps: list[dict] | None = None, timeout: float = 15.0) -> dict:
+        """What each equipped item's mods add to the build (vs a plain copy of its base)."""
+        self.ensure_loaded(pob, swaps, timeout=timeout)
+        return self._call(lambda: self._json_call("visr_gear_report", ""), timeout=timeout)
+
+    def compare(self, pob: dict, item_text: str, timeout: float = 4.0, swaps: list[dict] | None = None) -> dict:
+        """Compare the item against the PoB build (plus any VISR swaps)."""
+        self.ensure_loaded(pob, swaps, timeout=timeout + 4)
+        return self._call(self._compare, item_text, timeout=timeout)
+
+
+# --------------------------------------------------------------------------- prompt section
+def _num(v: float) -> str:
+    if v is None:
+        return "?"
+    a = abs(v)
+    if a >= 100 or v == int(v):
+        return f"{v:,.0f}"
+    return f"{v:.1f}" if a >= 10 else f"{v:.2f}"
+
+
+def changes_lines(changes: list[dict], limit: int = 14) -> list[str]:
+    def rank(c):
+        return (0 if c.get("stat") in KEY_STATS else 1, -abs(c.get("pct") or 0))
+    out = []
+    for c in sorted(changes, key=rank)[:limit]:
+        pct = f" ({c['pct']:+.1f}%)" if c.get("pct") is not None else ""
+        out.append(f"{c['label']} {_num(c['before'])} -> {_num(c['after'])}{pct}")
+    return out
+
+
+STAT_LABELS = {"Life": "Life", "EnergyShield": "Energy shield", "Mana": "Mana", "Spirit": "Spirit",
+               "FireResist": "Fire res", "ColdResist": "Cold res", "LightningResist": "Lightning res",
+               "ChaosResist": "Chaos res", "Evasion": "Evasion", "Armour": "Armour", "TotalEHP": "Effective HP",
+               "FullDPS": "Full DPS", "CombinedDPS": "Combined DPS", "Str": "Str", "Dex": "Dex", "Int": "Int"}
+
+
+def swap_stats_line(res: dict | None) -> str | None:
+    """PoB's key stats after the player's VISR swaps, as one line."""
+    stats = (res or {}).get("stats") or {}
+    if not stats:
+        return None
+    keys = [k for k in STAT_LABELS if k in stats]
+    if "FullDPS" in stats and "CombinedDPS" in keys:
+        keys.remove("CombinedDPS")
+    parts = [f"{STAT_LABELS[k]} {_num(stats[k])}" for k in keys]
+    return "PoB with these swaps: " + ", ".join(parts) + "."
+
+
+def compare_section(result: dict | None, error: str | None = None) -> list[str]:
+    if error:
+        return ["## Path of Building calculation", f"- Not available: {error}"]
+    if not result:
+        return []
+    if result.get("error"):
+        return ["## Path of Building calculation", f"- {result['error']}"]
+    lines = ["## Path of Building calculation (PoB's own engine, with the player's full build; trust these "
+             "numbers over estimates)"]
+    for r in result.get("results") or []:
+        where = r.get("slot") or "?"
+        what = (f"replacing {r['replacing']}" if r.get("replacing") else
+                r.get("action") or "empty slot")
+        ch = r.get("changes") or []
+        if not ch:
+            lines.append(f"- In {where} ({what}): no change to any stat PoB tracks.")
+        else:
+            lines.append(f"- In {where} ({what}): " + "; ".join(changes_lines(ch)) + ".")
+    if len(lines) == 1:
+        lines.append("- PoB found no slot this item can go in for this build.")
+    return lines
+
+
+def selftest(cfg: dict, out: Path) -> bool:
+    """Boot the engine against the player's PoB install and newest save, compare each equipped item
+    with itself (should change nothing) and write a report. Run as: VISR --pob-selftest"""
+    lines: list[str] = []
+    ok = False
+    try:
+        eng = PobEngine(cfg)
+        t0 = time.time()
+        eng.start()
+        while eng.state == "starting" and time.time() - t0 < 120:
+            time.sleep(0.2)
+        lines.append(f"install: {eng.install}")
+        lines.append(f"engine: {eng.state} {eng.error} ({time.time() - t0:.1f}s)")
+        lines.append(f"LuaJIT: {eng.lib_path or '-'}")
+        path = core.find_pob_build(cfg)
+        pob = core.load_pob_build(path) if path else None
+        lines.append(f"build: {path}")
+        if eng.state == "ready" and pob:
+            for slot, text in pob["slots"][:3]:
+                t1 = time.time()
+                r = eng.compare(pob, text, timeout=30)
+                lines.append(f"\n{slot} ({time.time() - t1:.2f}s):")
+                lines += compare_section(r)
+            ok = True
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"error: {exc}")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return ok
+
+
+def contribution_lines(report: dict | None) -> dict[str, str]:
+    """slot id -> "Hit DPS 1,275 -> 1,726 (+35.4%); Total Life 808 -> 860; ..." (plain base -> this item)."""
+    out = {}
+    for s in (report or {}).get("slots") or []:
+        ch = s.get("adds") or []
+        out[s["slot_id"]] = ("; ".join(changes_lines(ch, limit=8)) + ".") if ch else "almost nothing PoB tracks."
+    return out

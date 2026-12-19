@@ -1,0 +1,82 @@
+# Changelog
+
+Builds are named by commit. The tray tooltip shows which one you're running.
+
+## 2026-12-19
+- **Security: chat can no longer pose as the game's own log lines.** VISR reads your area and level from the game's `Client.txt`, which also records chat. A message from another player that quoted a line like "You have entered …" or "… is now level 100" was taken for the real thing: it could change the area, act and level VISR works from and put the sender's words into what Claude is told. Only lines the game itself wrote count now.
+- **Security hardening before going public:** the build and test jobs only get to read the repository (the publish job alone can write), no job leaves its token on disk, actions are pinned by commit, and the price feed's address is no longer printed in the workflow log. The price feed is fetched over `https` only and refused when it's oversized or not a price table; text from it stays on one line in Claude's input.
+- **Fix:** "Start with Windows" didn't start VISR when it runs from source (the whole command was quoted as if it were one program name). Turn it off and on again once to rewrite the entry.
+- **Fix (PoB2 patch script):** after `Use-Patched-PoB2.ps1`, PoB2 opened a blank build named "Download information not found" on every start, because the shortcut still passed the old install's `Launch.lua`. The script now removes that argument; run it again to repair a shortcut it already changed.
+- **VISR has its own repository,** `GTExcelsior/VISR`, with fresh history; builds, releases and the price feed run there on GitHub-hosted runners.
+- **Fix:** PoB's own numbers stopped working on Linux with today's PoB2 (stock LuaJIT can't read PoB's new `const` declarations or `a?.:method()` calls). VISR now translates both; PoB2's own LuaJIT on Windows was never affected. When PoB fails to start, Setup and the log now show PoB's whole error, not just "Error:".
+- **Documentation brought up to date:** measured crafting odds (and borrowed ones for 1.0 weapon types), mod names as shown in game, price-ordered crafting steps, the Reforging Bench copy limit, keeping the PoB save current, and how the mod weights are built.
+- **The optional PoB2 patch is now in this repo** (`pob2-patch/`): the Refresh Everything button, configuration kept through imports, automatic refresh when VISR asks, and a Windows script to make the patched copy your only PoB2 (with `-Undo`).
+
+## 2026-12-18
+- **Real odds for crafting:** item checks and craft plans now give the chance of each mod group (and its best two tiers) for one Exalt, Augmentation, Regal or Chaos add, split by prefix and suffix for side-forcing omens. They use the weights Krakenbul and the Prohibited Library measured with recombinators (patch 0.4 for now; each build re-fetches the sheet). Claude adds up the useful groups, gives expected tries and cost, and says when to stop or sell. Weapon types new in 1.0 (daggers, claws, swords, axes, flails) borrow the average of one-hand mace and spear weights (two-hand mace and quarterstaff for two-handers), marked BORROWED; their own mods, such as Shade Limit and Maximum Darkness, are listed as unmeasured.
+- **PoB's own numbers work with only the patched PoB2:** when no installed PoB2 is found, VISR uses the clone at `~/PathOfBuilding-PoE2` for its calculations.
+- **PoB refreshes itself when you level:** when the game log shows the build's own character above your PoB save's level, VISR leaves a request next to the save, and the patched PoB2 (Refresh Everything fork) refreshes and saves that build while it's open. VISR now also matches level-ups to the build's character by PoB's hash of its name, so an alt levelling no longer counts. Off with `"pob_auto_refresh": false`.
+- **Mods are named the way you see them:** VISR no longer passes affix names ("Smouldering", "of the Remora") to Claude, and the rules say to name mods by their text ("the +157 Accuracy mod", "Adds 6-7 Fire Damage"). The game hides affix names on the item and on Varric's bench, so the old answers needed a follow-up question.
+- **Crafting order follows the price:** a step that costs more than an Exalted Orb no longer comes before an Exalt the item can still take, unless the cheaper step would make it impossible (an essence or Regal needs a Magic item; a reforge locks the item), and then the answer says why.
+
+## 2026-12-16
+- **"No item copied" explains the Reforging Bench:** the game doesn't copy items in its slot, so VISR now says to check the item from your inventory instead.
+
+## 2026-12-15
+- **Crafting answers use live prices:** F3 plans, F2's craft-base call and What next? get today's poe.ninja prices (in Exalted Orbs) for the orbs, omens, this item's essences, runes and soul cores, and the Abyss bones and reforging materials for its slot, so "cheapest first" follows the market.
+- **Game knowledge (`playbook_rules.md`):** researched 1.0 benchmarks (resistance penalty by act and the campaign rewards, movement speed tiers), crafting routes and common currency-wasting mistakes, and economy notes, with sources. Checks, crafting plans and What next? use it.
+- **Fix:** older builds refused this update because it contained a file name they didn't know (`playbook.md`, now `playbook_rules.md`). Updates may now add new code and data files; the player's own files and programs are still refused, and a test keeps bundles installable by older builds.
+- **Fix:** the packaged builds were missing `plan_rules.md`, so What next? had no instructions there. A test now checks every rules file ships in every build.
+- **Crafting knowledge checked against 1.0:** reforging (Upgrading Forgemarks up to item level 35, Forgemarks up to 64 that reroll marked mods into fractured ones, Bloodvials, one reforge per item), Abyss bone tiers and the Well of Souls, the full omen list and Artificer's Orb sockets.
+- **Crafting plans go cheapest first:** cheap orbs and essences come before Exalts and omens, each step says when to stop, and the Artificer's socket and rune come last.
+- **What next?** (the **Next** button): your gaps against your build guide, ranked by return on effort, with what to look for. PoB measures what each equipped item adds, and VISR rates every equipped mod's tier against what can drop at your area level.
+- **I equipped this:** under every item check, mark the slot you put it in. VISR treats it as worn, including in PoB's recalculated numbers, until your PoB save shows new gear there. It undoes from the Gear view.
+- **Flag this answer:** saves a wrong answer, with a short note and everything VISR sent Claude, to `flagged/` for building a test set.
+- **The HUD hides while another program is in front** and comes back with the game.
+- **Fix:** hotkeys and the inventory key fired in other windows whose title mentions the game (such as a chat about PoE2), moving the HUD as you typed "i". The game window's title must now match exactly.
+- **Stale-save nudge:** a warning after 2+ hours of play since your last PoB save, and the welcome screen lists what PoB thinks you're wearing.
+- Documentation for a public release: a new README, guides in `docs/`, a security policy, third-party notices and this changelog.
+
+## 2026-12-14
+**Runs everywhere**
+- **Runs from source on Windows and Linux** (`VISR.pyw` / `./start.sh`). On Windows this works with Smart App Control on: Python is signed, the tray icon is plain Win32 code, and PoB's numbers use the LuaJIT that Path of Building ships.
+- First start installs VISR's Python packages, and again whenever an update changes them.
+- **Updates from source:** drop `VISR-new.zip` next to VISR and restart, or use the tray's *Restart to install update*. The previous version is kept in `VISR-previous/`.
+- **Linux version:**
+  - X11/XWayland hotkeys and copy, a tray via pystray, start on login.
+  - Finds PoB2 and the game log inside Wine/Proton/Lutris/Bottles prefixes.
+  - `start.sh` explains any missing packages.
+- **First-run Setup:**
+  - Connect your own Claude Code, PoB2 and game log.
+  - Paste your build guide links and Claude writes your build profile (`character.md`).
+  - Setup shows whether PoB's own numbers are working, and why not.
+
+**Better answers**
+- **Path of Building's own calculation engine** in every check: real DPS, life, EHP and resistance changes for the item in each slot it fits. It restarts itself when PoB updates.
+- **Item facts from game data:**
+  - base stats and better bases you can wear,
+  - each mod's tier on this base,
+  - what can still roll in open slots,
+  - essences, runes and soul cores for the item type,
+  - flask, charm and jewel mods, Vaal Orb outcomes and desecrated mods.
+- **Passive tree** from your PoB save in every check.
+- **Craft potential:** F2 can answer CRAFT BASE with odds, plus a one-click *Plan the craft (F3)*.
+- **Gem advice** knows skills that PoB failed to import, never suggests re-making a gem you own, and ignores skill names that are really item names (the dagger "Torment Skewer" isn't the Sword skill Skewer).
+
+**HUD and security**
+- **HUD:** a *Clear* button that shrinks it to a strip; slightly see-through.
+- **Security:** checks run Claude with no tools at all, the build-profile run gets only web reading, and your own Claude Code skills, commands and settings don't affect VISR's runs.
+- **Fixes:**
+  - "Failed to load Python DLL" after an exe update,
+  - a hang when the window was see-through,
+  - a missed F2 press.
+
+## 2026-12-13
+- **First version:** hover an item, press F2, and Claude says if it's an upgrade for your character, in a PoE2-styled HUD docked beside the inventory.
+- Reads your level, stats and gear from your newest **Path of Building 2** save.
+- **F3 crafting sessions:** a step-by-step plan, then F3 again after each step: KEEP GOING / EQUIP IT / STOP.
+- **Gem advisor** for uncut skill, spirit and support gems, using PoB2 gem data.
+- **Act tracking** from the game log, with warnings when PoB's resistance penalty or quest rewards don't match the game.
+- **Optional prices** for uniques and currency through your own hourly poe.ninja feed.
+- Follow-up questions, a tray icon, answer history, auto-hide and start with Windows.
+- **Portable `VISR.exe`** built by GitHub Actions, with self-update.

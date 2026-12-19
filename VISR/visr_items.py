@@ -1,0 +1,622 @@
+"""Item knowledge for VISR: what the copied item's base is, how good each of its mods is, what
+can still roll in its open slots, and which essences and runes fit it.
+
+All facts come from Path of Building 2's game data (bundled in pob_data.json under "items", built
+by tools/build_pob_data.py), so Claude judges items from real mod tables instead of memory.
+PoB has no real roll weights (GGG doesn't publish them for PoE2). Where the community's measured
+weights cover the base (mod_weights.json, Krakenbul's recombinator sheet, built by
+tools/build_weights.py), VISR gives odds per added mod and says which patch they're from;
+otherwise odds are counts of mod groups, and the prompt says so.
+"""
+from __future__ import annotations
+
+import functools
+import re
+
+import visr_core as core
+
+HEADER_RE = re.compile(r'^\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix) Modifier\s*"([^"]*)"(.*)\}\s*$')
+NUM_RE = re.compile(r"[+-]?\d+(?:\.\d+)?")
+RANGE_RE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
+
+# Essence keys for shields come from the base's tags; other bases use their type.
+SHIELD_ESSENCE_KEYS = (("buckler", "Buckler"), ("targe", "Targe"), ("crest", "CrestShield"), ("str_shield", "TowerShield"))
+RUNE_SHIELD_KEYS = (("buckler", "buckler"), ("targe", "targe"), ("crest", "crest shield"), ("str_shield", "tower shield"))
+CASTER_TYPES = {"Wand", "Staff", "Sceptre", "Focus"}
+MAX_POOL_LINES = 24
+
+
+POOL_BY_TYPE = {"Flask": "flask_mods", "Charm": "charm_mods", "Jewel": "jewel_mods"}
+MAGIC_ONLY = {"Flask", "Charm"}  # flasks and charms can't be Rare
+RARE_SIDE_MAX = {"Jewel": 2}      # rare jewels: 2 prefixes + 2 suffixes
+
+
+def mod_pool(base: dict, it: dict) -> dict[str, dict]:
+    """The random-mod table for this kind of base (gear, flask, charm or jewel)."""
+    return it.get(POOL_BY_TYPE.get(base["type"], "mods")) or {}
+
+
+def items_data(data: dict | None) -> dict | None:
+    it = (data or {}).get("items") or {}
+    return it if it.get("mods") and it.get("bases") else None
+
+
+# --------------------------------------------------------------------------- base
+def find_base(header: dict, it: dict) -> str | None:
+    """Base name from the copied header: the base line for rares/uniques, else the longest base
+    name inside a magic/normal item's name ("Sanguine Stocky Mitts of the Brute")."""
+    bases = it["bases"]
+    for cand in (header.get("base") or "", header.get("name") or ""):
+        c = re.sub(r"^Superior\s+", "", cand.strip())
+        if c in bases:
+            return c
+    name = header.get("name") or ""
+    best = None
+    for b in bases:
+        if len(b) > len(best or "") and re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", name):
+            best = b
+    return best
+
+
+def base_tags(base: dict) -> set[str]:
+    return set(base.get("tags", [])) | {"default"}
+
+
+def can_roll(mod: dict, tags: set[str]) -> bool:
+    """PoE's spawn rule: the first weight key the base has decides (0 = never)."""
+    for key, w in mod["weights"]:
+        if key in tags:
+            return w > 0
+    return False
+
+
+def base_line(name: str, base: dict) -> str:
+    parts = [f"{name} ({base['type']}" + (f", {base['sub']}" if base.get("sub") else "") + ")"]
+    if base.get("armour"):
+        parts.append(", ".join(f"{k} {int(v)}" for k, v in base["armour"].items()))
+    w = base.get("weapon")
+    if w and w.get("PhysicalMax"):
+        aps = w.get("AttackRateBase") or 1
+        parts.append(f"base {int(w['PhysicalMin'])}-{int(w['PhysicalMax'])} physical, {aps} attacks/s "
+                     f"({(w['PhysicalMin'] + w['PhysicalMax']) / 2 * aps:.1f} base physical DPS), "
+                     f"{w.get('CritChanceBase', 0):g}% crit")
+    req = [f"level {base['req_level']}"] if base.get("req_level") else []
+    req += [f"{base[k]} {k[4:].capitalize()}" for k in ("req_str", "req_dex", "req_int") if base.get(k)]
+    if req:
+        parts.append("requires " + ", ".join(req))
+    if base.get("implicit"):
+        parts.append(f"implicit: {base['implicit']}")
+    return "; ".join(parts)
+
+
+def _base_score(base: dict) -> float:
+    if base.get("armour"):
+        return sum(v for k, v in base["armour"].items() if k != "Ward")
+    w = base.get("weapon") or {}
+    return (w.get("PhysicalMin", 0) + w.get("PhysicalMax", 0)) / 2 * (w.get("AttackRateBase") or 1)
+
+
+def better_bases(name: str, base: dict, it: dict, max_level: int | None) -> list[str]:
+    """Same item type and defence type, wearable at max_level, with clearly higher base numbers."""
+    if not max_level or base["type"] in ("Ring", "Amulet", "Belt", "Jewel", "Charm", "Flask"):
+        return []
+    mine = _base_score(base)
+    out = []
+    for n, b in it["bases"].items():
+        if b["type"] != base["type"] or b.get("sub") != base.get("sub") or n == name:
+            continue
+        if "runeforged" in b.get("tags", []) and "runeforged" not in base.get("tags", []):
+            continue  # Runic Ward variants are their own thing, not a straight upgrade
+        if b.get("req_level", 0) > max_level:
+            continue
+        s = _base_score(b)
+        if mine and s >= mine * 1.25:
+            out.append((s, n, b))
+    out.sort(reverse=True)
+    return [f"{n} ({'base DPS' if b.get('weapon') else 'defences'} {s:.0f} vs {mine:.0f}, "
+            f"level {b.get('req_level', 0)})" for s, n, b in out[:3]]
+
+
+# --------------------------------------------------------------------------- the item's mods
+def parse_affixes(text: str) -> list[dict]:
+    """[{kind, side, affix, lines}] for each "{ Prefix/Suffix Modifier ... }" block in the copy."""
+    out, cur = [], None
+    for raw in text.replace("\r", "").split("\n"):
+        line = raw.strip()
+        m = HEADER_RE.match(line)
+        if m:
+            cur = {"special": m.group(1).strip(), "side": m.group(2), "affix": m.group(3), "lines": []}
+            out.append(cur)
+        elif line.startswith("{") or line == core.SEPARATOR or not line:
+            cur = None
+        elif cur is not None:
+            cur["lines"].append(line)
+    return out
+
+
+@functools.lru_cache(maxsize=8192)
+def _template_regex(text: str) -> re.Pattern:
+    """'+(30-39) to maximum Life' -> a regex matching '+35(30-39) to maximum Life' and '+35 to ...'."""
+    pat, pos = "", 0
+    for m in re.finditer(r"\((-?[\d.]+)-(-?[\d.]+)\)|-?\d+(?:\.\d+)?", text):
+        pat += re.escape(text[pos:m.start()]) + r"-?[\d.]+(?:\(-?[\d.]+-?-?[\d.]+\))?"
+        pos = m.end()
+    pat += re.escape(text[pos:])
+    return re.compile("^" + pat.replace(r"\+", r"\+?") + "$")
+
+
+def match_mod(aff: dict, tags: set[str], pool: dict) -> tuple[str, dict] | None:
+    cands = [(mid, m) for mid, m in pool.items()
+             if m["affix"] == aff["affix"] and m["type"] == aff["side"] and can_roll(m, tags)]
+    if len(cands) > 1 and aff["lines"]:
+        hit = [(mid, m) for mid, m in cands
+               if all(any(_template_regex(t).match(l) for l in aff["lines"]) for t in m["text"])]
+        cands = hit or cands
+    return cands[0] if len(cands) == 1 else None
+
+
+def tier_ladder(mod: dict, tags: set[str], pool: dict) -> list[dict]:
+    """Every tier of this mod's group and side that can roll on the base, best (highest level) first."""
+    return sorted((m for m in pool.values()
+                   if m["group"] == mod["group"] and m["type"] == mod["type"] and can_roll(m, tags)),
+                  key=lambda m: -m["level"])
+
+
+def _txt(m: dict) -> str:
+    return " / ".join(m["text"])
+
+
+def mod_lines(text: str, tags: set[str], it: dict, ilvl: int | None,
+              pool: dict | None = None) -> tuple[list[str], set[str]]:
+    pool = it["mods"] if pool is None else pool
+    desecrated = it.get("desecrated_mods") or {}
+    out, groups = [], set()
+    for aff in parse_affixes(text):
+        src = desecrated if "Desecrated" in aff["special"] else pool
+        got = match_mod(aff, tags, src)
+        if not got and src is pool and desecrated:
+            src = desecrated
+            got = match_mod(aff, tags, src)
+        shown = " / ".join(aff["lines"]) or "(no value lines)"
+        label = f"{aff['special'] + ' ' if aff['special'] else ''}{aff['side']}"  # affix names stay hidden
+        if not got:
+            out.append(f"- {label}: {shown} (not in the random mod pool for this base: crafted, essence, "
+                       "desecrated or league mod)")
+            continue
+        _mid, mod = got
+        groups.add(mod["group"])
+        ladder = tier_ladder(mod, tags, src)
+        rank = next((i for i, m in enumerate(ladder) if m is mod), 0) + 1
+        line = (f"- {label}: {shown}. Tier {rank} of {len(ladder)} on this base (1 = best; this tier "
+                f"{_txt(mod)}, item level {mod['level']}+)")
+        if rank > 1:
+            line += f"; best: {_txt(ladder[0])} (item level {ladder[0]['level']})"
+            if ilvl:
+                reach = next((m for m in ladder if m["level"] <= ilvl), None)
+                if reach is not None and reach is not mod and reach is not ladder[0]:
+                    line += f"; best possible at this item level {ilvl}: {_txt(reach)}"
+        out.append(line + ".")
+    return out, groups
+
+
+# --------------------------------------------------------------------------- what can still roll
+def open_pool(side: str, tags: set[str], pool: dict, ilvl: int | None, taken: set[str]) -> list[dict]:
+    """Mod groups that can still roll on this side: best tier reachable at the item level."""
+    groups: dict[str, list[dict]] = {}
+    for m in pool.values():
+        if m["type"] != side or m["group"] in taken or not can_roll(m, tags):
+            continue
+        if ilvl and m["level"] > ilvl:
+            continue
+        groups.setdefault(m["group"], []).append(m)
+    out = []
+    for g, ms in groups.items():
+        ms.sort(key=lambda m: -m["level"])
+        out.append({"group": g, "best": ms[0], "tiers": len(ms), "tags": ms[0]["tags"]})
+    out.sort(key=lambda e: _txt(e["best"]))
+    return out
+
+
+def pool_lines(side: str, n_open: int, pool: list[dict]) -> list[str]:
+    if not n_open or not pool:
+        return []
+    lines = [f"- {n_open} open {side.lower()} slot(s); {len(pool)} {side.lower()} groups can roll "
+             f"(best tier reachable at this item level, tiers available):"]
+    for e in pool[:MAX_POOL_LINES]:
+        lines.append(f"  - {_txt(e['best'])} ({e['tiers']} tiers)")
+    if len(pool) > MAX_POOL_LINES:
+        lines.append(f"  - ...and {len(pool) - MAX_POOL_LINES} more")
+    by_tag: dict[str, int] = {}
+    for e in pool:
+        for t in set(e["tags"]):
+            by_tag[t] = by_tag.get(t, 0) + 1
+    common = [f"{t} {n}/{len(pool)}" for t, n in sorted(by_tag.items(), key=lambda x: -x[1])
+              if t in ("life", "resistance", "elemental_resistance", "chaos_resistance", "attribute",
+                       "defences", "speed", "critical", "damage", "physical", "mana", "attack", "caster")]
+    if common:
+        lines.append("  Groups by tag: " + ", ".join(common) + ".")
+    return lines
+
+
+# --------------------------------------------------------------------------- odds from community weights
+ATTR_ARMOUR = (("str_dex_int_armour", None), ("str_dex_armour", "STR/DEX"), ("str_int_armour", "STR/INT"),
+               ("dex_int_armour", "DEX/INT"), ("str_armour", "STR"), ("dex_armour", "DEX"), ("int_armour", "INT"))
+SHIELD_KEYS = (("buckler", "BUCKLER"), ("str_dex_shield", "SHIELD (STR/DEX)"), ("str_int_shield", "SHIELD (STR/INT)"),
+               ("str_shield", "SHIELD (STR)"))
+ELEMENT_KEYS = (("fire", "FIRE"), ("cold", "ICE"), ("lightning", "LIGHTNING"), ("chaos", "CHAOS"), ("physical", "PHYSICAL"))
+PLAIN_KEYS = {"Amulet", "Belt", "Ring", "Bow", "Crossbow", "Quiver", "Spear", "Talisman", "Sceptre", "Focus",
+              "One Hand Mace", "Two Hand Mace"}
+MAX_ODDS_LINES = 20
+# Weapon types new in 1.0 have no measured weights yet. Their mods mostly share ids with older
+# martial weapons, whose weights differ a little by type (maces favour fire, bows lightning), so
+# borrow the average of the closest kinds, then of every martial weapon, and label it.
+ONE_HAND_PROXIES = ("ONE HAND MACE", "SPEAR")
+TWO_HAND_PROXIES = ("TWO HAND MACE", "WARSTAFF")
+BORROW = {"Dagger": ONE_HAND_PROXIES, "Claw": ONE_HAND_PROXIES, "One Hand Sword": ONE_HAND_PROXIES,
+          "One Hand Axe": ONE_HAND_PROXIES, "Flail": ONE_HAND_PROXIES,
+          "Two Hand Sword": TWO_HAND_PROXIES, "Two Hand Axe": TWO_HAND_PROXIES}
+MARTIAL_TABLES = ("ONE HAND MACE", "SPEAR", "TWO HAND MACE", "WARSTAFF", "BOW", "CROSSBOW")
+
+
+def _mean_table(by_base: dict, names: tuple[str, ...]) -> dict[str, float]:
+    vals: dict[str, list[float]] = {}
+    for n in names:
+        for mid, w in (by_base.get(n) or {}).items():
+            vals.setdefault(mid, []).append(w)
+    return {mid: sum(v) / len(v) for mid, v in vals.items()}
+
+
+def weight_table(base: dict, weights: dict | None) -> tuple[dict | None, str]:
+    """(mod id -> weight, how it was got). Borrowed for 1.0 weapon types the sheet doesn't cover."""
+    by_base = (weights or {}).get("by_base") or {}
+    key = weight_key(base)
+    if key and by_base.get(key):
+        return by_base[key], ""
+    proxies = BORROW.get(base["type"])
+    if not proxies:
+        return None, ""
+    table = _mean_table(by_base, MARTIAL_TABLES)
+    table.update(_mean_table(by_base, proxies))
+    names = " and ".join(p.lower() for p in proxies)
+    return table, (f"BORROWED estimate: {base['type'].lower()}s weren't measured, so these are the averages of "
+                   f"{names} weights for the same mods (other martial weapons where those lack a mod); "
+                   "weapon types weigh elements a bit differently, so treat them as rough")
+
+
+def load_weights(data: dict | None) -> dict | None:
+    """The community weights stored in pob_data.json (by tools/build_weights.py), or None."""
+    w = (data or {}).get("weights") or {}
+    return w if w.get("by_base") else None
+
+
+def weight_key(base: dict) -> str | None:
+    """The sheet's base category for this base ("BOOTS (DEX)", "FIRE WAND"), or None if it has none."""
+    t, tags = base["type"], set(base.get("tags", []))
+    if t in ("Body Armour", "Boots", "Gloves", "Helmet"):
+        for tag, attr in ATTR_ARMOUR:
+            if tag in tags:
+                return f"{t.upper()} ({attr})" if attr else None
+        return None
+    if t == "Shield":
+        return next((k for tag, k in SHIELD_KEYS if tag in tags), None)
+    if t in ("Wand", "Staff"):
+        if "warstaff" in tags:
+            return "WARSTAFF"
+        el = next((k for e, k in ELEMENT_KEYS if f"{e}_implicit_skill" in tags), None)
+        return f"{el} {t.upper()}" if el else t.upper()
+    return t.upper() if t in PLAIN_KEYS else None
+
+
+def _pct(x: float) -> str:
+    return f"{x * 100:.1f}%" if x < 0.095 else f"{x * 100:.0f}%"
+
+
+def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int | None,
+               taken: set[str], base: dict, weights: dict | None) -> list[str]:
+    """Odds for one random added mod (Exalted Orb, Augmentation, Regal, the add half of a Chaos Orb),
+    from the community weights: chance of each mod group, and of its best two tiers."""
+    if not weights or not any(open_sides.values()):
+        return []
+    table, borrowed = weight_table(base, weights)
+    patch = weights.get("patch") or "unknown"
+    if not table:
+        return [f"- No community weights for this kind of base (the {patch} sheet doesn't cover it): "
+                "keep odds as 'k of n groups' and call them rough."]
+    groups: dict[tuple[str, str], list[tuple[dict, float | None]]] = {}
+    for mid, m in pool.items():
+        side = m["type"]
+        if not open_sides.get(side) or m["group"] in taken or not can_roll(m, tags):
+            continue
+        if ilvl and m["level"] > ilvl:
+            continue
+        groups.setdefault((side, m["group"]), []).append((m, table.get(mid)))
+    if not groups:
+        return []
+    known = {k: v for k, v in groups.items() if all(w is not None for _, w in v)}
+    unknown = [k for k in groups if k not in known]
+    side_tot = {s: sum(w for k, v in known.items() if k[0] == s for _, w in v) for s in open_sides}
+    total = sum(side_tot.values())
+    if not total:
+        return []
+    out = [f"- What can still roll, with the odds for one added random mod (Exalted Orb, Augmentation, Regal, or the add half of a Chaos Orb), "
+           f"from the community's measured weights ({weights.get('source', 'community sheet')}, patch {patch}; "
+           f"1.0 may have changed some). One mod per group; groups already on the item are excluded"
+           + (f". {borrowed}:" if borrowed else ":")]
+    sides = [s for s in ("Prefix", "Suffix") if open_sides.get(s) and side_tot.get(s)]
+    if len(sides) == 2:
+        out.append(f"  - Side: prefix {_pct(side_tot['Prefix'] / total)}, suffix {_pct(side_tot['Suffix'] / total)}. "
+                   "Omen of Sinistral/Dextral Exaltation forces the side; then use the 'within' numbers.")
+    for side in sides:
+        rows = []
+        for (s, g), v in known.items():
+            if s != side:
+                continue
+            gw = sum(w for _, w in v)
+            top = sorted(v, key=lambda e: -e[0]["level"])[:2]
+            rows.append((gw, _txt(top[0][0]), sum(w for _, w in top)))
+        rows.sort(key=lambda r: -r[0])
+        out.append(f"  - {side}es: {open_sides[side]} open {side.lower()} slot(s), {len(rows)} groups can roll "
+                   "(best tier reachable at this item level; % of all adds" + (", % within this side" if len(sides) == 2 else "") + "):")
+        for gw, text, tw in rows[:MAX_ODDS_LINES]:
+            within = f", within {_pct(gw / side_tot[side])}" if len(sides) == 2 else ""
+            out.append(f"    - {text}: {_pct(gw / total)}{within} (best two tiers {_pct(tw / total)})")
+        if len(rows) > MAX_ODDS_LINES:
+            rest = sum(r[0] for r in rows[MAX_ODDS_LINES:])
+            out.append(f"    - {len(rows) - MAX_ODDS_LINES} smaller groups: {_pct(rest / total)} together")
+    if unknown:
+        names = "; ".join(_txt(sorted(groups[k], key=lambda e: -e[0]["level"])[0][0]) for k in unknown[:6])
+        out.append(f"  - {len(unknown)} group(s) have no measured weight (new or changed since {patch}) and are left "
+                   f"out, so the odds above run a little high: {names}" + ("; ..." if len(unknown) > 6 else ""))
+    out.append("  - Expected tries for a set of groups = 1 / (sum of their %); expected cost = tries x the orb's price.")
+    return out
+
+
+# --------------------------------------------------------------------------- essences and runes
+def essence_key(name: str, base: dict) -> str:
+    if base["type"] == "Shield":
+        tags = set(base.get("tags", []))
+        return next((k for t, k in SHIELD_ESSENCE_KEYS if t in tags), "Shield")
+    if base["type"] == "Staff" and base.get("sub") == "Warstaff":
+        return "Warstaff"
+    if base["type"] == "Trap":
+        return "TrapTool"
+    return base["type"]
+
+
+TIER_PREFIX_RE = re.compile(r"^(Lesser|Greater|Perfect) ")
+TIER_ORDER = {"Lesser": 0, "normal": 1, "Greater": 2, "Perfect": 3}
+
+
+def _family(name: str) -> tuple[str, str]:
+    m = TIER_PREFIX_RE.match(name)
+    return (name[m.end():], m.group(1)) if m else (name, "normal")
+
+
+def essence_lines(name: str, base: dict, it: dict) -> list[str]:
+    """One line per essence family: what Lesser / normal / Greater / Perfect add to this item type."""
+    key = essence_key(name, base)
+    fams: dict[str, list[str]] = {}
+    for e in it.get("essences", []):
+        s = e["slots"].get(key)
+        if s:
+            fam, tier = _family(e["name"])
+            side = f" ({s['type']})" if s.get("type") else ""
+            fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}: {' / '.join(s['text'])}{side}"))
+    return [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]
+
+
+def rune_keys(base: dict) -> list[str]:
+    tags = set(base.get("tags", []))
+    keys = []
+    if base["type"] == "Shield":
+        keys += [k for t, k in RUNE_SHIELD_KEYS if t in tags]
+    elif base["type"] == "Staff" and base.get("sub") == "Warstaff":
+        keys += ["quarterstaff"]
+    else:
+        keys.append(base["type"].lower())
+        if "sword" in base["type"].lower():
+            keys.append("sword")
+    if base["type"] in CASTER_TYPES:
+        keys.append("caster")
+    if "armour" in tags:
+        keys.append("armour")
+    if "weapon" in tags:
+        keys.append("weapon")
+    return keys
+
+
+def rune_lines(base: dict, it: dict, char_level: int | None) -> list[str]:
+    """One line per rune family (Lesser / normal / Greater) usable at the character's level,
+    then soul cores."""
+    keys = rune_keys(base)
+    fams: dict[str, list[str]] = {}
+    cores = []
+    for r in it.get("runes", []):
+        slot = next((r["slots"][k] for k in keys if k in r["slots"]), None)
+        if not slot or not slot["text"]:
+            continue
+        if char_level and slot.get("level", 0) > char_level:
+            continue
+        text = " / ".join(slot["text"])
+        if r["kind"] == "SoulCore":
+            cores.append(f"{r['name']}: {text}")
+            continue
+        fam, tier = _family(r["name"])
+        lvl = f", level {slot['level']}" if slot.get("level") else ""
+        fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}{lvl}: {text}"))
+    out = [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]
+    if cores:
+        out.append("- Soul cores: " + "; ".join(cores[:12]))
+    return out
+
+
+def corruption_lines(tags: set[str], it: dict) -> list[str]:
+    seen, out = set(), []
+    for m in sorted((m for m in (it.get("corrupted_mods") or {}).values() if can_roll(m, tags)),
+                    key=lambda m: -m["level"]):
+        if m["group"] in seen:
+            continue
+        seen.add(m["group"])
+        out.append(f"- {_txt(m)}")
+    return out[:30]
+
+
+def desecration_lines(tags: set[str], it: dict, taken: set[str]) -> list[str]:
+    out = []
+    for side in ("Prefix", "Suffix"):
+        pool = open_pool(side, tags, it.get("desecrated_mods") or {}, None, taken)
+        if pool:
+            out.append(f"- {side}es ({len(pool)}): " + "; ".join(_txt(e["best"]) for e in pool[:15])
+                       + (f"; and {len(pool) - 15} more" if len(pool) > 15 else ""))
+    return out
+
+
+# --------------------------------------------------------------------------- prompt section
+def item_sections(item_text: str, data: dict | None, mode: str, char_level: int | None = None) -> list[str]:
+    """The "Item facts" section for a copied item, or [] when it isn't a known base."""
+    it = items_data(data)
+    if not it:
+        return []
+    h = core.parse_item_header(item_text)
+    name = find_base(h, it)
+    if not name:
+        return []
+    base = it["bases"][name]
+    tags = base_tags(base)
+    ilvl = core.item_level(item_text)
+    lines = [f"## Item facts (Path of Building 2 game data, {(data or {}).get('source', '')})",
+             f"- Base: {base_line(name, base)}"]
+    better = better_bases(name, base, it, char_level) if h["rarity"] != "Unique" else []
+    if better:
+        lines.append(f"- Better bases of the same kind the character can wear (level {char_level}): " + "; ".join(better))
+    aff = core.affix_summary(item_text)
+    if h["rarity"] in ("Unique", "Gem", "Currency") or not aff:
+        return lines
+    pool = mod_pool(base, it)
+    mods, groups = mod_lines(item_text, tags, it, ilvl, pool)
+    if mods:
+        lines += ["- Its mods, rated against every tier that can roll on this base:"] + ["  " + m for m in mods]
+    if aff["corrupted"]:
+        lines.append("- Corrupted: no more crafting.")
+        return lines
+    side_max = aff["max"] if h["rarity"] != "Rare" else RARE_SIDE_MAX.get(base["type"], aff["max"])
+    open_p = max(0, side_max - len(aff["prefix"]))
+    open_s = max(0, side_max - len(aff["suffix"]))
+    if base["type"] in MAGIC_ONLY:
+        lines.append(f"- {base['type']}s can only be Magic (1 prefix + 1 suffix).")
+    elif h["rarity"] == "Magic":  # a Regal makes it Rare and opens the other slots too
+        rare_max = RARE_SIDE_MAX.get(base["type"], 3)
+        lines.append("- Magic item: the open-slot counts below assume a Regal Orb (or an essence) makes it Rare"
+                     + (f" ({rare_max} prefixes + {rare_max} suffixes for a Rare {base['type'].lower()})." if rare_max != 3 else "."))
+        open_p, open_s = max(open_p, rare_max - len(aff["prefix"])), max(open_s, rare_max - len(aff["suffix"]))
+    rolls = []
+    for side, n in (("Prefix", open_p), ("Suffix", open_s)):
+        rolls += pool_lines(side, n, open_pool(side, tags, pool, ilvl, groups))
+    odds = odds_lines({"Prefix": open_p, "Suffix": open_s}, tags, pool, ilvl, groups, base, load_weights(data))
+    if odds and "No community weights" not in odds[0]:
+        lines += odds  # lists every group that can still roll, with its odds
+    elif rolls:
+        lines += ["- What can still roll (one mod per group; groups already on the item are excluded). "
+                  "PoB has no real roll weights, so give odds as 'k of n groups' and call them rough:"] + rolls + odds
+    if mode in ("craft", "craft_next"):
+        corr = corruption_lines(tags, it)
+        if corr:
+            lines += ["", "## Vaal Orb enchantments that can appear on this base (one of the outcomes; "
+                      "corrupting ends crafting)"] + corr
+        des = desecration_lines(tags, it, groups)
+        if des and h["rarity"] == "Rare":
+            lines += ["", "## Desecrated mods this base can get (Abyssal bones; reveal at a Well of Souls, pick 1 of 3)"] + des
+        ess = essence_lines(name, base, it)
+        if ess:
+            lines += ["", f"## Essences for this item type ({essence_key(name, base)})"] + ess
+        runes = rune_lines(base, it, char_level)
+        if runes and ("armour" in tags or "weapon" in tags or base["type"] in CASTER_TYPES):
+            lines += ["", "## Runes and soul cores for this item type"
+                      + (f" (usable at level {char_level})" if char_level else "")] + runes
+    return lines
+
+
+# --------------------------------------------------------------------------- equipped items (PoB save)
+_NUM = re.compile(r"-?\d+(?:\.\d+)?")
+_RANGE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)|(-?\d+(?:\.\d+)?)")
+
+
+def _fits(template: str, line: str) -> bool:
+    """Does this mod line's value fall inside the template's roll ranges?"""
+    if not _template_regex(template).match(line):
+        return False
+    want = [(float(a), float(b)) if a else (float(c), float(c)) for a, b, c in _RANGE.findall(template)]
+    got = [float(x) for x in _NUM.findall(line)]
+    if len(got) != len(want):
+        return False
+    return all(min(lo, hi) - 1e-6 <= v <= max(lo, hi) + 1e-6 for v, (lo, hi) in zip(got, want))
+
+
+def plain_mod_tiers(item_text: str, data: dict | None, reach_ilvl: int | None = None) -> list[str]:
+    """Tiers of an item's explicit mods from its plain text (PoB saves have no prefix/suffix
+    markers): each single-line mod is matched to the tier whose roll range holds its value."""
+    it = items_data(data)
+    if not it:
+        return []
+    h = core.parse_item_header(item_text)
+    name = find_base(h, it)
+    if not name or h["rarity"] not in ("Rare", "Magic", "RARE", "MAGIC"):
+        return []
+    tags = base_tags(it["bases"][name])
+    pool = {mid: m for mid, m in mod_pool(it["bases"][name], it).items() if len(m["text"]) == 1 and can_roll(m, tags)}
+    lines, implicits, out = [l.strip() for l in item_text.splitlines()], 0, []
+    body: list[str] = []
+    for i, line in enumerate(lines):
+        if line.startswith("Implicits:"):
+            implicits = core._int(line.split(":", 1)[1], 0)
+            body = lines[i + 1:]
+            break
+    for line in body[implicits:]:
+        if not line or line.startswith(("{", "<")) or ":" in line.split(" ")[0]:
+            continue
+        hits = [m for m in pool.values() if _fits(m["text"][0], line)]
+        if not hits:
+            continue
+        mod = max(hits, key=lambda m: m["level"])
+        ladder = tier_ladder(mod, tags, pool)
+        rank = next((i for i, m in enumerate(ladder) if m is mod), 0) + 1
+        best = f"; best {_txt(ladder[0])} (item level {ladder[0]['level']})" if rank > 1 else " (top tier)"
+        if reach_ilvl and rank > 1:
+            now = next((m for m in ladder if m["level"] <= reach_ilvl), None)
+            if now is mod:
+                best += f"; already the best that drops at item level {reach_ilvl}"
+            elif now is not None and now is not ladder[0]:
+                best += f"; best you can find now (item level {reach_ilvl}): {_txt(now)}"
+        out.append(f"{line}: {mod['type'].lower()} tier {rank} of {len(ladder)}{best}")
+    return out
+
+
+def gear_report_section(pob: dict | None, data: dict | None, contrib: dict[str, str] | None = None,
+                        char_level: int | None = None, area_level: int | None = None) -> list[str]:
+    """Every equipped item: what PoB says it adds, its mod tiers and better bases (for "What next?")."""
+    if not pob or not pob.get("slots"):
+        return []
+    it = items_data(data)
+    swapped = {s["slot_id"] for s in pob.get("swaps", [])}
+    lines = ["## Your gear, slot by slot" + (f" (current area level {area_level})" if area_level else "")]
+    for slot, text in pob["slots"]:
+        h = core.parse_item_header(text)
+        name = find_base(h, it) if it else None
+        base = it["bases"][name] if name else None
+        ilvl = core.item_level(text)
+        title = f"### {slot}: {h.get('name') or name or 'item'}" + (f" ({name}" + (f", item level {ilvl}" if ilvl else "") + ")" if name else "")
+        if slot in swapped:
+            title += " [marked as equipped in VISR; not in the PoB save]"
+        lines.append(title)
+        if contrib and slot in contrib:
+            lines.append("- PoB: this item adds " + contrib[slot])
+        if base:
+            lines.append(f"- Base: {base_line(name, base)}")
+            if h["rarity"].lower() != "unique":
+                better = better_bases(name, base, it, char_level)
+                if better:
+                    lines.append("- Better bases you can wear: " + "; ".join(better[:3]))
+        tiers = plain_mod_tiers(text, data, area_level)
+        if tiers:
+            lines += ["- Mods: " + t for t in tiers]
+    return lines

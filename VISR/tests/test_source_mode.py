@@ -1,0 +1,215 @@
+"""Running from source (Windows VISR.pyw, Linux start.sh): source-bundle updates, first-run
+package install, autostart command and the tray menu description. Same code on both OSes."""
+import os
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import visr_bootstrap as boot  # noqa: E402
+import visr_core as core  # noqa: E402
+from visr_tray import SEPARATOR, Item, default_item  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _app(tmp_path):
+    app = tmp_path / "app"
+    (app / "pob_headless").mkdir(parents=True)
+    (app / "visr.py").write_text("old visr")
+    (app / "VISR.pyw").write_text("old entry")
+    (app / "rules.md").write_text("old rules")
+    (app / "start.sh").write_text("#!/bin/sh\n")
+    (app / "start.sh").chmod(0o755)
+    (app / "pob_headless" / "visr_boot.lua").write_text("-- old")
+    (app / "config.json").write_text('{"mine": true}')        # the player's own files
+    (app / "character.md").write_text("my notes")
+    return app
+
+
+def _bundle(path, files):
+    with zipfile.ZipFile(path, "w") as z:
+        for name, text in files.items():
+            z.writestr(name, text)
+    os.utime(path, (1, 1))   # "old enough" to not be a copy in progress
+    return path
+
+
+def test_real_bundle_has_everything(tmp_path):
+    names = core.make_bundle(ROOT, tmp_path / "b.zip")
+    for must in ("VISR.pyw", "visr.py", "visr_core.py", "visr_lua.py", "visr_tray_win.py", "rules.md",
+                 "pob_data.json", "pob_headless/visr_boot.lua", "pob_headless/_SimpleGraphic.def.lua",
+                 "assets/visr.ico", "requirements.txt", "requirements-linux.txt", "start.sh",
+                 "NOTICE.md", "docs/install.md", "docs/images/hud-check.png"):
+        assert must in names, must
+    for never in ("config.json", "character.md", "history.json", "visr.log"):
+        assert never not in names
+    assert not any(n.startswith("tests/") or "__pycache__" in n for n in names)
+    assert core._bundle_names(tmp_path / "b.zip") == names
+    with zipfile.ZipFile(tmp_path / "b.zip") as z:
+        assert (z.getinfo("start.sh").external_attr >> 16) & 0o111     # unzips executable on Linux,
+        assert z.getinfo("start.sh").create_system == 3                # even when zipped on Windows
+        assert not (z.getinfo("visr.py").external_attr >> 16) & 0o111
+
+
+def test_source_update_roundtrip(tmp_path):
+    app = _app(tmp_path)
+    z = _bundle(app / core.SOURCE_UPDATE_NAME, {"visr.py": "new visr", "VISR.pyw": "new entry",
+                                                 "rules.md": "new rules", "start.sh": "#!/bin/sh\necho new\n",
+                                                 "pob_headless/visr_boot.lua": "-- new", "visr_new_module.py": "x=1"})
+    assert core.pending_source_update(app) == z
+    assert core.pending_source_update(app, now=os.path.getmtime(z) + 1) is None   # still being copied
+    assert core.apply_source_update(app, z)
+    assert (app / "visr.py").read_text() == "new visr"
+    assert (app / "pob_headless" / "visr_boot.lua").read_text() == "-- new"
+    assert (app / "visr_new_module.py").exists()
+    assert os.access(app / "start.sh", os.X_OK)                                 # stays executable
+    assert (app / "config.json").read_text() == '{"mine": true}'                # untouched
+    assert (app / "character.md").read_text() == "my notes"
+    assert (app / core.SOURCE_BACKUP_DIR / "visr.py").read_text() == "old visr"   # backup kept
+    assert not z.exists()
+    assert core.pending_source_update(app) is None
+
+
+# BUNDLE_PATTERNS as shipped up to build 9ddae42. Those builds refuse an update holding any other
+# file name, so until nobody runs them every bundled file must still match these.
+LEGACY_BUNDLE_PATTERNS = ("VISR.pyw", "visr*.py", "*_rules.md", "rules.md", "character.example.md", "README.md",
+                          "pob_data.json", "build_info.json", "requirements*.txt", "start.sh",
+                          "assets/visr.ico", "pob_headless/*", "NOTICE.md", "CHANGELOG.md", "SECURITY.md",
+                          "docs/*.md", "docs/images/*.png")
+
+
+def test_bundle_installs_on_older_builds(tmp_path):
+    import fnmatch
+    names = core.make_bundle(ROOT, tmp_path / "b.zip")
+    odd = [n for n in names if not any(fnmatch.fnmatchcase(n, p) for p in LEGACY_BUNDLE_PATTERNS)]
+    assert not odd, f"older VISR builds would refuse this update because of {odd}; rename to fit their patterns"
+
+
+def test_update_may_add_new_kinds_of_file(tmp_path):
+    app = _app(tmp_path)
+    z = _bundle(app / core.SOURCE_UPDATE_NAME, {"visr.py": "x", "VISR.pyw": "x", "knowledge.md": "new",
+                                                 "data/extra.json": "{}"})
+    assert core.apply_source_update(app, z) and (app / "knowledge.md").read_text() == "new"
+
+
+def test_source_update_refuses_unsafe_or_incomplete_bundles(tmp_path):
+    app = _app(tmp_path)
+    bad = {
+        "traversal": {"visr.py": "x", "VISR.pyw": "x", "../evil.py": "x"},
+        "absolute": {"visr.py": "x", "VISR.pyw": "x", "/etc/evil": "x"},
+        "user file": {"visr.py": "x", "VISR.pyw": "x", "config.json": "{}"},
+        "user notes": {"visr.py": "x", "VISR.pyw": "x", "character.md": "x"},
+        "flagged": {"visr.py": "x", "VISR.pyw": "x", "flagged/a.json": "{}"},
+        "program": {"visr.py": "x", "VISR.pyw": "x", "tool.exe": "x"},
+        "library": {"visr.py": "x", "VISR.pyw": "x", "pob/lua51.dll": "x"},
+        "not visr": {"readme.txt": "x"},
+        "no entry": {"visr.py": "x"},
+    }
+    for label, files in bad.items():
+        z = _bundle(app / core.SOURCE_UPDATE_NAME, files)
+        assert core.pending_source_update(app) is None, label
+        assert not core.apply_source_update(app, z), label
+        assert (app / "visr.py").read_text() == "old visr", label
+    (app / core.SOURCE_UPDATE_NAME).write_bytes(b"not a zip")
+    os.utime(app / core.SOURCE_UPDATE_NAME, (1, 1))
+    assert core.pending_source_update(app) is None
+
+
+def test_launch_command_from_source():
+    cmd = core.launch_command()
+    assert cmd[0] == sys.executable or cmd[0].lower().endswith("pythonw.exe")
+    assert cmd[1].endswith("VISR.pyw") and Path(cmd[1]).exists()
+
+
+def test_bootstrap_installs_once_per_requirements(tmp_path, monkeypatch):
+    app = tmp_path
+    req = boot.requirements_file(app)
+    req.write_text("somepackage==1.0\n")
+    calls = []
+
+    class R:
+        returncode, stdout, stderr = 0, "", ""
+    monkeypatch.setattr(boot.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or R())
+    assert boot.needs_install(app)
+    assert boot.ensure_deps(app) is None and len(calls) == 1
+    assert "-r" in calls[0] and str(req) in calls[0] and calls[0][1:4] == ["-m", "pip", "install"]
+    assert boot.ensure_deps(app) is None and len(calls) == 1      # nothing changed: no pip
+    req.write_text("somepackage==2.0\n")                         # an update changed requirements
+    assert boot.ensure_deps(app) is None and len(calls) == 2
+    R.returncode, R.stderr = 1, "ERROR: no network\n"
+    req.write_text("somepackage==3.0\n")
+    assert boot.ensure_deps(app) == "ERROR: no network"
+    assert boot.needs_install(app)                               # tries again next start
+
+
+def test_windows_requirements_are_pure_python():
+    # Smart App Control: nothing on Windows may need compiled (unsigned) packages
+    reqs = (ROOT / "requirements.txt").read_text().split()
+    assert reqs == ["keyboard==0.13.5"]
+
+
+def test_tray_items():
+    hidden = Item("Restart to install update", "update", visible=lambda: False)
+    auto = [Item(f"{n}", "autohide", n, radio=True, checked=(lambda n=n: n == 30)) for n in (0, 30)]
+    items = [Item("Show / hide", "toggle", default=True), hidden, Item("Auto-hide", submenu=auto),
+             SEPARATOR, Item("Quit VISR", "quit")]
+    assert default_item(items).action == "toggle"
+    assert not hidden.is_visible() and items[0].is_visible()
+    assert [i.is_checked() for i in auto] == [False, True]
+    assert SEPARATOR.separator and not items[0].separator
+
+
+def test_windows_tray_window(tmp_path):
+    import pytest
+    if sys.platform != "win32":
+        pytest.skip("Win32 tray")
+    import visr_tray_win
+    got = []
+    items = [Item("Show / hide", "toggle", default=True), Item("Hidden", "x", visible=lambda: False),
+             Item("Auto-hide", submenu=[Item("Off", "autohide", 0, checked=lambda: True)]),
+             SEPARATOR, Item("Quit VISR", "quit")]
+    t = visr_tray_win.Tray("VISR test", ROOT / "assets" / "visr.ico", items, lambda a, b: got.append((a, b)))
+    assert t.hwnd and t.hicon
+    menu = t._build(items)
+    assert menu and sorted(i.action for i in t._ids.values()) == ["autohide", "quit", "toggle"]
+    visr_tray_win.user32.DestroyMenu(menu)
+    # a left-click on the icon runs the default item
+    t._wndproc(t.hwnd, visr_tray_win.TRAY_MSG, 1, visr_tray_win.WM_LBUTTONUP)
+    assert got == [("toggle", None)]
+    t.stop()
+
+
+def test_windows_wait_and_spawn():
+    import pytest
+    import subprocess
+    import time
+    if sys.platform != "win32":
+        pytest.skip("Win32 process helpers")
+    import visr_win
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+    t0 = time.time()
+    visr_win.wait_for_exit(p.pid, 10)
+    assert time.time() - t0 < 5 and p.poll() is not None
+
+
+def test_setup_engine_status(tmp_path):
+    import visr_setup
+    good, text = visr_setup.engine_status({"pob_install_dir": str(tmp_path / "nope")}, None)
+    assert good is False and "Launch.lua" in text
+    (tmp_path / "Modules").mkdir()
+    (tmp_path / "Launch.lua").write_text("")
+    (tmp_path / "Modules" / "Calcs.lua").write_text("")
+    good, text = visr_setup.engine_status({"pob_install_dir": str(tmp_path), "luajit_path": str(tmp_path / "x.so")},
+                                          None)
+    assert good is False or "Found" in text          # LuaJIT may or may not be installed here
+
+
+def test_autostart_command_quotes_each_argument_not_the_whole_line():
+    # from source: the Python program and the script are two arguments
+    assert core.autostart_command([r"C:\Py\pythonw.exe", r"C:\VISR\VISR.pyw"]) == r"C:\Py\pythonw.exe C:\VISR\VISR.pyw"
+    assert (core.autostart_command([r"C:\Program Files\Python312\pythonw.exe", r"C:\Users\a b\VISR\VISR.pyw"])
+            == r'"C:\Program Files\Python312\pythonw.exe" "C:\Users\a b\VISR\VISR.pyw"')
+    # the exe: one path, quoted once when it has a space
+    assert core.autostart_command([r"C:\My Games\VISR.exe"]) == r'"C:\My Games\VISR.exe"'
+

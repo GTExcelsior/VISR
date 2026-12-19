@@ -1,0 +1,1295 @@
+"""VISR - a small PoE2-styled HUD that asks Claude whether an item is an upgrade.
+
+Flow per key press (kept within GGG's third-party rules):
+  you press F2 over an item  ->  the app sends ONE Ctrl+Alt+C to the game
+  -> reads the clipboard ONCE  ->  runs `claude -p` (your Claude Code login)
+  -> streams the verdict into this window.
+Hotkeys only act while the Path of Exile 2 window is focused.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+import tkinter.font as tkfont
+from pathlib import Path
+from tkinter import messagebox, simpledialog
+
+import visr_core as core
+import visr_gems as gems
+import visr_items as items
+import visr_tree as tree_mod
+import visr_pob_engine as engine_mod
+import visr_swaps as swaps_mod
+
+logging.basicConfig(filename=str(core.APP_DIR / "visr.log"), level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("visr")
+
+# ----------------------------------------------------------------------------- OS layer
+# Clipboard, focus, keystrokes, hotkeys and window tricks live in visr_win / visr_linux.
+from visr_platform import (  # noqa: E402
+    clip_rounded, clipboard_clear, clipboard_seq, clipboard_text, foreground_title,
+    make_overlay_window, release_modifiers, round_window, send_combo, win_hide,
+    win_release_focus, win_show_at, win_take_focus)
+import visr_platform as plat  # noqa: E402
+
+IS_WIN = sys.platform == "win32"
+
+# ----------------------------------------------------------------------------- look & feel
+BORDER_OUT = "#2a2116"
+BORDER_IN = "#9c7f52"
+BG = "#0c0a08"
+TITLE_BG = "#18130d"
+VERDICT_BG = "#120e0a"
+GOLD = "#d8bd86"
+TEXT = "#cfc8bb"
+DIM = "#80776a"
+RARITY = {"Normal": "#d8d8d8", "Magic": "#8888ff", "Rare": "#ffff77",
+          "Unique": "#af6025", "Currency": "#aa9e82", "Gem": "#1ba29b"}
+VERDICT_COLOURS = {"up": "#62c34f", "side": "#d8b24a", "down": "#cf5640", "sell": "#e8c15a",
+                   "cant": "#a687dd", "craft": "#52aed3", "other": GOLD}
+LINE_COLOURS = {"pro": "#86c565", "con": "#de6f5f", "act": GOLD, "odds": "#7fb2d9", "q": DIM}
+SERIF_CANDIDATES = ("Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", "Georgia")
+SANS_CANDIDATES = ("Segoe UI", "Calibri", "Arial")
+
+
+class App:
+    def __init__(self, update_note: str | None = None) -> None:
+        self.update_note = update_note  # "updated" / "failed" after a self-update
+        self.update_ready: Path | None = None
+        self._update_check_at = 0.0
+        self._pob_refresh_asked: dict = {}  # (build path, level) -> when VISR asked PoB to refresh
+        self.cfg = core.load_config()
+        core.ensure_character_file()
+        self.q: queue.Queue = queue.Queue()
+        self.gen = 0
+        self.proc: subprocess.Popen | None = None
+        self.busy_copy = False
+        self.started_at = 0.0
+        self.working = False
+        self.visible = True
+        self._focus_hidden = False  # hidden because another program is in front (not by you)
+        self._game_seen = False     # only hide for other programs once the game has been in front
+        self._pinned = False
+        self.hide_job = None
+        self.history = core.load_history()
+        self.current: dict | None = None  # the item being checked (for history / follow-ups)
+        self.mode = "check"
+        self.followup_q: str | None = None
+        self.craft: dict | None = None  # the current crafting session (F3)
+        self.tray = None
+        self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
+        self.chat_open = False
+
+        self.root = tk.Tk()
+        self.root.title("VISR")
+        self.root.report_callback_exception = (
+            lambda exc, val, tb: log.error("callback error", exc_info=(exc, val, tb)))
+        self._pick_fonts()
+        self._build_ui()
+        plat.init(self.root)
+        make_overlay_window(self.root)
+        self.dwm_round = round_window(self.root, self.radius, BORDER_IN)
+        if self.dwm_round:  # Windows draws the rounded gold border; drop our square one
+            self.root.configure(bg=BG)
+            self.outer.configure(padx=0, pady=0, bg=BG)
+            self.outer.pack_configure(padx=0, pady=0)
+        else:
+            self.root.bind("<Configure>", self._reclip)
+        self._apply_opacity()
+        self._register_hotkeys()
+        self._start_tray()
+        # Size the text box only once the window is mapped, or it wraps at a tiny width.
+        self.root.after(200, self._show_welcome)
+        if core.needs_setup(self.cfg):
+            self.root.after(600, self.open_setup)
+        self.root.after(40, self._pump)
+        self.root.after(250, self._tick)
+        self.engine = engine_mod.PobEngine(self.cfg)
+        self.root.after(1500, self.engine.start)
+        self._engine_preloaded = None
+
+    def _reclip(self, event) -> None:
+        """Re-clip the rounded corners when the window itself resizes. A <Configure> bound on the
+        root also fires for every child widget, so ignore those."""
+        if event.widget is self.root:
+            clip_rounded(self.root, self.radius)
+
+    def _apply_opacity(self) -> None:
+        """Slightly see-through, so the game shows faintly behind the brown panel (window.opacity
+        in config.json: 1.0 = solid). Windows can only fade the whole window, text included, so
+        keep it high enough that text stays crisp."""
+        try:
+            op = float(self.cfg["window"].get("opacity", 0.93))
+        except (TypeError, ValueError):
+            op = 0.93
+        op = max(0.6, min(1.0, op))
+        if op >= 1.0:
+            return
+        try:
+            self.root.attributes("-alpha", op)
+        except tk.TclError:
+            return
+        if self.dwm_round:
+            # A faded (layered) window may lose Windows 11's rounded corners: clip it ourselves too.
+            self.root.bind("<Configure>", self._reclip, add="+")
+            self.root.after(300, lambda: clip_rounded(self.root, self.radius))
+
+    @property
+    def model_name(self) -> str:
+        """Display name for the configured model, e.g. 'sonnet' -> 'Sonnet'."""
+        m = str(self.cfg.get("model") or "sonnet")
+        return m[:1].upper() + m[1:]
+
+    # ------------------------------------------------------------------ UI
+    def _pick_fonts(self) -> None:
+        fams = set(tkfont.families(self.root))
+        self.serif = next((f for f in SERIF_CANDIDATES if f in fams), "TkDefaultFont")
+        self.sans = next((f for f in SANS_CANDIDATES if f in fams), "TkDefaultFont")
+
+    def _build_ui(self) -> None:
+        r = self.root
+        wcfg = self.cfg["window"]
+        scale = r.winfo_fpixels("1i") / 96.0
+        self.width = int(wcfg.get("width", 430) * scale)
+        r.overrideredirect(True)
+        r.attributes("-topmost", True)
+        r.configure(bg=BORDER_OUT)
+
+        self.radius = int(wcfg.get("corner_radius", 10) * scale)
+        outer = self.outer = tk.Frame(r, bg=BORDER_IN, padx=1, pady=1)
+        outer.pack(fill="both", expand=True, padx=2, pady=2)
+        frame = tk.Frame(outer, bg=BG)
+        frame.pack(fill="both", expand=True)
+
+        # title bar (the window is docked, not draggable)
+        tb = tk.Frame(frame, bg=TITLE_BG)
+        tb.pack(fill="x")
+        title = tk.Label(tb, text="◆  V I S R  ◆", bg=TITLE_BG, fg=GOLD,
+                         font=(self.serif, 10, "bold"))
+        title.pack(side="left", padx=10, pady=5)
+        self.buttons = {}
+        for key, text, cmd in (("quit", "✕", self.quit), ("hide", "–", self.hide),
+                               ("clear", "Clear", self.clear), ("setup", "Setup", self.open_setup),
+                               ("char", "Char", self.open_character), ("gear", "Gear", self.show_gear),
+                               ("hist", "History", self.show_history), ("next", "Next", self.start_plan)):
+            b = tk.Label(tb, text=text, bg=TITLE_BG, fg=DIM, font=(self.serif, 9), cursor="hand2")
+            b.pack(side="right", padx=6)
+            b.bind("<Button-1>", lambda _e, c=cmd: c())
+            b.bind("<Enter>", lambda _e, w=b: w.config(fg=GOLD))
+            b.bind("<Leave>", lambda _e, w=b: w.config(fg=DIM))
+            self.buttons[key] = b
+        tk.Frame(frame, bg=BORDER_IN, height=1).pack(fill="x")
+
+        wrap = self.width - 28
+        self.name_lbl = tk.Label(frame, bg=BG, fg=GOLD, font=(self.serif, 13, "bold"),
+                                 wraplength=wrap, justify="center")
+        self.name_lbl.pack(fill="x", padx=12, pady=(8, 0))
+        self.base_lbl = tk.Label(frame, bg=BG, fg=DIM, font=(self.serif, 9),
+                                 wraplength=wrap, justify="center")
+        self.base_lbl.pack(fill="x", padx=12)
+        self.verdict_lbl = tk.Label(frame, bg=VERDICT_BG, fg=GOLD, font=(self.serif, 12, "bold"), pady=4)
+        self.verdict_lbl.pack(fill="x", padx=10, pady=(6, 2))
+
+        # footer first so the text box can't push it off
+        ft = tk.Frame(frame, bg=TITLE_BG)
+        ft.pack(fill="x", side="bottom")
+        tk.Frame(frame, bg=BORDER_OUT, height=1).pack(fill="x", side="bottom")
+        self.status_lbl = tk.Label(ft, bg=TITLE_BG, fg=DIM, font=(self.sans, 8), anchor="w")
+        self.status_lbl.pack(side="left", padx=8, pady=3)
+        hint = (f"{self.cfg['hotkey_check'].upper()} check · "
+                f"{self.cfg.get('hotkey_craft', 'f3').upper()} craft · "
+                f"{self.cfg['hotkey_toggle'].upper()} hide")
+        tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=(self.sans, 8)).pack(side="right", padx=8)
+
+        body_font = tkfont.Font(family=self.sans, size=10)
+        chars = max(30, int((self.width - 30) / max(1, body_font.measure("0"))))
+        self.text = tk.Text(frame, bg=BG, fg=TEXT, font=body_font, wrap="word", bd=0,
+                            highlightthickness=0, padx=12, pady=6, width=chars, height=4,
+                            cursor="arrow", spacing1=1, spacing3=3)
+        self.text.pack(fill="both", expand=True)
+
+        # follow-up box (shown under an answer)
+        self.ask_frame = tk.Frame(frame, bg=BG)
+        self.ask_var = tk.StringVar()
+        self.ask = tk.Entry(self.ask_frame, textvariable=self.ask_var, bg="#17130e", fg=DIM,
+                            insertbackground=GOLD, relief="flat", font=(self.sans, 9),
+                            highlightthickness=1, highlightbackground=BORDER_OUT, highlightcolor=BORDER_IN)
+        self.ask.pack(fill="x", padx=10, pady=(2, 8), ipady=4)
+        self._ask_placeholder = "Ask a follow-up about this item, then Enter"
+        self.ask_var.set(self._ask_placeholder)
+        self.focus_prev = 0
+        self.ask.bind("<Button-1>", self._ask_click)
+        self.ask.bind("<Return>", self._ask_send)
+        self.ask.bind("<Escape>", lambda _e: self._ask_release(clear=True))
+        self.ask.bind("<FocusOut>", lambda _e: self._ask_release(refocus=False))
+        for kind, colour in LINE_COLOURS.items():
+            self.text.tag_configure(kind, foreground=colour)
+        self.text.tag_configure("dim", foreground=DIM)
+        self.text.configure(state="disabled")
+
+        r.geometry(f"+{self._dock_pos()[0]}+{self._dock_pos()[1]}")
+
+    def _dock_pos(self) -> tuple[int, int]:
+        """Right edge of the screen, or just left of the inventory panel while it's open."""
+        r = self.root
+        win_w = max(r.winfo_reqwidth(), self.width)
+        x = core.dock_x(r.winfo_screenwidth(), r.winfo_screenheight(), win_w,
+                        self.inventory_open, self.cfg["window"])
+        return x, int(self.cfg["window"].get("y", 140))
+
+    def reposition(self) -> None:
+        if self.visible and not self._focus_hidden:
+            x, y = self._dock_pos()
+            win_show_at(self.root, x, y)
+
+    def set_inventory_open(self, is_open: bool) -> None:
+        if is_open != self.inventory_open:
+            self.inventory_open = is_open
+            self.reposition()
+
+    # show / hide without ever activating the window (keeps focus in the game)
+    def show(self) -> None:
+        self.visible = True
+        if self._focus_hidden and not self._game_focused():
+            self._pinned = True  # shown on purpose (tray, F4) outside the game: stay until the game is back
+        self._focus_hidden = False
+        self.reposition()
+        self._schedule_auto_hide()
+
+    def hide(self) -> None:
+        self.visible = False
+        win_hide(self.root)
+
+    def toggle(self) -> None:
+        log.info("toggle: visible=%s geometry=%s", self.visible, self.root.geometry())
+        self.hide() if self.visible else self.show()
+        log.info("after toggle: visible=%s", self.visible)
+
+    # ------------------------------------------------------------------ follow-up box
+    def show_ask(self) -> None:
+        self._expand()
+        if not self.ask_frame.winfo_ismapped():
+            self.ask_frame.pack(fill="x", side="bottom", before=self.text)
+        self._ask_reset()
+
+    def hide_ask(self) -> None:
+        if self.ask_frame.winfo_ismapped():
+            self.ask_frame.pack_forget()
+
+    def _ask_reset(self) -> None:
+        self.ask_var.set(self._ask_placeholder)
+        self.ask.configure(fg=DIM)
+
+    def _ask_click(self, _e=None):
+        if self.ask_var.get() == self._ask_placeholder:
+            self.ask_var.set("")
+            self.ask.configure(fg=TEXT)
+        if not self.focus_prev:
+            self.focus_prev = win_take_focus(self.root)
+            if self.hide_job:  # don't auto-hide while typing
+                self.root.after_cancel(self.hide_job)
+                self.hide_job = None
+        self.ask.focus_force()
+
+    def _ask_release(self, clear: bool = False, refocus: bool = True) -> None:
+        if clear or not self.ask_var.get().strip():
+            self._ask_reset()
+        prev, self.focus_prev = self.focus_prev, 0
+        if prev or not refocus:
+            win_release_focus(self.root, prev if refocus else 0)
+
+    def _ask_send(self, _e=None):
+        q = self.ask_var.get().strip()
+        self._ask_release(clear=True)
+        if q and q != self._ask_placeholder:
+            self.start_followup(q)
+        return "break"
+
+    def start_followup(self, question: str) -> None:
+        cur = self.current
+        if not cur or not cur.get("answer") or not cur.get("prompt"):
+            return
+        self._kill_proc()
+        self.gen += 1
+        gen = self.gen
+        self.followup_q = question
+        self.show()
+        self.hide_ask()
+        self.set_body(f"Q: {question}")
+        self.working = True
+        self.started_at = time.time()
+        prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
+                                            question)
+        threading.Thread(target=self._run_claude, args=(gen, prompt, cur["mode"], True),
+                         daemon=True).start()
+
+    def _schedule_auto_hide(self) -> None:
+        if self.hide_job:
+            self.root.after_cancel(self.hide_job)
+            self.hide_job = None
+        secs = self.cfg.get("auto_hide_s") or 0
+        if secs and not self.working:
+            self.hide_job = self.root.after(int(secs * 1000), self.hide)
+
+    def set_header(self, name: str, base: str, colour: str = GOLD) -> None:
+        self._expand()
+        self.name_lbl.config(text=name, fg=colour)
+        self.base_lbl.config(text=base)
+
+    # ------------------------------------------------------------------ compact (Clear button)
+    def clear(self) -> None:
+        """Empty the window down to its title bar and a one-line hint; the next check fills it again."""
+        if self.working:
+            self._kill_proc()
+            self.gen += 1  # ignore anything the stopped run still sends
+            self.working = False
+        self.hide_ask()
+        self.followup_q = None
+        for w in (self.base_lbl, self.verdict_lbl, self.text):
+            if w.winfo_manager():
+                w.pack_forget()
+        self.compact = True
+        self.name_lbl.config(text=f"Hover an item and press {self.cfg['hotkey_check'].upper()}", fg=DIM)
+        self.name_lbl.pack_configure(pady=(6, 6))
+        self.set_status("")
+        self.root.after_idle(self.reposition)
+
+    def _expand(self) -> None:
+        if not getattr(self, "compact", False):
+            return
+        self.compact = False
+        self.name_lbl.pack_configure(pady=(8, 0))
+        self.base_lbl.pack(fill="x", padx=12, after=self.name_lbl)
+        self.verdict_lbl.pack(fill="x", padx=10, pady=(6, 2), after=self.base_lbl)
+        self.text.pack(fill="both", expand=True, after=self.verdict_lbl)
+
+    def set_verdict(self, text: str, colour: str = GOLD) -> None:
+        if text:
+            self._expand()
+        self.verdict_lbl.config(text=text, fg=colour, bg=VERDICT_BG if text else BG)
+
+    def set_body(self, text: str, link=None) -> None:
+        """link: (label, callback), or a list of them shown on one line."""
+        self._expand()
+        t = self.text
+        t.configure(state="normal")
+        t.delete("1.0", "end")
+        for i, line in enumerate(text.split("\n")):
+            if i:
+                t.insert("end", "\n")
+            kind = core.line_kind(line)
+            t.insert("end", line, () if kind == "plain" else (kind,))
+        links = [link] if isinstance(link, tuple) else list(link or [])
+        if links:
+            t.insert("end", "\n\n")
+        for i, (label, callback) in enumerate(links):
+            if i:
+                t.insert("end", "  \u00b7  ", ("dimtext",))
+            tag = f"link{i}"
+            t.insert("end", label, ("link", tag))
+            t.tag_configure("link", foreground=DIM, underline=True)
+            t.tag_configure("dimtext", foreground=DIM)
+            t.tag_unbind(tag, "<Button-1>")
+            t.tag_bind(tag, "<Button-1>", lambda _e, cb=callback: cb())
+        t.update_idletasks()
+        try:
+            n = t.count("1.0", "end", "displaylines")
+            n = n[0] if isinstance(n, tuple) else int(n or 1)
+        except (tk.TclError, TypeError):
+            n = text.count("\n") + 1
+        t.configure(height=max(2, min(n, int(self.cfg["window"].get("max_body_lines", 22)))),
+                    state="disabled")
+        self.root.after_idle(self.reposition)
+
+    def set_status(self, text: str) -> None:
+        if len(text) > 44:  # keep the footer from widening the window
+            text = text[:43] + "\u2026"
+        self.status_lbl.config(text=text)
+
+    def _update_lines(self) -> str:
+        if self.update_note == "updated":
+            return f"+ Updated to {core.build_label()}.\n"
+        if self.update_note == "failed":
+            return ("- Couldn't install VISR-new.exe (it was in use). Quit VISR, delete VISR.exe and "
+                    "rename VISR-new.exe to VISR.exe.\n")
+        return ""
+
+    def _show_welcome(self) -> None:
+        self.hide_ask()
+        self.set_header("Ready", "Hover an item or gem in game and press "
+                        f"{self.cfg['hotkey_check'].upper()}", GOLD)
+        self.set_verdict("")
+        pob = self._load_pob()
+        if pob:
+            pen = core.RES_PENALTY_LABELS.get(pob["res_penalty"], f"{pob['res_penalty']}%")
+            tip = self._update_lines() + (f"+ Using your Path of Building save \"{pob['name']}\" "
+                   f"(Lv {pob['level']}, saved {core.pob_age_text(pob)}): stats and equipped gear.\n"
+                   f"> PoB resistance penalty is set to {pen}. Match it to your act in PoB's "
+                   "Configuration tab.\n"
+                   "+ After gear or level changes: in PoB, Import Items & Skills, then save.\n"
+                   "+ character.md holds your build notes and priorities (Char button).")
+            worn = [swaps_mod.item_name(t) for sl, t in pob["slots"] if not sl.startswith(("Flask", "Charm"))]
+            if worn:
+                tip += "\n+ PoB says you're wearing: " + ", ".join(worn) + " (Gear button for slots)."
+            if pob.get("swaps"):
+                tip += "\n+ Marked in VISR since that save: " + "; ".join(swaps_mod.summary_lines(pob["swaps"])) + "."
+            area = self._read_area()
+            if area:
+                where = area["area_name"] or area["area_id"]
+                stage = "endgame" if area["endgame"] else f"Act {area['act']}"
+                tip += f"\n+ Game log: you're in {where} ({stage}, area level {area['area_level']})."
+            for warn in self._sync_warnings(area, pob)[:4]:
+                tip += "\n- " + warn
+            self.set_body(tip)
+            self.set_status(core.pob_short(pob))
+        else:
+            self.set_body(self._update_lines() +
+                          "- No Path of Building 2 save found, so VISR doesn't know your equipped gear.\n"
+                          "+ In PoB2: Import/Export Build > import your character, set the resistance "
+                          "penalty for your act (Configuration), then Ctrl+S.\n"
+                          "+ Until then, keep character.md up to date (Char button).\n"
+                          "> Run the game in Windowed Fullscreen so this window can sit on top.")
+            self.set_status(f"No PoB save · {self.model_name}")
+
+    # ------------------------------------------------------------------ hotkeys
+    def _register_hotkeys(self) -> None:
+        problem = plat.hotkeys_available()
+        if problem:
+            messagebox.showerror("VISR", f"{problem}\n{plat.SETUP_HINT}")
+            self.root.destroy()
+            sys.exit(1)
+        # Single-key hotkeys (the defaults, F2/F3/F4) are matched by key name in our own hook, so a
+        # modifier the library wrongly thinks is held can't block them. Combos get their own callback.
+        single: dict[str, str] = {}
+        combos = {}
+        for key, action in ((self.cfg["hotkey_check"], "check"),
+                            (self.cfg.get("hotkey_craft", "f3"), "craft"),
+                            (self.cfg["hotkey_toggle"], "toggle")):
+            key = str(key).strip().lower()
+            if "+" in key:
+                combos[key] = (lambda a=action: self.q.put(("hotkey", a)))
+            else:
+                single[key] = action
+        watch = {str(self.cfg.get("inventory_key", "i")).lower(), "esc", "space", "enter"}
+        held: dict[str, float] = {}
+
+        def on_key(name: str, is_down: bool) -> None:  # keyboard thread; only observes your presses
+            now = time.monotonic()
+            if not is_down:
+                held.pop(name, None)
+                return
+            # Auto-repeat while a key is held arrives every ~30 ms; a gap longer than 0.6 s is a new
+            # press even if its key-up got lost (a lost key-up used to swallow every later press).
+            last = held.get(name)
+            held[name] = now
+            if last is not None and now - last < 0.6:
+                return
+            if name in single:
+                log.info("hotkey %s", name)
+                self.q.put(("hotkey", single[name]))
+            elif name in watch:
+                self.q.put(("key", name))
+        plat.start_hotkeys(on_key, combos)
+        log.info("hotkeys registered (%s)", plat.NAME)
+
+    def _on_game_key(self, name: str) -> None:
+        """Follow the inventory panel from your own key presses (VISR can't see the screen)."""
+        if not self._game_focused():
+            return
+        inv_key = str(self.cfg.get("inventory_key", "i")).lower()
+        if name == "enter":
+            self.chat_open = not self.chat_open
+        elif name == "esc":
+            self.chat_open = False
+            self.set_inventory_open(False)
+        elif self.chat_open:
+            return  # typing in chat
+        elif name == inv_key:
+            self.set_inventory_open(not self.inventory_open)
+        elif name == "space":
+            self.set_inventory_open(False)
+
+    def _game_focused(self, title: str | None = None) -> bool:
+        if not self.cfg.get("require_game_focus", True):
+            return True
+        return core.is_game_title(foreground_title() if title is None else title, self.cfg["game_window_title"])
+
+    def _follow_focus(self) -> None:
+        """Keep the HUD out of the way of other programs: it hides while another program is in
+        front (once the game has been seen this session) and comes back with the game. VISR's own
+        windows (typing a follow-up, Setup, dialogs) don't count as another program."""
+        if not self.cfg.get("hide_when_game_unfocused", True) or not self.cfg.get("require_game_focus", True):
+            return
+        if self._game_focused():
+            self._game_seen = True
+            self._pinned = False
+            if self._focus_hidden:
+                self._focus_hidden = False
+                self.reposition()
+            return
+        if (self._focus_hidden or not self._game_seen or self._pinned or getattr(self, "setup_win", None) is not None
+                or plat.foreground_is_own()):
+            return
+        self._focus_hidden = True
+        if self.visible:
+            win_hide(self.root)
+
+    def _on_hotkey(self, action: str) -> None:
+        if action == "toggle":
+            self.toggle()
+            return
+        if not self._game_focused():
+            log.info("ignored %s: game window not focused", action)  # titles stay out of the log
+            return
+        if self.busy_copy:
+            return
+        self.chat_open = False
+        self.set_inventory_open(True)  # items can only be copied from an open inventory/stash/vendor
+        # One manual key press -> exactly one keystroke sent to the game -> one clipboard read.
+        self.busy_copy = True
+        clipboard_clear()
+        seq = clipboard_seq()
+        combo = self.cfg["copy_keys"]
+        if self.cfg.get("copy_method", "burst") == "spaced":
+            send_combo(combo, float(self.cfg.get("key_gap_ms", 20)) / 1000.0)
+        else:
+            # One instant keystroke (what PoE2 handles best), then make sure the modifiers
+            # read as released: an instant burst can leave the game thinking Alt is held.
+            plat.send_copy(combo)
+            self.root.after(int(self.cfg.get("modifier_release_ms", 60)),
+                            lambda: release_modifiers(combo))
+        deadline = time.time() + int(self.cfg.get("copy_timeout_ms", 800)) / 1000.0
+        self.root.after(int(self.cfg.get("copy_delay_ms", 60)),
+                        lambda: self._wait_for_copy(action, seq, deadline))
+
+    def _wait_for_copy(self, action: str, seq: int, deadline: float) -> None:
+        """Wait (without reading) until the game has written the clipboard, then read it once."""
+        if clipboard_seq() == seq and time.time() < deadline:
+            self.root.after(25, lambda: self._wait_for_copy(action, seq, deadline))
+            return
+        self.root.after(20, lambda: self._after_copy(action))  # let the writer finish
+
+    def _after_copy(self, action: str) -> None:
+        self.busy_copy = False
+        text = clipboard_text()
+        if not core.looks_like_item(text):
+            self.show()
+            self.set_header("No item copied", "Hover an item and try again", GOLD)
+            self.set_verdict("")
+            self.set_body("- Nothing came back from the game's item copy.\n"
+                          "- The game doesn't copy items sitting in a crafting window such as the "
+                          "Reforging Bench: move the item to your inventory, check it, then put it back.\n"
+                          "> If this keeps happening in your inventory, raise copy_timeout_ms in "
+                          "config.json (e.g. 1500), or set copy_keys to \"ctrl+c\".")
+            return
+        gem = gems.gem_item(text, gems.load_pob_data())
+        if gem:  # F2 or F3 on a gem: gem advice (what to cut, which skill)
+            self.start_check(text, mode="gem", gem=gem)
+            return
+        if action == "craft":
+            if core.same_craft_item(self.craft, text):
+                self.start_check(text, mode="craft_next")
+            else:
+                self.begin_craft(text)
+        else:
+            self.start_check(text, mode="check")
+
+    def begin_craft(self, text: str) -> None:
+        """Start a new crafting session on this item (F3, or the link under a CRAFT BASE verdict)."""
+        h = core.parse_item_header(text)
+        self.craft = {"class": h["class"], "base": h["base"] or h["name"], "name": h["name"],
+                      "rarity": h["rarity"], "ilvl": core.item_level(text), "steps": [],
+                      "last": time.time()}
+        self.start_check(text, mode="craft")
+
+    # ------------------------------------------------------------------ checking with Claude
+    def start_check(self, item_text: str, mode: str = "check", gem: dict | None = None) -> None:
+        self._kill_proc()
+        self.followup_q = None
+        self.hide_ask()
+        self.gen += 1
+        gen = self.gen
+        h = core.parse_item_header(item_text)
+        self.show()
+        self.set_header(h["name"] or "Item", " · ".join(x for x in (h["base"], h["class"]) if x),
+                        RARITY.get(h["rarity"], GOLD))
+        self.mode = mode
+        self.current = {"item": item_text, "name": h["name"], "base": h["base"], "class": h["class"],
+                        "rarity": h["rarity"], "mode": mode}
+        self.set_verdict(core.MODES[mode][2], GOLD)
+        self.set_body("")
+        self.working = True
+        self.started_at = time.time()
+        try:
+            character = core.CHARACTER_PATH.read_text(encoding="utf-8")
+        except OSError:
+            character = ""
+        pob = self._load_pob()
+        area = self._read_area()
+        data = gems.load_pob_data()
+        extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
+        tree = tree_mod.tree_section(pob, data)
+        if tree:
+            extra += [""] + tree
+        extra += self._price_lines(item_text)
+        if mode in ("check", "craft", "craft_next"):
+            lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
+            facts = items.item_sections(item_text, data, mode, lvl)
+            aff = core.affix_section(item_text, with_tiers=not facts)
+            if aff:
+                extra += [""] + aff
+            if facts:
+                extra += [""] + facts
+            if facts:  # crafting plans, and F2's CRAFT BASE judgement, need real costs
+                costs = self._craft_cost_lines("\n".join(facts) + "\n" + item_text, omens=mode != "check")
+                if costs:
+                    extra += [""] + costs
+            book = core.playbook_section()
+            if book:
+                extra += [""] + book
+            calc = self._pob_calc(pob, item_text)
+            if calc:
+                extra += [""] + calc
+        if pob and pob.get("swaps"):
+            eng = getattr(self, "engine", None)
+            stats = engine_mod.swap_stats_line(getattr(eng, "swap_stats", None)) if eng else None
+            extra += [""] + swaps_mod.prompt_section(pob["swaps"], stats)
+        if mode == "craft_next" and self.craft:
+            extra += [""] + core.craft_session_lines(self.craft)
+        gear_pob = pob
+        if mode == "gem" and gem:
+            lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
+            extra += [""] + gems.gem_sections(gem, pob, data, lvl, character)
+            if pob:  # only the weapons matter for gems; leave the rest of the gear out
+                gear_pob = dict(pob, slots=[(sl, t) for sl, t in pob["slots"] if sl.startswith("Weapon")])
+        prompt = core.build_prompt(item_text, character, gear_pob, extra)
+        self.current["prompt"] = prompt
+        threading.Thread(target=self._run_claude, args=(gen, prompt, mode), daemon=True).start()
+
+    def start_plan(self) -> None:
+        """"What next?": the character's gaps against the build guide, ranked by return on effort."""
+        self._kill_proc()
+        self.followup_q = None
+        self.hide_ask()
+        self.gen += 1
+        gen = self.gen
+        self.show()
+        self.set_header("What next?", "Your gaps against your build guide, best return first", GOLD)
+        self.mode = "plan"
+        self.current = {"item": "", "name": "What next?", "base": "", "class": "", "rarity": "", "mode": "plan"}
+        self.set_verdict(core.MODES["plan"][2], GOLD)
+        self.set_body("")
+        self.working = True
+        self.started_at = time.time()
+        threading.Thread(target=self._plan_worker, args=(gen,), daemon=True).start()
+
+    def _plan_worker(self, gen: int) -> None:
+        try:
+            prompt = self._plan_prompt()
+        except Exception as exc:  # noqa: BLE001
+            log.exception("building the plan failed")
+            self.q.put(("error", gen, f"Couldn't read your build: {exc}"))
+            return
+        if gen != self.gen or self.current is None:
+            return
+        self.current["prompt"] = prompt
+        self._run_claude(gen, prompt, "plan")
+
+    def _plan_prompt(self) -> str:
+        try:
+            character = core.CHARACTER_PATH.read_text(encoding="utf-8")
+        except OSError:
+            character = ""
+        pob = self._load_pob()
+        area = self._read_area()
+        data = gems.load_pob_data()
+        lvl = core.game_level(area, pob) or (core._int(pob.get("level"), 0) if pob else None) or None
+        contrib = None
+        eng = getattr(self, "engine", None)
+        if pob and eng and eng.state == "ready":
+            try:
+                contrib = engine_mod.contribution_lines(eng.gear_report(pob, pob.get("swaps"), timeout=20))
+            except Exception as exc:  # noqa: BLE001 - the plan still works without PoB's numbers
+                log.warning("PoB gear report failed: %s", exc)
+        extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
+        for sec in (core.skills_section(pob), tree_mod.tree_section(pob, data),
+                    items.gear_report_section(pob, data, contrib, lvl, (area or {}).get("area_level")),
+                    swaps_mod.prompt_section((pob or {}).get("swaps") or []),
+                    self._craft_cost_lines("", omens=False), core.playbook_section()):
+            if sec:
+                extra += [""] + sec
+        return core.build_plan_prompt(character, pob, extra)
+
+    def _read_area(self) -> dict | None:
+        path = core.find_client_log(self.cfg)
+        return core.read_area_state(path) if path else None
+
+    def _auto_refresh_pob(self) -> None:
+        """When the game log shows you levelled past your PoB save, leave a request the patched
+        PoB2 picks up (it runs Refresh Everything if that build is open). Off with pob_auto_refresh."""
+        if self.cfg.get("pob_auto_refresh", True) is False:
+            return
+        try:
+            pob = self._load_pob_raw()
+            if pob and core.request_pob_refresh(self._read_area(), pob, self._pob_refresh_asked):
+                log.info("asked PoB to refresh %s", pob["path"])
+        except Exception as exc:  # noqa: BLE001 - a nicety; never break the HUD
+            log.warning("PoB refresh request: %s", exc)
+
+    def _sync_warnings(self, area: dict | None, pob: dict | None) -> list[str]:
+        data = gems.load_pob_data()
+        try:
+            notes = core.CHARACTER_PATH.read_text(encoding="utf-8")
+        except OSError:
+            notes = ""
+        missing = gems.notes_only_skills(notes, pob, data) if pob and pob.get("skills") else []
+        return core.sync_warnings(area, pob, (data or {}).get("quests"), missing)
+
+    def _price_lines(self, item_text: str) -> list[str]:
+        """Market value from the cached price feed; refresh the cache in the background
+        (at most hourly) when it's stale. Off unless prices_url is set."""
+        if not self.cfg.get("prices_url"):
+            return []
+        if core.price_feed_stale(self.cfg) and not getattr(self, "_refreshing", False):
+            self._refreshing = True
+
+            def refresh() -> None:
+                try:
+                    core.refresh_price_feed(self.cfg)
+                    log.info("price feed refreshed")
+                except Exception as exc:  # network trouble must never break checks
+                    log.warning("price feed refresh failed: %s", exc)
+                finally:
+                    self._refreshing = False
+            threading.Thread(target=refresh, daemon=True).start()
+        feed = core.load_price_feed()
+        return core.price_section(core.lookup_price(feed, item_text), item_text, feed)
+
+    def _craft_cost_lines(self, context: str, omens: bool = True) -> list[str]:
+        if not self.cfg.get("prices_url"):
+            return []
+        try:
+            return core.crafting_prices_section(core.load_price_feed(), context, omens)
+        except Exception as exc:  # noqa: BLE001 - prices are a nicety
+            log.warning("crafting prices: %s", exc)
+            return []
+
+    def _load_pob_raw(self) -> dict | None:
+        path = core.find_pob_build(self.cfg)
+        pob = core.load_pob_build(path) if path else None
+        if path and not pob:
+            log.warning("couldn't read PoB build %s", path)
+        return pob
+
+    def _load_pob(self) -> dict | None:
+        """Your PoB save, with the gear you marked "I equipped this" since that save put in."""
+        raw = self._load_pob_raw()
+        return swaps_mod.apply(raw, swaps_mod.load(raw) if raw else [])
+
+    def _pob_calc(self, pob: dict | None, item_text: str) -> list[str]:
+        """PoB's own numbers for equipping this item, when the engine is up."""
+        eng = getattr(self, "engine", None)
+        if not eng or not pob or eng.state == "off" or self.cfg.get("pob_engine") is False:
+            return []
+        if eng.state == "starting":
+            return engine_mod.compare_section(None, "Path of Building engine still starting")
+        if eng.state == "failed":
+            return engine_mod.compare_section(None, eng.error)
+        try:
+            res = eng.compare(pob, item_text, timeout=3.0, swaps=pob.get("swaps"))
+            if self.current is not None and isinstance(res, dict):
+                self.current["equip_slots"] = res.get("equip_slots") or []
+            return engine_mod.compare_section(res)
+        except Exception as exc:  # noqa: BLE001 - never block a check on PoB
+            log.warning("PoB compare failed: %s", exc)
+            return engine_mod.compare_section(None, str(exc)[:200])
+
+    def restart_engine(self):
+        """A fresh PoB engine (PoB updated, or a different PoB folder chosen in Setup)."""
+        self.engine = engine_mod.PobEngine(self.cfg)  # an old engine's thread just idles
+        self._engine_preloaded = None
+        self.engine.start()
+        return self.engine
+
+    def _engine_preload(self) -> None:
+        """Load the newest PoB save into the engine in the background, so F2 doesn't wait."""
+        eng = getattr(self, "engine", None)
+        if eng and eng.outdated() and not self.working:
+            log.info("Path of Building was updated; restarting the PoB engine")
+            eng = self.restart_engine()
+        if not eng or eng.state != "ready":
+            return
+        pob = self._load_pob()
+        swaps = pob.get("swaps") if pob else None
+        key = (pob["path"], pob.get("mtime"), repr(swaps)) if pob else None
+        if not pob or key == self._engine_preloaded:
+            return
+        self._engine_preloaded = key
+
+        def run() -> None:
+            try:
+                eng.ensure_loaded(pob, swaps, timeout=20)
+            except Exception as exc:  # noqa: BLE001
+                log.info("PoB preload: %s", exc)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _kill_proc(self) -> None:
+        p = self.proc
+        if p and p.poll() is None:
+            try:
+                p.kill()
+            except OSError:
+                pass
+        self.proc = None
+
+    def _run_claude(self, gen: int, prompt: str, mode: str = "check", followup: bool = False) -> None:
+        exe = core.find_claude(self.cfg)
+        if not exe:
+            self.q.put(("error", gen, "Claude Code CLI not found. Install it and log in, "
+                                      "or set claude_path in config.json."))
+            return
+        args = core.build_args(exe, self.cfg, mode, core.FOLLOWUP_INSTRUCTION if followup else None)
+        flags = plat.subprocess_flags()  # Windows: no console window for claude
+        try:
+            proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, cwd=str(core.APP_DIR),
+                                    creationflags=flags)
+        except OSError as exc:
+            self.q.put(("error", gen, f"Couldn't start Claude Code: {exc}"))
+            return
+        self.proc = proc
+        err: list[bytes] = []
+        threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True).start()
+        timed_out = []
+
+        def _timeout() -> None:
+            timed_out.append(True)
+            proc.kill()
+
+        timer = threading.Timer(float(self.cfg.get("timeout_s", 90)), _timeout)
+        timer.start()
+        try:
+            proc.stdin.write(prompt.encode("utf-8"))
+            proc.stdin.close()
+        except OSError:
+            pass
+        streamed, final, meta, error = "", None, {}, None
+        try:
+            for raw in proc.stdout:
+                if gen != self.gen:
+                    break
+                ev = core.parse_stream_line(raw.decode("utf-8", "replace"))
+                if not ev:
+                    continue
+                if ev[0] == "delta":
+                    streamed += ev[1]
+                    self.q.put(("text", gen, streamed))
+                elif ev[0] == "assistant" and not streamed:
+                    streamed = ev[1]
+                    self.q.put(("text", gen, streamed))
+                elif ev[0] == "final":
+                    final, meta = ev[1], ev[2]
+                elif ev[0] == "error":
+                    error = ev[1]
+            proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            pass
+        finally:
+            timer.cancel()
+        if gen != self.gen:
+            return
+        text = final if final else streamed
+        if error or not text:
+            stderr = b"".join(err).decode("utf-8", "replace").strip()
+            msg = error or stderr[-400:] or f"Claude exited with code {proc.returncode} and no answer."
+            if timed_out:
+                msg = f"No answer within {self.cfg.get('timeout_s', 90)}s (raise timeout_s in config.json)."
+            log.warning("claude failed: %s", msg)
+            self.q.put(("error", gen, msg))
+        else:
+            self.q.put(("done", gen, text, meta))
+
+    # ------------------------------------------------------------------ main-thread event pump
+    def _pump(self) -> None:
+        latest = None
+        try:
+            while True:
+                msg = self.q.get_nowait()
+                kind = msg[0]
+                if kind == "hotkey":
+                    self._on_hotkey(msg[1])
+                elif kind == "key":
+                    self._on_game_key(msg[1])
+                elif kind == "tray":
+                    self._on_tray(*msg[1:])
+                elif msg[1] != self.gen:
+                    continue  # stale answer from an older check
+                elif kind == "text":
+                    latest = msg[2]
+                elif kind == "done":
+                    latest = None
+                    self._finish(msg[2], msg[3])
+                elif kind == "error":
+                    latest = None
+                    self.working = False
+                    self.set_verdict("SOMETHING WENT WRONG", VERDICT_COLOURS["down"])
+                    self.set_body("- " + msg[2])
+                    self.set_status("see visr.log for details")
+        except queue.Empty:
+            pass
+        if latest is not None and self.working:
+            self._render_answer(latest, partial=True)
+        self.root.after(40, self._pump)
+
+    def _render_answer(self, text: str, partial: bool, actions: bool = True) -> None:
+        if partial and "\n" not in text:
+            return  # wait until the verdict line is complete
+        verdict, body = core.split_verdict(text)
+        if verdict:
+            self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])
+        if not partial:
+            self._last_text = text
+        q = getattr(self, "followup_q", None)
+        links = []
+        mode = getattr(self, "mode", "")
+        if not partial and actions:
+            if self.craft and mode in ("craft", "craft_next"):
+                links.append(("End this crafting session", self.end_craft))
+            elif mode == "check" and verdict and core.verdict_kind(verdict) == "craft" and self.current:
+                item = self.current["item"]
+                links.append((f"Plan the craft ({self.cfg['hotkey_craft'].upper()})", lambda: self.begin_craft(item)))
+            links += self._equip_links()
+            if self.current and self.current.get("prompt"):
+                links.append(("Flag this answer", self.flag_answer))
+        self.set_body(f"Q: {q}\n{body}" if q else body, links)
+
+    def _equip_links(self) -> list:
+        """"I equipped this" for gear checks: one link per slot the item fits."""
+        cur = self.current
+        if not cur or cur.get("mode") not in ("check", "craft", "craft_next"):
+            return []
+        done = cur.get("equipped_in")
+        if done:
+            return [(f"\u2713 Marked as equipped in {done}", lambda: None)]
+        slots = cur.get("equip_slots") or swaps_mod.fallback_slots(cur["item"])
+        if not slots:
+            return []
+        if len(slots) == 1:
+            s = slots[0]
+            return [(f"I equipped this ({s['slot']})", lambda: self.equip_this(s["slot_id"], s["slot"]))]
+        return [(f"Equipped in {s['slot']}", lambda s=s: self.equip_this(s["slot_id"], s["slot"])) for s in slots]
+
+    def equip_this(self, slot_id: str, label: str) -> None:
+        """You put this item on: VISR treats it as worn until your PoB save shows a new import."""
+        cur = self.current
+        raw = self._load_pob_raw()
+        if not cur or not raw:
+            self.set_status("No PoB save to update")
+            return
+        swaps_mod.add(raw, slot_id, label, cur["item"])
+        cur["equipped_in"] = label
+        log.info("marked as equipped in %s", label)
+        self._render_answer(getattr(self, "_last_text", "") or cur.get("answer", ""), partial=False)
+        self.set_status(f"{label} updated in VISR until you re-import in PoB")
+        self._engine_preloaded = None  # reload PoB's engine with the new gear in the background
+        self.root.after(50, self._engine_preload)
+
+    def flag_answer(self) -> None:
+        """Save this check (item, what VISR sent, the answer) so bad answers can become test cases."""
+        cur = self.current
+        if not cur or not cur.get("prompt"):
+            return
+        note = simpledialog.askstring("Flag this answer", "What was wrong with it? (optional)", parent=self.root)
+        if note is None:
+            return  # cancelled
+        path = core.save_flag(cur, note, self.model_name)
+        self.set_status(f"Flagged: {path.name}")
+        log.info("flagged answer saved to %s", path.name)
+
+    def _finish(self, text: str, meta: dict) -> None:
+        self.working = False
+        self._render_answer(text, partial=False)
+        secs = time.time() - self.started_at
+        pob = self._load_pob()
+        src = f"PoB Lv {pob['level']}, {core.pob_age_text(pob)}" if pob else "character.md"
+        lvl = core.game_level(self._read_area(), pob) if pob else None
+        if pob and lvl and lvl > core._int(pob.get("level"), 0):
+            src = f"PoB Lv {pob['level']} < Lv {lvl}: re-import"
+        self.set_status(f"{self.model_name} · {secs:.1f}s · {src}")
+        if self.current is not None:
+            q = getattr(self, "followup_q", None)
+            if q:
+                self.current.setdefault("followups", []).append((q, text))
+                entry = {k: v for k, v in self.current.items()
+                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in")}
+                entry.update(name="↳ " + (self.current.get("name") or "Item"), answer=f"Q: {q}\n{text}")
+            else:
+                self.current["answer"] = text
+                entry = {k: v for k, v in self.current.items()
+                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in")}
+                if self.current.get("mode") in ("craft", "craft_next") and self.craft is not None:
+                    self.craft["steps"].append({"item": self.current["item"], "answer": text})
+                    self.craft["last"] = time.time()
+                    n = len(self.craft["steps"])
+                    entry["name"] = f"Craft {n}: {self.current.get('name') or 'Item'}"
+                    self.set_status(f"Craft step {n} · {self.model_name} · {secs:.1f}s")
+            entry["time"] = time.time()
+            self.history = core.add_history(entry)
+            self.show_ask()
+        self._schedule_auto_hide()
+
+    def _tick(self) -> None:
+        now = time.time()
+        if now >= self._update_check_at:
+            self._update_check_at = now + 30
+            self._check_for_update()
+            self._engine_preload()
+            self._auto_refresh_pob()
+        self._follow_focus()
+        if self.working:
+            secs = time.time() - self.started_at
+            dots = "·" * (int(secs * 2) % 4)
+            label = core.MODES[getattr(self, "mode", "check")][2]
+            if self.verdict_lbl.cget("text").startswith(label):
+                self.set_verdict(f"{label} {dots}", GOLD)
+            self.set_status(f"{self.model_name} · {secs:.0f}s")
+        self.root.after(250, self._tick)
+
+    # ------------------------------------------------------------------ buttons
+    def show_gear(self) -> None:
+        self.show()
+        self.hide_ask()
+        pob = self._load_pob()
+        if pob and pob["slots"]:
+            self.set_header("Equipped gear (Path of Building)", core.pob_summary(pob))
+            self.set_verdict("")
+            swapped = {s["slot_id"] for s in pob.get("swaps", [])}
+            lines = [f"{slot}: {swaps_mod.item_name(text)}" + ("  (marked in VISR)" if slot in swapped else "")
+                     for slot, text in pob["slots"]]
+            warns = self._sync_warnings(self._read_area(), pob)
+            body = "\n".join(lines)
+            if warns:
+                body += "\n\n" + "\n".join("- " + w for w in warns)
+            link = [("What should I do next?", self.start_plan)]
+            if swapped:
+                body += ("\n\n+ Marked in VISR with \"I equipped this\" since your PoB save; they're used until "
+                         "PoB shows new gear in those slots.")
+                link.append(("Undo the items marked in VISR", self.clear_swaps))
+            self.set_body(body + "\n\n> After gear changes: in PoB, Import Items & Skills, then save.", link)
+            return
+        self.set_header("Equipped gear", "No Path of Building 2 save found")
+        self.set_verdict("")
+        self.set_body("- VISR reads your equipped gear from your latest PoB2 save.\n"
+                      "> In PoB2: Import/Export Build > import your character, then Ctrl+S.")
+
+    def clear_swaps(self) -> None:
+        swaps_mod.clear()
+        self._engine_preloaded = None
+        self.root.after(50, self._engine_preload)
+        self.show_gear()
+        self.set_status("Back to the gear in your PoB save")
+
+    def show_history(self) -> None:
+        self.show()
+        self.hide_ask()
+        self.set_header("History", f"Your last {core.HISTORY_MAX} answers · click one to open it")
+        self.set_verdict("")
+        if not self.history:
+            self.set_body("Nothing yet. Press F2 or F3 over an item.")
+            return
+        lines = []
+        for e in self.history:
+            when = time.strftime("%H:%M", time.localtime(e.get("time", 0)))
+            verdict, _ = core.split_verdict(e.get("answer", ""))
+            kind = {"craft": "craft", "craft_next": "craft", "gem": "gem", "plan": "next"}.get(e.get("mode"), "check")
+            lines.append(f"{when} · {e.get('name') or 'Item'}: {verdict or '?'} ({kind})")
+        self.set_body("\n".join(lines))
+        t = self.text
+        for i in range(len(lines)):
+            tag = f"hist{i}"
+            t.tag_add(tag, f"{i + 1}.0", f"{i + 1}.end")
+            t.tag_configure(tag, foreground=GOLD, underline=False)
+            t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self.open_history(n))
+            t.tag_bind(tag, "<Enter>", lambda _e, tg=tag: t.tag_configure(tg, underline=True))
+            t.tag_bind(tag, "<Leave>", lambda _e, tg=tag: t.tag_configure(tg, underline=False))
+
+    def open_history(self, n: int) -> None:
+        if n >= len(self.history):
+            return
+        self.hide_ask()
+        self.followup_q = None
+        e = self.history[n]
+        self.set_header(e.get("name") or "Item", " · ".join(x for x in (e.get("base"), e.get("class")) if x),
+                        RARITY.get(e.get("rarity", ""), GOLD))
+        self._render_answer(e.get("answer", ""), partial=False, actions=False)
+        self.set_status("From history · " + time.strftime("%H:%M", time.localtime(e.get("time", 0))))
+
+    # ------------------------------------------------------------------ tray icon
+    def _start_tray(self) -> None:
+        """Tray icon (Win32 on Windows, pystray on Linux); VISR works without one."""
+        from visr_tray import SEPARATOR, Item
+
+        def hide_secs(n: int) -> Item:
+            return Item("Off" if n == 0 else f"After {n} seconds", "autohide", n, radio=True,
+                        checked=lambda: int(self.cfg.get("auto_hide_s") or 0) == n)
+        items = [
+            Item("Show / hide", "toggle", default=True),
+            Item("Restart to install update", "update", visible=lambda: self.update_ready is not None),
+            Item("What next? (gaps and upgrades)", "plan"),
+            Item("History", "history"),
+            Item("Setup (Claude, PoB, build profile)", "setup"),
+            Item("Auto-hide", submenu=[hide_secs(n) for n in (0, 15, 30, 60)]),
+            Item(plat.AUTOSTART_LABEL, "autostart", enabled=plat.autostart_supported(core.is_frozen()),
+                 checked=plat.autostart_enabled),
+            Item("Open VISR folder", "folder"),
+            SEPARATOR,
+            Item("Quit VISR", "quit"),
+        ]
+        try:
+            self.tray = plat.start_tray(f"VISR {core.build_label()}", core.RESOURCE_DIR / "assets" / "visr.ico",
+                                        items, lambda action, arg: self.q.put(("tray", action, arg)))
+        except Exception as exc:  # the tray is a nicety; never fail startup over it
+            log.warning("tray icon unavailable: %s", exc)
+            self.tray = None
+
+    def _on_tray(self, action: str, arg=None) -> None:
+        if action == "toggle":
+            self.toggle()
+        elif action == "history":
+            self.show_history()
+        elif action == "plan":
+            self.start_plan()
+        elif action == "autohide":
+            self.cfg["auto_hide_s"] = int(arg)
+            core.save_config(self.cfg)
+            self._schedule_auto_hide()
+        elif action == "autostart":
+            try:
+                plat.set_autostart(not plat.autostart_enabled(), core.launch_command())
+            except OSError as exc:
+                log.warning("autostart change failed: %s", exc)
+            if self.tray:
+                self.tray.update_menu()
+        elif action == "folder":
+            try:
+                plat.open_path(core.APP_DIR)
+            except (AttributeError, OSError):
+                pass
+        elif action == "update":
+            self.install_update()
+        elif action == "setup":
+            self.open_setup()
+        elif action == "quit":
+            self.quit()
+
+    # ------------------------------------------------------------------ self-update
+    def _check_for_update(self) -> None:
+        if core.is_frozen():
+            new = core.pending_update(Path(sys.executable))
+        else:  # running from source: a VISR-new.zip next to visr.py
+            new = core.pending_source_update(core.APP_DIR)
+        if bool(new) != bool(self.update_ready):
+            self.update_ready = new
+            if self.tray:
+                self.tray.update_menu()
+            if new:
+                log.info("update ready: %s", new)
+                if not self.working:
+                    self.set_status("Update ready: tray icon > Restart to install")
+
+    def install_update(self) -> None:
+        if not self.update_ready:
+            return
+        if core.is_frozen():
+            if plat.launch_swap(Path(sys.executable), self.update_ready):
+                self.quit()
+            return
+        # From source (both OSes): unpack the new files, start the new VISR (it waits for this
+        # one to exit) and quit.
+        if not core.apply_source_update(core.APP_DIR, self.update_ready):
+            log.warning("source update failed: %s", self.update_ready)
+            self.set_status("Update failed; VISR keeps running the current version")
+            return
+        log.info("source update unpacked; restarting")
+        if plat.spawn_detached(core.launch_command() + ["--updated", "--after-pid", str(os.getpid())]):
+            self.quit()
+
+    def open_setup(self) -> None:
+        """The setup window: Claude CLI, PoB2 folder, game log and the build profile."""
+        if getattr(self, "setup_win", None) is not None:
+            try:
+                self.setup_win.win.lift()
+                self.setup_win.win.focus_force()
+                return
+            except tk.TclError:
+                self.setup_win = None
+        import visr_setup
+        self.setup_win = visr_setup.SetupWindow(self)
+
+    def end_craft(self) -> None:
+        self.craft = None
+        self.set_body("Crafting session ended. F3 on any item starts a new one.")
+        self.hide_ask()
+
+    def open_character(self) -> None:
+        try:
+            plat.open_path(core.CHARACTER_PATH)
+        except (AttributeError, OSError) as exc:
+            self.set_body(f"- Couldn't open character.md: {exc}")
+
+    def quit(self) -> None:
+        self._kill_proc()
+        if self.tray is not None:
+            try:
+                self.tray.stop()
+            except Exception:
+                pass
+        plat.stop_hotkeys()
+        self.root.destroy()
+
+    def run(self) -> None:
+        self.root.mainloop()
+
+
+# ----------------------------------------------------------------------------- startup
+def main(argv: list[str]) -> None:
+    note = "updated" if "--updated" in argv else "failed" if "--update-failed" in argv else None
+    if "--pob-selftest" in argv:  # no window: writes pob_selftest.txt next to the exe and exits
+        engine_mod.selftest(core.load_config(), core.APP_DIR / "pob_selftest.txt")
+        return
+    if "--after-pid" in argv:  # restarted by an update: let the old VISR finish quitting first
+        try:
+            plat.wait_for_exit(int(argv[argv.index("--after-pid") + 1]), 20)
+        except (IndexError, ValueError):
+            pass
+    if not plat.single_instance():
+        log.info("another VISR is already running; exiting")
+        return
+    frozen = bool(getattr(sys, "frozen", False))
+    log.info("VISR %s starting%s", core.build_label(), f" ({note})" if note else "")
+    if frozen and note != "failed":
+        new = core.pending_update(Path(sys.executable))
+        if new and plat.launch_swap(Path(sys.executable), new):
+            return  # the helper restarts VISR from the new exe
+    elif not frozen and note != "failed":
+        # From source (both OSes): a VISR-new.zip found at start is installed right away, so
+        # updating works even without a tray icon (e.g. GNOME without a tray extension).
+        new = core.pending_source_update(core.APP_DIR, min_age_s=0)
+        if new:
+            if core.apply_source_update(core.APP_DIR, new):
+                if plat.spawn_detached(core.launch_command() + ["--updated", "--after-pid", str(os.getpid())]):
+                    return
+            log.warning("source update at start failed: %s", new)
+            note = "failed"
+    App(update_note=note).run()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

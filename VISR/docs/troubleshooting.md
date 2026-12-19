@@ -1,0 +1,103 @@
+# Troubleshooting
+
+Start here: **`visr.log`** in the VISR folder records what VISR did and any errors. The HUD's footer and welcome screen also show warnings. If you ask someone for help, send them `visr.log`. It contains no item text or window titles, but it does include file paths, which show your user name.
+
+- [VISR compares against gear I'm not wearing](#visr-compares-against-gear-im-not-wearing)
+- [Resistances or numbers look wrong](#resistances-or-numbers-look-wrong)
+- [Pressing F2 does nothing](#pressing-f2-does-nothing)
+- ["No item copied"](#no-item-copied)
+- [Claude doesn't answer](#claude-doesnt-answer)
+- [No "Path of Building calculation" in answers](#no-path-of-building-calculation-in-answers)
+- [Windows: VISR is blocked or won't start](#windows-visr-is-blocked-or-wont-start)
+- [Linux problems](#linux-problems)
+- [The HUD is in the wrong place or hidden](#the-hud-is-in-the-wrong-place-or-hidden)
+- [Crafting odds say "no measured weight" or "BORROWED"](#crafting-odds-say-no-measured-weight-or-borrowed)
+- [Updates](#updates)
+
+## VISR compares against gear I'm not wearing
+
+VISR uses **your PoB save**, not the game, for your equipped gear. If the answer names an item you've already replaced, your PoB save is behind.
+
+**Quick fix:** check the item you're wearing now with F2 and click **Equipped in …** under the answer. VISR treats it as worn until your next PoB import.
+
+**Proper fix**, in PoB2:
+1. **Did you import items?** *Import Passive Tree & Jewels* and *Import Items & Skills* are separate buttons. Doing only the first updates your level and tree but keeps your old gear.
+2. **Does the Items tab show your current gear?** If not, pathofexile.com may not have your latest changes yet. Change zones in game and import items again.
+3. **Did you save?** Use the Save button, or Ctrl+S while PoB has focus. If the title bar still shows unsaved changes, VISR is reading the old file.
+4. **Is it the build VISR reads?** The HUD footer and welcome screen name the save VISR used and how old it is. VISR takes the most recently saved build in your builds folder, unless `pob_build_file` pins one.
+
+There's no need to restart VISR after saving. It reads the save again on every F2. The **Gear** button shows what VISR currently thinks you're wearing.
+
+## Resistances or numbers look wrong
+- **Resistance penalty:** importing into PoB resets *Elemental Resistance penalty* to Endgame (−60%). Set it to your act in PoB's **Configuration** tab and save. VISR warns about this, and Claude corrects for it where it can.
+- **Quest rewards:** tick the ones you've earned in PoB's Configuration (e.g. Clearfell +10% cold resistance). VISR warns about rewards from areas you've cleared that PoB is missing.
+- **Level:** if the game says you've levelled past your PoB save, re-import and save. With the [patched PoB2](../pob2-patch/README.md) this happens by itself; if it doesn't:
+  - **Is PoB open on that build?** The request (`<build>.xml.refresh` next to the save) waits until the build is open.
+  - **Is it the folder PoB saves to?** If PoB's Options set a build path, VISR's `pob_build_dir` must be the same folder. Otherwise VISR reads an old copy and asks for a refresh next to it.
+  - **What does PoB's import status say?** "VISR asked for a refresh: …" names what it's waiting for: unsaved changes, signing in, or a character that isn't in the list.
+  - The dropdown's "lvl" label doesn't update on refresh; the level at the top of PoB does.
+
+## Pressing F2 does nothing
+- The game window must be focused, and its title must be exactly `Path of Exile 2` (`game_window_title`). `visr.log` says "ignored check: game window not focused" when that's the reason.
+- Don't run the game **as administrator**. Windows then stops normal programs from seeing keys pressed in it.
+- Another program may use F2. Change `hotkey_check` in `config.json`.
+- **Windows from source:** the first start installs the `keyboard` package. If that failed (no internet), VISR says so in a message box and tries again next start.
+- **Linux:** VISR needs X11 or XWayland. `echo $DISPLAY` must not be empty in the session VISR starts from.
+
+## "No item copied"
+- **Item in a crafting window:** the game doesn't copy items placed in the Reforging Bench slot (tested in 1.0: even a plain Ctrl+C copies nothing). Move the item to your inventory, check it there, then put it back.
+- Raise `copy_timeout_ms`, e.g. to `1500`.
+- If your client doesn't support the advanced copy, set `copy_keys` to `"ctrl+c"`.
+- If Alt seems "stuck" in game afterwards, raise `modifier_release_ms`, or try `"copy_method": "spaced"`.
+
+## Claude doesn't answer
+- Open a terminal, run `claude`, and sign in. Then press **Check** in Setup; it should say you're signed in.
+- **"Claude Code CLI not found":** browse to it in Setup. It's usually `C:\Users\<you>\.local\bin\claude.exe` on Windows and `~/.local/bin/claude` on Linux.
+- **Slow answers:** typical checks take 5–15 seconds. A bigger `model` (e.g. `opus`) is slower. `timeout_s` sets the limit.
+- **Usage limits:** checks count toward your Claude plan. When you hit a limit, Claude's message appears in the HUD.
+
+## No "Path of Building calculation" in answers
+Open **Setup** and look at row 3:
+
+| Row 3 says | Fix |
+|---|---|
+| **Not found** | Browse to PoB2's program folder: the one with `Launch.lua`, usually `%APPDATA%\Path of Building Community (PoE2)` on Windows, or the same path inside your Wine/Proton prefix on Linux |
+| **LuaJIT not found** | Linux: install `libluajit-5.1-2` (Debian/Ubuntu) or `luajit` (Fedora/Arch). Windows: PoB's folder should contain `lua51.dll`; reinstall or update PoB. |
+| **couldn't start: …** | Run the self-test below and check `visr.log` |
+| **Ready** | It's working. Answers include it whenever your PoB save was found. |
+
+**Self-test:** Windows `py VISR.pyw --pob-selftest`; Linux `./start.sh --pob-selftest`. It writes `pob_selftest.txt` listing the PoB folder, the LuaJIT used, the build, and a sample comparison.
+
+When PoB updates itself, VISR notices and restarts its engine automatically.
+
+## Windows: VISR is blocked or won't start
+- **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`); see [Install](install.md#windows). Smart App Control has no per-app exceptions.
+- **SmartScreen "Windows protected your PC" on `VISR.exe`:** choose **More info**, then **Run anyway**.
+- **Double-clicking `VISR.pyw` opens an editor:** associate `.pyw` files with Python (right-click, *Open with*, *Python*), or install Python from python.org with the py launcher.
+- **Nothing happens at all:** check whether VISR is already running (tray icon). Only one VISR runs at a time.
+
+## Linux problems
+- **`start.sh` stops at Tk / venv / LuaJIT:** install what it prints, then run it again.
+- **No tray icon:** normal on GNOME without the *AppIndicator* extension. VISR works without one: ✕ quits, Setup is on the HUD, and updates install at start.
+- **HUD hidden behind the game:** use Windowed Fullscreen. On GNOME Wayland, try launching the game with `PROTON_ENABLE_WAYLAND=0`.
+- **PoB2 not found:** VISR searches `~/.wine`, Steam `compatdata`, `~/Games` (Lutris) and Bottles prefixes. Browse to it in Setup if yours is elsewhere.
+
+## The HUD is in the wrong place or hidden
+- **It disappears when I switch programs:** that's on purpose. The HUD stays out of the way of other programs and comes back when you return to the game. Turn it off with `"hide_when_game_unfocused": false`.
+- **F4** shows it again.
+- **Beside the inventory, but out of step:** press I twice, or Esc. VISR follows your key presses because it can't see the screen.
+- **Overlaps the inventory panel:** adjust `window.inventory_width_ratio` (larger moves it further left) or `inventory_gap`.
+- **Too tall:** lower `window.max_body_lines`.
+
+## Crafting odds say "no measured weight" or "BORROWED"
+
+GGG doesn't publish mod weights; VISR uses the community's measured ones, and they're only as complete as the sheet:
+- **"BORROWED"**: the weapon type is new in 1.0 and hasn't been measured, so VISR uses the averages of similar weapons. Treat those odds as rougher.
+- **"no measured weight"**: the mod is new or changed since the sheet's patch, or belongs only to the new weapon type (e.g. Shade Limit on daggers). It's left out of the odds, so they run a little high.
+- **"No community weights"** (jewels, traps): VISR falls back to counting groups.
+
+Each VISR build re-fetches the sheet, so new measurements arrive with the next update.
+
+## Updates
+- **Nothing happens after dropping in `VISR-new.zip`:** it must be named exactly `VISR-new.zip` and sit next to `VISR.pyw`. VISR checks it's a real VISR bundle and ignores anything else. Restart VISR to install it at start.
+- **Something broke after an update:** quit VISR and copy everything from `VISR-previous/` back into the VISR folder.

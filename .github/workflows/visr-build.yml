@@ -1,0 +1,244 @@
+name: VISR build
+
+on:
+  push:
+    branches: [main]
+    tags: ["visr-v*"]   # a tag like visr-v1.0.0 also publishes a GitHub Release (paths below don't apply to tags)
+    paths:
+      - "VISR/**"
+      - ".github/workflows/visr-build.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 11 * * 3"  # weekly (Wed ~3am Pacific): rebuild against the latest Path of Building 2 data and test the engine on it
+
+# Builds VISR.exe (Windows) and VISR (Linux), then publishes both to the visr-dist branch.
+# Runners: GitHub-hosted by default. For self-hosted ones set the repository variables
+#   VISR_RUNS_ON        e.g. ["self-hosted","Windows","visr"]   (Windows build + publish)
+#   VISR_LINUX_RUNS_ON  e.g. ["self-hosted","Linux"]            (Linux build; needs Python 3 with Tk)
+
+# Least privilege: the build and test jobs run third-party code (PoB2's dev branch, PyPI packages),
+# so they only get to read this repository. Only the publish job, which runs none of it, may write.
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    # GitHub-hosted Windows by default. To build on a self-hosted Windows runner instead, set the
+    # repository variable VISR_RUNS_ON to a JSON label list, e.g. ["self-hosted","Windows"].
+    runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
+    defaults:
+      run:
+        working-directory: VISR
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller pytest
+
+      - name: Refresh gem data from Path of Building 2 (dev branch)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"  # git writes progress to stderr; Windows PowerShell treats that as an error
+          $pob = Join-Path $env:RUNNER_TEMP "pob2"
+          if (Test-Path $pob) { Remove-Item -Recurse -Force $pob }  # self-hosted runners keep RUNNER_TEMP between runs
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 $pob
+          git -C $pob sparse-checkout set --no-cone '/src/*' '!/src/TreeData/*/*' '/src/TreeData/*/tree.lua' /runtime/lua/ /runtime/lua51.dll /runtime/vcruntime140.dll /runtime/vcruntime140_1.dll  # all of PoB's code (for the engine tests) but only tree.lua from the tree assets
+          python tools/build_pob_data.py $pob pob_data.new.json
+          if ($LASTEXITCODE -eq 0) { Move-Item -Force pob_data.new.json pob_data.json }
+          else { Write-Warning "PoB data refresh failed; keeping the committed pob_data.json"; $global:LASTEXITCODE = 0 }
+
+      - name: Refresh mod weights into pob_data.json (Krakenbul's recombinator sheet, Prohibited Library)
+        shell: powershell
+        run: |
+          python -m pip install -q openpyxl certifi
+          # If the sheet can't be fetched, keep the weights committed last.
+          python tools/build_weights.py 1QSAu0A-ZKcHFlQ5QCcUJSMb0ebXq1nxpGRUVgHXVjW8 pob_data.json --into --fallback git:HEAD:VISR/pob_data.json
+          if ($LASTEXITCODE -ne 0) { Write-Warning "Weights refresh failed"; $global:LASTEXITCODE = 0 }
+
+      - name: Stamp build info
+        shell: powershell
+        run: |
+          $info = @{ commit = "$env:GITHUB_SHA".Substring(0, 7); built = [DateTime]::UtcNow.ToString("yyyy-MM-dd") }
+          $info | ConvertTo-Json -Compress | Set-Content -Encoding ascii build_info.json
+          Get-Content build_info.json
+
+      - name: Test
+        env:
+          VISR_POB_SRC: ${{ runner.temp }}/pob2/src  # lets the PoB engine tests run against real PoB code
+        run: python -m pytest -q tests
+
+      - name: Build portable exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name VISR
+          --icon assets/visr.ico
+          --add-data "rules.md;."
+          --add-data "crafting_rules.md;."
+          --add-data "gem_rules.md;."
+          --add-data "profile_rules.md;."
+          --add-data "plan_rules.md;."
+          --add-data "playbook_rules.md;."
+          --add-data "pob_data.json;."
+          --add-data "build_info.json;."
+          --add-data "assets/visr.ico;assets"
+          --hidden-import visr_tray_win
+          --hidden-import visr_lua
+          --hidden-import visr_luapatch
+          --add-data "pob_headless;pob_headless"
+          --add-data "character.example.md;."
+          visr.py
+
+      - name: Smoke-check the exe exists
+        shell: powershell
+        run: |
+          $exe = Get-Item dist/VISR.exe
+          "VISR.exe size: {0:N1} MB" -f ($exe.Length / 1MB)
+          (Get-FileHash dist/VISR.exe -Algorithm SHA256).Hash | Out-File dist/VISR.exe.sha256 -Encoding ascii
+
+      - name: Source bundle (what VISR running from source updates from)
+        run: python tools/make_bundle.py dist/VISR-src.zip
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: VISR-windows
+          path: |
+            VISR/dist/VISR.exe
+            VISR/dist/VISR.exe.sha256
+            VISR/dist/VISR-src.zip
+            VISR/dist/VISR-src.zip.sha256
+          retention-days: 30
+
+  linux:
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    defaults:
+      run:
+        working-directory: VISR
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Tools (GitHub-hosted runners only)
+        if: ${{ !vars.VISR_LINUX_RUNS_ON }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-tk python3-venv xvfb xdotool openbox libluajit-5.1-2
+
+      - name: Path of Building 2 code (for the PoB engine tests)
+        run: |
+          pob="$RUNNER_TEMP/pob2"; rm -rf "$pob"
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 "$pob"
+          git -C "$pob" sparse-checkout set --no-cone '/src/*' '!/src/TreeData/*/*' '/src/TreeData/*/tree.lua' /runtime/lua/
+          echo "VISR_POB_SRC=$pob/src" >> "$GITHUB_ENV"
+          # the engine tests also need LuaJIT; self-hosted runners may not allow installing it (tests then skip)
+          ldconfig -p 2>/dev/null | grep -q libluajit-5.1 || sudo -n apt-get install -y -qq libluajit-5.1-2 >/dev/null 2>&1 || echo "LuaJIT not available: PoB engine tests will be skipped"
+
+      - name: Build (tests + PyInstaller)
+        run: |
+          printf '{"commit": "%s", "built": "%s"}\n' "${GITHUB_SHA::7}" "$(date -u +%F)" > build_info.json
+          PYTHON=python3 tools/build_linux.sh
+
+      - name: End-to-end test under Xvfb
+        run: |
+          if command -v Xvfb >/dev/null && command -v xdotool >/dev/null; then
+            Xvfb :99 -screen 0 2560x1440x24 & sleep 1
+            (DISPLAY=:99 openbox || true) & sleep 1
+            DISPLAY=:99 .venv-build/bin/python -m pytest -q tests
+            DISPLAY=:99 .venv-build/bin/python tests/e2e/linux_e2e.py dist/VISR
+          else
+            echo "Xvfb/xdotool not installed on this runner: skipping the end-to-end test"
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: VISR-linux
+          path: |
+            VISR/dist/VISR
+            VISR/dist/VISR.sha256
+          retention-days: 30
+
+  pob2-patch:
+    # The optional PoB2 patch must keep applying to PoB2's dev branch: this job fails (without
+    # holding back the VISR builds) when PoB2 changes under it, so the patch can be rebased.
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: VISR/pob2-patch
+          persist-credentials: false
+      - name: Apply the patch to PoB2's dev branch
+        run: |
+          pob="$RUNNER_TEMP/pob2-patch-check"; rm -rf "$pob"
+          git clone -q --depth 1 --filter=blob:none -b dev https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 "$pob"
+          git -C "$pob" -c user.name=ci -c user.email=ci@localhost am --3way "$GITHUB_WORKSPACE"/VISR/pob2-patch/*.patch
+          test -f "$pob/src/Modules/ImportRefreshAll.lua"
+          grep -q 'LoadModule("Modules/ImportRefreshAll", self)' "$pob/src/Classes/ImportTab.lua"
+          echo "Patch applies to PoB2 dev $(git -C "$pob" rev-parse --short HEAD~1)"
+          rm -rf "$pob"
+
+  publish:
+    needs: [windows, linux]
+    # a release needs both builds; the visr-dist branch can go out without the Linux one
+    if: ${{ always() && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
+    runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
+    permissions:
+      contents: write   # pushes the visr-dist branch and creates the release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Publish to the visr-dist branch
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          $art = Join-Path $env:RUNNER_TEMP "artifacts"
+          $out = Join-Path $env:RUNNER_TEMP "visr-dist"
+          if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item (Join-Path $art "VISR-windows\*") $out
+          $linux = Join-Path $art "VISR-linux"
+          if (Test-Path $linux) { Copy-Item (Join-Path $linux "*") $out } else { Write-Warning "No Linux build this time" }
+          $readme = "VISR builds from $env:GITHUB_SHA. VISR-src.zip = run from source on Windows or Linux (recommended; drop it next to visr.py as VISR-new.zip to update), VISR.exe = Windows exe, VISR = Linux binary (x86-64, glibc 2.38+). This branch is overwritten on every build."
+          Set-Content (Join-Path $out "README.md") $readme
+          Set-Location $out
+          git init -q -b visr-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git update-index --chmod=+x VISR 2>$null
+          git commit -q -m "VISR builds from $env:GITHUB_SHA"
+          # the token goes in a request header for this one command: never in the URL, a config file or the log
+          $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN"))
+          Write-Host "::add-mask::$basic"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" push -q -f "https://github.com/$env:REPO.git" visr-dist 2>&1 | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "push to visr-dist failed ($LASTEXITCODE)" }
+
+      - name: GitHub Release (tags only)
+        if: ${{ startsWith(github.ref, 'refs/tags/visr-v') }}
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # REST instead of the gh CLI, which self-hosted runners may not have
+          $ErrorActionPreference = "Stop"
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json"; "User-Agent" = "VISR-release" }
+          $api = "https://api.github.com/repos/$env:REPO"
+          $notes = "Download **VISR-src.zip** to run from source on Windows or Linux (recommended), **VISR.exe** for Windows with Smart App Control off, or **VISR** for Linux x86-64 (glibc 2.38+). Each file has a .sha256 beside it.`n`nWhat changed: see [CHANGELOG.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/CHANGELOG.md). Install steps: [docs/install.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/docs/install.md)."
+          $body = @{ tag_name = $env:TAG; name = "VISR $($env:TAG -replace '^visr-v','')"; body = $notes } | ConvertTo-Json
+          $rel = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $h -Body $body -ContentType "application/json"
+          $up = $rel.upload_url -replace '\{.*\}$', ''
+          foreach ($f in Get-ChildItem (Join-Path $env:RUNNER_TEMP "visr-dist") -File | Where-Object Name -ne "README.md") {
+            Invoke-RestMethod -Method Post -Uri "$($up)?name=$($f.Name)" -Headers $h -InFile $f.FullName -ContentType "application/octet-stream" | Out-Null
+            "uploaded $($f.Name)"
+          }
+          "Release: $($rel.html_url)"

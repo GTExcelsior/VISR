@@ -1,0 +1,17 @@
+# Keeps the pinned versions current: the actions the workflows use (pinned by commit) and the
+# Python packages VISR installs (pinned in VISR/requirements*.txt). Dependabot opens a pull
+# request for each update; nothing changes until you merge it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /VISR
+    schedule:
+      interval: weekly
+    ignore:
+      # Pillow 13 needs Python 3.11; VISR still supports 3.10 (the >=10 floor lets pip pick the newest that fits).
+      - dependency-name: pillow
+        versions: [">=13"]

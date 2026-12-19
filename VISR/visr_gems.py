@@ -1,0 +1,430 @@
+"""Gem advice for VISR: what an uncut or cut gem can become and which of your skills it fits.
+
+Pure Python like visr_core. Gem facts (tiers, colours, which supports fit which skills) come
+from pob_data.json, built from Path of Building 2's game data by tools/build_pob_data.py,
+so VISR doesn't rely on Claude remembering 1.0 gem tiers.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import visr_core as core
+
+POB_DATA_PATH = core._resource("pob_data.json")
+
+# Character level needed for each gem level (PoB2 data; index 0 = gem level 1).
+GEM_LEVEL_REQ = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90]
+
+UNCUT_RE = re.compile(r"\bUncut (Skill|Support|Spirit|Buff Skill) Gem(?:\s*\(Level (\d+)\))?", re.I)
+GEM_LEVEL_RE = re.compile(r"^Level:\s*(\d+)", re.M)
+COLOUR_NAMES = {"str": "Str", "dex": "Dex", "int": "Int"}
+
+_cache: dict = {}
+
+
+def load_pob_data(path: Path | None = None) -> dict | None:
+    """pob_data.json (cached until the file changes)."""
+    path = path or POB_DATA_PATH
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    hit = _cache.get(str(path))
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or "gems" not in data:
+        return None
+    _cache[str(path)] = (mtime, data)
+    return data
+
+
+def gem_level_req(level: int) -> int:
+    if level < 1:
+        return 0
+    return GEM_LEVEL_REQ[min(level, len(GEM_LEVEL_REQ)) - 1]
+
+
+# --------------------------------------------------------------------------- the copied gem
+def gem_item(text: str, data: dict | None) -> dict | None:
+    """What kind of gem the copied item is, or None for anything else."""
+    h = core.parse_item_header(text)
+    name, cls = h["name"], h["class"].lower()
+    m = UNCUT_RE.search(name) or UNCUT_RE.search(h["base"] or "")
+    if m:
+        lvl = int(m.group(2)) if m.group(2) else None
+        if lvl is None:
+            lm = GEM_LEVEL_RE.search(text)
+            lvl = int(lm.group(1)) if lm else 1
+        kind = {"skill": "uncut_skill", "support": "uncut_support",
+                "spirit": "uncut_spirit", "buff skill": "uncut_spirit"}[m.group(1).lower()]
+        return {"kind": kind, "level": lvl, "name": name}
+    if h["rarity"] != "Gem" and "gem" not in cls:
+        return None
+    gems = (data or {}).get("gems", {})
+    g = gems.get(name)
+    if "support" in cls or (g and g.get("support")):
+        kind = "support"
+    elif g and g.get("type") == "Buff":
+        kind = "spirit"
+    else:
+        kind = "skill"
+    lm = GEM_LEVEL_RE.search(text)
+    return {"kind": kind, "level": int(lm.group(1)) if lm else None, "name": name, "data": g}
+
+
+# --------------------------------------------------------------------------- support compatibility
+def type_expr_match(expr: list[str], types: set[str], minion_types: set[str] | None = None) -> bool:
+    """PoB's skill-type expression check (postfix with AND / OR / NOT)."""
+    stack: list[bool] = []
+    for t in expr:
+        if t == "OR" and len(stack) >= 2:
+            b = stack.pop()
+            stack[-1] = stack[-1] or b
+        elif t == "AND" and len(stack) >= 2:
+            b = stack.pop()
+            stack[-1] = stack[-1] and b
+        elif t == "NOT" and stack:
+            stack[-1] = not stack[-1]
+        elif t not in ("OR", "AND", "NOT"):
+            stack.append(t in types or bool(minion_types and t in minion_types))
+    return any(stack)
+
+
+def support_fits(sup: dict, types: set[str], minion_types: set[str] | None = None) -> bool:
+    if sup.get("excl") and type_expr_match(sup["excl"], types):
+        return False
+    if not sup.get("req"):
+        return True
+    return type_expr_match(sup["req"], types, None if sup.get("ignore_minion") else minion_types)
+
+
+def skill_view(group: dict, gems: dict) -> dict | None:
+    """The active skill of a PoB socket group, its supports and its effective skill types."""
+    actives = [g for g in group["gems"] if not g["support"]]
+    if not actives:
+        return None
+    active = actives[0]
+    info = gems.get(active["name"], {})
+    supports = [g for g in group["gems"] if g["support"]]
+    types = set(info.get("types", []))
+    for s in supports:
+        types |= set(gems.get(s["name"], {}).get("add", []))
+    return {"name": active["name"], "level": active["level"], "quality": active["quality"],
+            "info": info, "supports": supports, "types": types,
+            "minion_types": set(info.get("minion_types", [])),
+            "enabled": group["enabled"], "source": group.get("source", "")}
+
+
+def skill_views(pob: dict | None, data: dict | None) -> list[dict]:
+    if not pob or not data:
+        return []
+    gems = data["gems"]
+    seen, out = set(), []
+    for g in pob.get("skills", []):
+        v = skill_view(g, gems)
+        if v and v["name"] not in seen:
+            seen.add(v["name"])
+            out.append(v)
+    return out
+
+
+def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
+    """Support gem capacity per attribute: one support per 5 points of Str/Dex/Int."""
+    if not pob or not data:
+        return {}
+    gems, stats = data["gems"], pob.get("stats", {})
+    out = {}
+    for col, stat in (("str", "Str"), ("dex", "Dex"), ("int", "Int")):
+        try:
+            attr = float(stats.get(stat))
+        except (TypeError, ValueError):
+            continue
+        out[col] = {"attr": int(attr), "cap": int(attr // 5), "used": 0}
+    for group in pob.get("skills", []):
+        for g in group["gems"]:
+            if g["support"]:
+                col = gems.get(g["name"], {}).get("colour", "")
+                if col in out:
+                    out[col]["used"] += 1
+    return out
+
+
+def cuttable_supports(view: dict, data: dict, max_tier: int, used: set[str]) -> list[dict]:
+    """Supports an uncut support gem of this level can cut that fit this skill and aren't
+    socketed anywhere yet. Same-family supports are marked as replacements."""
+    gems = data["gems"]
+    families = {gems.get(s["name"], {}).get("family"): s["name"] for s in view["supports"]}
+    families.pop("", None)
+    families.pop(None, None)
+    out = []
+    for name, g in gems.items():
+        if not g.get("support") or g.get("lineage") or not (1 <= g.get("tier", 0) <= max_tier):
+            continue
+        if name in used or not support_fits(g, view["types"], view["minion_types"]):
+            continue
+        replaces = families.get(g.get("family")) if g.get("family") else None
+        if replaces:
+            if gems.get(replaces, {}).get("tier", 0) >= g["tier"]:
+                continue  # same family, not better
+        out.append({"name": name, "tier": g["tier"], "colour": g.get("colour", ""), "replaces": replaces,
+                    "desc": g.get("desc", "")})
+    out.sort(key=lambda c: (-c["tier"], c["name"]))
+    return out
+
+
+MAX_CANDIDATES = 60
+
+
+def candidate_lines(views: list[dict], data: dict, lvl: int, used: set[str]) -> list[str]:
+    """Each cuttable support once, with the skills it fits (most widely useful first)."""
+    gems = data["gems"]
+    merged: dict[str, dict] = {}
+    for v in views:
+        if v["info"].get("unsupportable"):
+            continue
+        for c in cuttable_supports(v, data, lvl, used):
+            m = merged.setdefault(c["name"], dict(c, skills=[]))
+            m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
+    # keep the highest tier of each family
+    best: dict[str, dict] = {}
+    for c in merged.values():
+        fam = gems[c["name"]].get("family") or c["name"]
+        if fam not in best or c["tier"] > best[fam]["tier"]:
+            best[fam] = c
+    cands = sorted(best.values(), key=lambda c: (-any("replaces" in s for s in c["skills"]),
+                                                  -len(c["skills"]), -c["tier"], c["name"]))
+    if not cands:
+        return ["- Nothing new fits your skills."]
+    out = []
+    for c in cands[:MAX_CANDIDATES]:
+        desc = c["desc"]
+        if len(desc) > 120:
+            desc = desc[:117].rstrip() + "..."
+        out.append(f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}] -> {', '.join(c['skills'])}: {desc}")
+    if len(cands) > MAX_CANDIDATES:
+        out.append(f"- (+{len(cands) - MAX_CANDIDATES} more that fit only one skill each)")
+    return out
+
+
+def _col(c: str) -> str:
+    return "/".join(COLOUR_NAMES.get(x, x) for x in c.split("/")) if c and c != "none" else "no colour"
+
+
+def _skill_line(v: dict, gems: dict) -> str:
+    info = v["info"]
+    tier = f"tier {info['tier']}" if info.get("tier") else "not cuttable (granted by a weapon or ascendancy)"
+    sups = ", ".join(f"{s['name']} ({_col(gems.get(s['name'], {}).get('colour', ''))}, "
+                     f"tier {gems.get(s['name'], {}).get('tier', '?')})" for s in v["supports"]) or "none"
+    kind = info.get("type") or "?"
+    off = "" if v["enabled"] else " [disabled in PoB]"
+    return (f"- {v['name']} (gem level {v['level']}, {kind}, {tier}){off}: {len(v['supports'])} supports: "
+            f"{sups}")
+
+
+# Skill weapon requirements (PoB wording) -> item types in pob_data's bases
+_WEAPON_ALIAS = {"Quarterstaff": {"Staff"}, "Dual Daggers": {"Dagger"}, "Dual Swords": {"One Hand Sword"},
+                 "Parrying Shield": {"Shield"}, "Armoured Shield": {"Shield"}, "Any Shield": {"Shield"}}
+WEAPON_SLOTS = ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap")
+
+
+def weapon_types(pob: dict | None, data: dict | None) -> set[str]:
+    """Item types (Dagger, Spear, ...) in the PoB save's weapon slots, both weapon sets."""
+    if not pob or not data or "items" not in data:
+        return set()
+    import visr_items
+    out = set()
+    for slot, text in pob.get("slots", []):
+        if slot in WEAPON_SLOTS:
+            base = visr_items.find_base(core.parse_item_header(text), data["items"])
+            if base:
+                out.add(data["items"]["bases"][base]["type"])
+    return out
+
+
+def usable_with(weapons: str | None, have: set[str]) -> bool:
+    """Can a skill with this weapon requirement be used with these weapon types? (True when unknown.)"""
+    if not weapons or not have:
+        return True
+    for tok in re.split(r",\s*|\s+or\s+|\s*&\s*", weapons):
+        tok = tok.strip()
+        if tok in _WEAPON_ALIAS:
+            if _WEAPON_ALIAS[tok] & have:
+                return True
+        elif tok == "Unarmed" or tok.startswith("Any"):
+            return True
+        elif tok in have:
+            return True
+    return False
+
+
+def notes_only_skills(character_md: str, pob: dict | None, data: dict | None) -> list[str]:
+    """Skill gems your build notes mention that the PoB save doesn't have. PoB drops skills it
+    doesn't know (e.g. new league gems before a PoB update), so these are probably owned.
+    Skills your weapons can't use are left out: a mention like the dagger "Torment Skewer" is an
+    item name, not the Sword skill Skewer."""
+    if not data or not character_md:
+        return []
+    owned = {g["name"].lower() for grp in (pob or {}).get("skills", []) for g in grp["gems"]}
+    have = weapon_types(pob, data)
+    low = character_md.lower()
+    out = []
+    for name, g in data["gems"].items():
+        if g.get("support") or len(name) < 5 or name.lower() in owned:
+            continue
+        if not usable_with(g.get("weapons"), have):
+            continue
+        if re.search(r"(?<![\w'])" + re.escape(name.lower()) + r"(?![\w'])", low):
+            out.append(name)
+    # drop names that are part of a longer match ("Shroud" inside "Shroud Walker")
+    return sorted(n for n in out if not any(n != m and n.lower() in m.lower() for m in out))
+
+
+# --------------------------------------------------------------------------- prompt sections
+def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int | None,
+                 character_md: str = "") -> list[str]:
+    if not data:
+        return ["## Gem data", "- Unavailable (pob_data.json missing). Say you can't check tiers."]
+    gems = data["gems"]
+    views = skill_views(pob, data)
+    lines = [f"## Gem facts (Path of Building 2 game data, {data.get('source', '')})"]
+    if char_level:
+        nxt = next((i + 1 for i, r in enumerate(GEM_LEVEL_REQ) if r > char_level), None)
+        lines.append(f"- Character level {char_level}: gems can be levelled up to level "
+                     f"{max(i + 1 for i, r in enumerate(GEM_LEVEL_REQ) if r <= char_level)}"
+                     + (f" (gem level {nxt} needs character level {gem_level_req(nxt)})." if nxt else "."))
+    cap = support_capacity(pob, data)
+    if cap:
+        lines.append("- Support gem capacity (one support per 5 points of that attribute; used = supports "
+                     "socketed per the PoB save): " + ", ".join(
+                         f"{COLOUR_NAMES[c]} {v['used']}/{v['cap']} ({v['attr']} {COLOUR_NAMES[c]})"
+                         for c, v in cap.items()) + ".")
+    if pob and pob.get("stats", {}).get("Spirit"):
+        lines.append(f"- Spirit (PoB): {core._fmt_num(pob['stats']['Spirit'])}.")
+    lines.append("- Support sockets per skill aren't in the PoB save: a skill gem starts with 2, and each "
+                 "Jeweller's Orb adds one. Say \"if it has a free socket\" when unsure.")
+    main = _main_skill(pob, gems)
+    if views:
+        lines += ["", "## Your skills and supports (PoB save)"]
+        lines += [_skill_line(v, gems) + (" [PoB's main skill]" if v["name"] == main else "") for v in views]
+    else:
+        lines += ["", "## Your skills and supports", "- Unknown (no skills in the PoB save)."]
+    extra = notes_only_skills(character_md, pob, data)
+    if extra:
+        lines.append("- ALSO OWNED (named in the build notes but missing from the PoB save, which means PoB's "
+                     "skill import is incomplete): " + ", ".join(extra) + ". Treat these as gems the player "
+                     "already has; their supports are unknown.")
+        views = views + [v for v in (_note_view(n, gems) for n in extra) if v]
+
+    kind, lvl = gem["kind"], gem.get("level") or 1
+    used = {s["name"] for v in views for s in v["supports"]}
+    if kind == "uncut_support":
+        lines += ["", f"## What this Uncut Support Gem (level {lvl}) can cut for your skills",
+                  f"(computed from game data: tier {lvl} or lower, not lineage, not already socketed, fits the "
+                  "skill's type; only the best tier of each family; \"replaces X\" = same family already on "
+                  "that skill. Format: name [colour, tier] -> skills it fits: what it does)"]
+        lines += candidate_lines(views, data, lvl, used)
+    elif kind == "uncut_skill":
+        req = gem_level_req(lvl)
+        lines += ["", f"## Uncut Skill Gem level {lvl}",
+                  f"- It makes a new skill gem of tier {lvl} or lower at level {lvl}, or raises an existing "
+                  f"skill gem below level {lvl} to level {lvl}. A level-{lvl} gem needs character level {req}."]
+        lvlable = [v for v in views if v["info"].get("type") not in ("Buff", "") and v["level"] < lvl
+                   and v["info"].get("tier", 0) >= 1 and not v.get("from_notes")]
+        lines.append("- Your skill gems it can level: " + (", ".join(
+            f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
+        weapons = _weapon_kinds(pob)
+        owned = {v["name"] for v in views}
+        new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
+                      and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")
+                      and _weapon_ok(g.get("weapons"), weapons)),
+                     key=lambda n: (-gems[n]["tier"], n))
+        if new:
+            lines.append(f"- New skills it can make that your weapons can use ({', '.join(weapons) or 'any'}): "
+                         + ", ".join(f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new[:30]) + ".")
+    elif kind == "uncut_spirit":
+        req = gem_level_req(lvl)
+        lines += ["", f"## Uncut Spirit Gem level {lvl}",
+                  f"- It makes a persistent buff gem of tier {lvl} or lower, or raises one below level {lvl} "
+                  f"to level {lvl} (needs character level {req}). Higher levels can reserve more Spirit."]
+        own = [v for v in views if v["info"].get("type") == "Buff"]
+        for v in own:
+            if v.get("from_notes"):
+                v["level"] = "unknown"
+        lines.append("- Your persistent skills: " + (", ".join(
+            f"{v['name']} (level {v['level']}, tier {v['info'].get('tier', '?')})" for v in own) or "none") + ".")
+        new = sorted((n for n, g in gems.items() if g.get("type") == "Buff" and 1 <= g.get("tier", 0) <= lvl
+                      and n not in {v['name'] for v in own}), key=lambda n: (-gems[n]["tier"], n))
+        if new:
+            lines.append("- Persistent skills it can make: " + ", ".join(
+                f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new[:25]) + ".")
+    elif kind == "support":
+        g = gem.get("data") or {}
+        lines += ["", f"## This support: {gem['name']}"]
+        if g:
+            lines.append(f"- {_col(g.get('colour', ''))}, tier {g.get('tier')}, family {g.get('family') or '-'}: "
+                         f"{g.get('desc', '')}")
+            fits = []
+            for v in views:
+                if v["info"].get("unsupportable") or not support_fits(g, v["types"], v["minion_types"]):
+                    continue
+                same = next((s["name"] for s in v["supports"]
+                             if gems.get(s["name"], {}).get("family") == g.get("family") and g.get("family")), None)
+                fits.append(v["name"] + (f" (would replace {same})" if same else ""))
+            lines.append("- Fits: " + (", ".join(fits) or "none of your skills") + ".")
+            if gem["name"] in used:
+                lines.append("- Already socketed on one of your skills (only one copy can be socketed).")
+        else:
+            lines.append("- Not in the gem data; judge from its text.")
+    else:  # a cut skill or spirit gem
+        g = gem.get("data") or {}
+        lines += ["", f"## This gem: {gem['name']}"]
+        if g:
+            lines.append(f"- {g.get('type')}, tier {g.get('tier')}, {g.get('tags')}"
+                         + (f", needs {g['weapons']}" if g.get("weapons") else "") + ".")
+    return lines
+
+
+def _main_skill(pob: dict | None, gems: dict) -> str | None:
+    groups = (pob or {}).get("skills", [])
+    idx = (pob or {}).get("main_group", 1) - 1
+    if 0 <= idx < len(groups):
+        actives = [g["name"] for g in groups[idx]["gems"] if not g["support"]]
+        return actives[0] if actives else None
+    return None
+
+
+def _note_view(name: str, gems: dict) -> dict | None:
+    info = gems.get(name)
+    if not info:
+        return None
+    return {"name": name, "level": 0, "quality": 0, "info": info, "supports": [],
+            "types": set(info.get("types", [])), "minion_types": set(info.get("minion_types", [])),
+            "enabled": True, "source": "notes", "from_notes": True}
+
+
+def _weapon_kinds(pob: dict | None) -> list[str]:
+    kinds = []
+    for slot, text in (pob or {}).get("slots", []):
+        if not slot.startswith("Weapon"):
+            continue
+        low = text.lower()
+        for k in ("Dagger", "Claw", "Sword", "Axe", "Mace", "Spear", "Flail", "Quarterstaff", "Bow",
+                  "Crossbow", "Sceptre", "Wand", "Staff", "Shield", "Focus", "Talisman"):
+            if k.lower() in low and k not in kinds:
+                kinds.append(k)
+    return kinds
+
+
+def _weapon_ok(req: str | None, weapons: list[str]) -> bool:
+    if not req or not weapons:
+        return True
+    low = req.lower()
+    if "any" in low:
+        return True
+    return any(w.lower() in low for w in weapons)

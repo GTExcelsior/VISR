@@ -1,0 +1,1633 @@
+"""Platform-independent logic for VISR (Visual Intelligence System, Reconnaissance).
+
+Everything here is pure Python so it can be tested without Windows or a GUI:
+item parsing, the saved-gear store, prompt building, Claude CLI arguments and
+parsing of `claude -p --output-format stream-json` output.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+if getattr(sys, "frozen", False):  # running as the portable VISR.exe (PyInstaller)
+    APP_DIR = Path(sys.executable).resolve().parent          # your files live next to the exe
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))    # files bundled inside the exe
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    RESOURCE_DIR = APP_DIR
+CONFIG_PATH = APP_DIR / "config.json"
+CHARACTER_PATH = APP_DIR / "character.md"
+PRICES_CACHE_PATH = APP_DIR / "prices_cache.json"
+HISTORY_PATH = APP_DIR / "history.json"
+CHARACTER_EXAMPLE_PATH = RESOURCE_DIR / "character.example.md"
+
+
+def _resource(name: str) -> Path:
+    """A copy next to the exe overrides the built-in one (handy for tweaking prompts)."""
+    return APP_DIR / name if (APP_DIR / name).exists() else RESOURCE_DIR / name
+
+
+RULES_PATH = _resource("rules.md")
+CRAFT_RULES_PATH = _resource("crafting_rules.md")
+GEM_RULES_PATH = _resource("gem_rules.md")
+PLAN_RULES_PATH = _resource("plan_rules.md")
+PROFILE_RULES_PATH = _resource("profile_rules.md")
+PLAYBOOK_PATH = _resource("playbook_rules.md")
+
+# What each hotkey mode asks for: (system prompt file, instruction, "working" label)
+MODES = {
+    "check": (RULES_PATH, "Evaluate the item under Item to evaluate in the input, following your rules.",
+              "Consulting Claude"),
+    "craft": (CRAFT_RULES_PATH, "Give a crafting plan for the item under Item to evaluate in the input, "
+              "following your rules.", "Planning the craft"),
+    "craft_next": (CRAFT_RULES_PATH, "Continue the crafting session: the item under Item to evaluate is the "
+                   "same item after the player's latest step. Follow your rules for continuing a session.",
+                   "Reading the craft"),
+    "gem": (GEM_RULES_PATH, "Advise on the gem under Item to evaluate in the input, following your rules.",
+            "Reading your skills"),
+    "plan": (PLAN_RULES_PATH, "Find this character's gaps against their build notes and rank what to do next "
+             "by return on effort, following your rules.", "Reading your build"),
+}
+CRAFT_SESSION_MINUTES = 60
+
+DEFAULT_CONFIG: dict = {
+    "hotkey_check": "f2",
+    "hotkey_craft": "f3",
+    "hotkey_toggle": "f4",
+    "copy_keys": "ctrl+alt+c",
+    "copy_delay_ms": 60,
+    "copy_timeout_ms": 800,
+    "game_window_title": "Path of Exile 2",
+    "require_game_focus": True,
+    "hide_when_game_unfocused": True,
+    "model": "sonnet",
+    "effort": "medium",
+    "claude_path": "",
+    "extra_args": [],
+    "timeout_s": 90,
+    "client_log_path": "",
+    "prices_url": "",
+    "prices_max_age_min": 60,
+    "pob_build_file": "",
+    "pob_build_dir": "",
+    "auto_hide_s": 0,
+    "inventory_key": "i",
+    "setup_done": False,
+    "isolate_claude": True,
+    "window": {"y": 140, "width": 430, "max_body_lines": 22, "corner_radius": 10, "opacity": 0.93,
+               "right_margin": 12, "inventory_gap": 10, "inventory_width_ratio": 0.612},
+}
+
+
+# --------------------------------------------------------------------------- config
+def _merge(defaults: dict, user: dict) -> dict:
+    out = dict(defaults)
+    for k, v in user.items():
+        if isinstance(v, dict) and isinstance(defaults.get(k), dict):
+            out[k] = _merge(defaults[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path: Path | None = None) -> dict:
+    path = path or CONFIG_PATH
+    if path.exists():
+        try:
+            return _merge(DEFAULT_CONFIG, json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    save_config(DEFAULT_CONFIG, path)
+    return json.loads(json.dumps(DEFAULT_CONFIG))
+
+
+def save_config(cfg: dict, path: Path | None = None) -> None:
+    path = path or CONFIG_PATH
+    path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def needs_setup(cfg: dict) -> bool:
+    """First run: no build profile written yet (character.md missing or still the template)."""
+    if cfg.get("setup_done"):
+        return False
+    try:
+        mine = CHARACTER_PATH.read_text(encoding="utf-8").strip()
+    except OSError:
+        return True
+    try:
+        template = CHARACTER_EXAMPLE_PATH.read_text(encoding="utf-8").strip()
+    except OSError:
+        template = ""
+    return not mine or mine == template
+
+
+def ensure_character_file() -> None:
+    """character.md is personal and git-ignored; seed it from the example once."""
+    if not CHARACTER_PATH.exists() and CHARACTER_EXAMPLE_PATH.exists():
+        CHARACTER_PATH.write_text(CHARACTER_EXAMPLE_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- build info & updates
+def build_info() -> dict:
+    """{"commit": "abc1234", "built": "2026-12-14"}; CI writes build_info.json into the exe."""
+    try:
+        info = json.loads(_resource("build_info.json").read_text(encoding="utf-8"))
+        if isinstance(info, dict) and info.get("commit"):
+            return info
+    except (OSError, ValueError):
+        pass
+    return {"commit": "dev", "built": ""}
+
+
+def build_label() -> str:
+    info = build_info()
+    return f"build {info['commit']}" + (f" ({info['built']})" if info.get("built") else "")
+
+
+UPDATE_NAME = "VISR-new.exe"
+BACKUP_NAME = "VISR-previous.exe"
+
+
+def update_names(exe_path: Path) -> tuple[Path, Path]:
+    """(new, backup) next to the running binary: VISR.exe -> VISR-new.exe / VISR-previous.exe,
+    and on Linux VISR -> VISR-new / VISR-previous."""
+    return (exe_path.with_name(f"VISR-new{exe_path.suffix}"), exe_path.with_name(f"VISR-previous{exe_path.suffix}"))
+
+
+def pending_update(exe_path: Path, now: float | None = None, min_age_s: float = 5.0) -> Path | None:
+    """A VISR-new(.exe) next to the running VISR(.exe) that looks complete (big enough and not
+    modified in the last few seconds, so a copy in progress isn't picked up)."""
+    new = update_names(exe_path)[0]
+    if exe_path.name.lower() == new.name.lower():
+        return None
+    try:
+        st = new.stat()
+    except OSError:
+        return None
+    if st.st_size < 1_000_000 or (now or time.time()) - st.st_mtime < min_age_s:
+        return None
+    return new
+
+
+# --------------------------------------------------------------------------- running from source
+# On Windows VISR normally runs from source with the signed python.org Python (Smart App Control
+# blocks unsigned exes); on Linux from source in a venv (start.sh). Updates then come as a
+# VISR-new.zip of the app files dropped next to visr.py; the frozen builds keep the exe swap.
+SOURCE_UPDATE_NAME = "VISR-new.zip"
+SOURCE_BACKUP_DIR = "VISR-previous"
+ENTRY_SCRIPT = "VISR.pyw"
+# What a source bundle may contain (and so what an update may overwrite). Your own files
+# (config.json, character.md, history, logs) are never part of it.
+BUNDLE_PATTERNS = ("VISR.pyw", "visr*.py", "*_rules.md", "rules.md", "character.example.md", "README.md",
+                   "pob_data.json", "build_info.json", "requirements*.txt", "start.sh",
+                   "assets/visr.ico", "pob_headless/*", "NOTICE.md", "CHANGELOG.md", "SECURITY.md",
+                   "docs/*.md", "docs/images/*.png")
+# What an update bundle may contain. Wider than BUNDLE_PATTERNS so a later version can add a new
+# kind of file without this version refusing the whole update (a build once did, over playbook.md).
+# Still only plain code and data types (no executables or libraries); names are also checked for traversal.
+ACCEPT_PATTERNS = BUNDLE_PATTERNS + ("*.py", "*.md", "*.json", "*.txt", "*.png", "*.ico", "*.lua")
+# The player's own files, which an update must never contain (it would overwrite them).
+USER_FILE_PATTERNS = ("config.json", "character.md", "character.previous.md", "gear.json", "history.json",
+                      "swaps.json", "prices_cache.json", "pob_data.new.json", "pob_selftest.txt", "*.log",
+                      "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
+
+
+def is_game_title(title: str, configured: str = "Path of Exile 2") -> bool:
+    """Is this the game's window? The whole title must match (case and spaces aside): other windows
+    can mention the game in their titles (a browser tab, a chat about PoE2) and must not count."""
+    norm = lambda s: " ".join((s or "").split()).casefold()  # noqa: E731
+    return bool(title) and norm(title) == norm(configured)
+
+
+FLAG_DIR = APP_DIR / "flagged"
+
+
+def save_flag(current: dict, note: str, model: str, folder: Path | None = None) -> Path:
+    """Keep a check you flagged: the item, everything VISR sent Claude, and the answers. These
+    stay on your PC (flagged/) and are the raw material for VISR's answer test set."""
+    folder = folder or FLAG_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9 _-]", "", current.get("name") or "item").strip().replace(" ", "_")[:40] or "item"
+    path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{safe}.json"
+    data = {"time": time.time(), "build": build_label(), "model": model, "note": note.strip(),
+            **{k: current.get(k) for k in ("mode", "name", "base", "class", "rarity", "item", "prompt",
+                                          "answer", "followups")}}
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def launch_command() -> list[str]:
+    """How to start this VISR again (autostart, restart after an update)."""
+    if is_frozen():
+        return [sys.executable]
+    py = Path(sys.executable)
+    if sys.platform == "win32" and py.name.lower() == "python.exe" and py.with_name("pythonw.exe").exists():
+        py = py.with_name("pythonw.exe")  # no console window
+    return [str(py), str(APP_DIR / ENTRY_SCRIPT)]
+
+
+def bundle_files(root: Path) -> list[str]:
+    """App files (relative, forward slashes) under root that belong in a source bundle."""
+    import fnmatch
+    out = []
+    for f in sorted(root.rglob("*")):
+        if not f.is_file() or "__pycache__" in f.parts:
+            continue
+        rel = f.relative_to(root).as_posix()
+        if any(fnmatch.fnmatchcase(rel, pat) for pat in BUNDLE_PATTERNS) and rel.count("/") <= 2:
+            out.append(rel)
+    return out
+
+
+def make_bundle(root: Path, out: Path) -> list[str]:
+    import zipfile
+    names = bundle_files(root)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            info = zipfile.ZipInfo.from_file(root / n, n)
+            # Unix permissions even when built on Windows, so Linux unzip keeps start.sh runnable
+            info.create_system = 3  # "made on Unix", or unzip ignores the permissions below
+            info.external_attr = (0o100755 if n.endswith(".sh") else 0o100644) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, (root / n).read_bytes())
+    return names
+
+
+def _bundle_names(zip_path: Path) -> list[str] | None:
+    """The bundle's file names if it's a complete, safe VISR bundle, else None."""
+    import fnmatch
+    import zipfile
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            if z.testzip() is not None:
+                return None
+            names = [n for n in z.namelist() if not n.endswith("/")]
+    except (OSError, zipfile.BadZipFile):
+        return None
+    for n in names:
+        if n.startswith(("/", "\\")) or ".." in n.split("/") or ":" in n or "\\" in n:
+            return None
+        if any(fnmatch.fnmatchcase(n, pat) for pat in USER_FILE_PATTERNS):
+            return None
+        if not any(fnmatch.fnmatchcase(n, pat) for pat in ACCEPT_PATTERNS):
+            return None
+    return names if "visr.py" in names and ENTRY_SCRIPT in names else None
+
+
+def pending_source_update(app_dir: Path, now: float | None = None, min_age_s: float = 5.0) -> Path | None:
+    new = app_dir / SOURCE_UPDATE_NAME
+    try:
+        st = new.stat()
+    except OSError:
+        return None
+    if (now or time.time()) - st.st_mtime < min_age_s:
+        return None
+    return new if _bundle_names(new) else None
+
+
+def apply_source_update(app_dir: Path, zip_path: Path) -> bool:
+    """Back up the current app files to VISR-previous/, unpack the bundle over them and delete
+    the zip. Python reads .py files only when importing, so this works while VISR runs; the
+    restart afterwards loads the new code. On any error the backup is put back."""
+    import zipfile
+    names = _bundle_names(zip_path)
+    if not names:
+        return False
+    backup = app_dir / SOURCE_BACKUP_DIR
+    shutil.rmtree(backup, ignore_errors=True)
+    current = bundle_files(app_dir)
+    try:
+        for n in current:
+            (backup / n).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(app_dir / n, backup / n)
+        with zipfile.ZipFile(zip_path) as z:
+            for n in names:
+                dest = app_dir / n
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_name(dest.name + ".visr-tmp")
+                tmp.write_bytes(z.read(n))
+                if dest.exists():
+                    shutil.copymode(dest, tmp)  # keeps start.sh executable
+                os.replace(tmp, dest)
+    except OSError:
+        for n in current:
+            try:
+                shutil.copy2(backup / n, app_dir / n)
+            except OSError:
+                pass
+        return False
+    try:
+        zip_path.unlink()
+    except OSError:
+        pass
+    return True
+
+
+def _ps_quote(s: str) -> str:
+    return "'" + s.replace("'", "''") + "'"
+
+
+def clean_child_env(env: dict[str, str]) -> dict[str, str]:
+    """Environment for starting a separate VISR.exe from inside a running one (see swap_script)."""
+    out = {k: v for k, v in env.items() if not k.upper().startswith("_PYI_") and k.upper() != "_MEIPASS2"}
+    out["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return out
+
+
+def swap_script(exe: str, new: str, pids: list[int]) -> str:
+    """PowerShell run hidden after VISR exits: wait for VISR's processes, keep a backup of the
+    old exe, move VISR-new.exe over VISR.exe and start it. A running exe can't be replaced,
+    which is why this happens after VISR has quit."""
+    backup = str(update_names(Path(exe))[1])
+    ids = ",".join(str(int(p)) for p in pids if p and int(p) > 0) or "0"
+    return "\n".join([
+        "$ErrorActionPreference = 'SilentlyContinue'",
+        f"$exe = {_ps_quote(exe)}; $new = {_ps_quote(new)}; $bak = {_ps_quote(backup)}",
+        f"foreach ($p in @({ids})) {{ Wait-Process -Id $p -Timeout 30 -ErrorAction SilentlyContinue }}",
+        "Start-Sleep -Milliseconds 400",
+        # Don't let the new VISR inherit the old one's PyInstaller settings: it would look for the
+        # old process's deleted temp folder ("Failed to load Python DLL").
+        "Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' -or $_.Name -eq '_MEIPASS2' } | "
+        "ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) -ErrorAction SilentlyContinue }",
+        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
+        "Copy-Item -LiteralPath $exe -Destination $bak -Force -ErrorAction SilentlyContinue",
+        "$ok = $false",
+        "for ($i = 0; $i -lt 60; $i++) {",
+        "  try { Move-Item -LiteralPath $new -Destination $exe -Force -ErrorAction Stop; $ok = $true; break }",
+        "  catch { Start-Sleep -Milliseconds 500 }",
+        "}",
+        "if ($ok) { Start-Process -FilePath $exe -ArgumentList '--updated' }",
+        "else { Start-Process -FilePath $exe -ArgumentList '--update-failed' }",
+    ])
+
+
+# --------------------------------------------------------------------------- history
+HISTORY_MAX = 10
+
+
+def load_history(path: Path | None = None) -> list[dict]:
+    path = path or HISTORY_PATH
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def add_history(entry: dict, path: Path | None = None) -> list[dict]:
+    """Newest first, at most HISTORY_MAX entries."""
+    path = path or HISTORY_PATH
+    items = [entry] + load_history(path)
+    items = items[:HISTORY_MAX]
+    try:
+        path.write_text(json.dumps(items, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+    return items
+
+
+# --------------------------------------------------------------------------- start with Windows
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def autostart_enabled(name: str = "VISR") -> bool:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, name)
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+def autostart_command(cmd: list[str]) -> str:
+    """The Run entry for a command: each argument quoted only where it needs it. (Quoting the
+    whole line would make Windows look for one program file named like the entire command.)"""
+    import subprocess
+    return subprocess.list2cmdline([str(c) for c in cmd])
+
+
+def set_autostart(enabled: bool, command_line: str, name: str = "VISR") -> None:
+    """Per-user 'run at sign-in' entry (HKCU, no admin needed)."""
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if enabled:
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, command_line)
+        else:
+            try:
+                winreg.DeleteValue(k, name)
+            except FileNotFoundError:
+                pass
+
+
+# --------------------------------------------------------------------------- window docking
+def dock_x(screen_w: int, screen_h: int, win_w: int, inventory_open: bool, wcfg: dict) -> int:
+    """Left x of the HUD. PoE2's inventory panel sits on the right and its width scales
+    with the screen height (about 0.612 x height at the default UI scale)."""
+    if inventory_open:
+        panel_left = screen_w - float(wcfg.get("inventory_width_ratio", 0.612)) * screen_h
+        return int(panel_left - win_w - int(wcfg.get("inventory_gap", 10)))
+    return int(screen_w - win_w - int(wcfg.get("right_margin", 12)))
+
+
+# --------------------------------------------------------------------------- items
+SEPARATOR = "--------"
+
+
+def looks_like_item(text: str) -> bool:
+    t = text.lstrip("﻿ \r\n\t")
+    if t.startswith("Item Class:"):
+        return True
+    # Uncut gems are copied without an "Item Class" line (a known game quirk).
+    return t.startswith("Rarity:") and SEPARATOR in t
+
+
+def parse_item_header(text: str) -> dict:
+    """Read class, rarity, name and base from PoE2 copied item text."""
+    lines = [l.rstrip("\r") for l in text.lstrip("﻿").split("\n")]
+    info = {"class": "", "rarity": "", "name": "", "base": ""}
+    names: list[str] = []
+    seen_rarity = False
+    for line in lines:
+        if line.startswith("Item Class:"):
+            info["class"] = line.split(":", 1)[1].strip()
+        elif line.startswith("Rarity:"):
+            info["rarity"] = line.split(":", 1)[1].strip()
+            seen_rarity = True
+        elif seen_rarity:
+            if line.strip() == SEPARATOR or not line.strip():
+                break
+            names.append(line.strip())
+    if names:
+        info["name"] = names[0]
+        info["base"] = names[1] if len(names) > 1 else ""
+    return info
+
+
+ILVL_RE = re.compile(r"^Item Level:\s*(\d+)", re.MULTILINE)
+
+
+def item_level(text: str) -> int | None:
+    m = ILVL_RE.search(text)
+    return int(m.group(1)) if m else None
+
+
+def same_craft_item(session: dict | None, item_text: str, now: float | None = None) -> bool:
+    """Is this the item the crafting session is about (same class and item level, same base
+    where the base is known, last step within CRAFT_SESSION_MINUTES)? Names change as an item
+    goes Normal -> Magic -> Rare, so they aren't compared."""
+    if not session or not session.get("steps"):
+        return False
+    if (now or time.time()) - session.get("last", 0) > CRAFT_SESSION_MINUTES * 60:
+        return False
+    h = parse_item_header(item_text)
+    if h["class"] != session.get("class") or item_level(item_text) != session.get("ilvl"):
+        return False
+    if h["rarity"] == "Unique" or session.get("rarity") == "Unique":
+        return h["name"] == session.get("name")
+    base, prev = h["base"], session.get("base")
+    if base and prev and base != prev:
+        return False
+    name = h["name"]
+    if prev and not base and prev not in name:
+        return False  # a Normal/Magic item's name always contains its base
+    if base and not prev and session.get("name") and base not in session["name"]:
+        return False
+    return True
+
+
+_AFFIX_NAME_RE = re.compile(r'^(\{\s*(?:[A-Za-z]+\s+)*?(?:Prefix|Suffix) Modifier)\s*"[^"]*"', re.M)
+
+
+def hide_affix_names(item_text: str) -> str:
+    """Drop the affix names ("Smouldering", "of the Remora") from an advanced item copy. The player
+    never sees them on the item or the crafting benches, so the model must name mods by their text."""
+    return _AFFIX_NAME_RE.sub(r"\1", item_text)
+
+
+def craft_session_lines(session: dict) -> list[str]:
+    lines = ["## Crafting session so far (oldest first)"]
+    for i, step in enumerate(session.get("steps", []), 1):
+        lines += [f"### State {i}: the item before step {i}", hide_affix_names(step["item"]).strip(),
+                  f"### Your advice at state {i}", step["answer"].strip()]
+    lines.append("(The player then did the next step themselves; the item under Item to evaluate is the result.)")
+    return lines
+
+
+# --------------------------------------------------------------------------- Path of Building 2
+# VISR reads the build file PoB2 saves on disk (PoB imports the character with its own
+# GGG login). Nothing here touches the game or its files.
+POB_STATS = [  # (PoB stat name, label, suffix)
+    ("Life", "Life", ""), ("EnergyShield", "Energy Shield", ""), ("Mana", "Mana", ""),
+    ("Spirit", "Spirit", ""), ("Evasion", "Evasion rating", ""), ("Armour", "Armour", ""),
+    ("Str", "Strength", ""), ("Dex", "Dexterity", ""), ("Int", "Intelligence", ""),
+    ("FireResist", "Fire resistance", "%"), ("ColdResist", "Cold resistance", "%"),
+    ("LightningResist", "Lightning resistance", "%"), ("ChaosResist", "Chaos resistance", "%"),
+]
+# PoB's DPS figure is left out on purpose: it's for whichever skill PoB has as "main", and
+# PoB2 0.25 can't model the 1.0 Shadow/dagger skills yet, so it would mislead weapon verdicts.
+RES_PENALTY_LABELS = {0: "Act 1 (0%)", -10: "Act 2 (-10%)", -20: "Act 3 (-20%)", -30: "Act 4 (-30%)",
+                      -40: "Act 5 (-40%)", -50: "Act 6 (-50%)", -60: "Endgame (-60%)"}
+POB_DEFAULT_RES_PENALTY = -60  # PoB2's default setting
+
+
+WINE_DOCUMENTS_GLOBS = [
+    ".wine/drive_c/users/*/Documents",
+    ".local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/Documents",
+    ".steam/steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/Documents",
+    ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/Documents",
+    "Games/*/drive_c/users/*/Documents",                                   # Lutris
+    ".local/share/bottles/bottles/*/drive_c/users/*/Documents",            # Bottles
+    ".var/app/com.usebottles.bottles/data/bottles/bottles/*/drive_c/users/*/Documents",
+]
+
+
+def _documents_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    if sys.platform == "win32":
+        try:  # the real Documents folder, including OneDrive redirection
+            import ctypes
+            from ctypes import wintypes
+            import uuid
+
+            class GUID(ctypes.Structure):
+                _fields_ = [("data", ctypes.c_ubyte * 16)]
+            fid = GUID()
+            fid.data[:] = uuid.UUID("{FDD39AD0-238F-46AF-ADB4-6C85480369C7}").bytes_le
+            out = ctypes.c_wchar_p()
+            shell32 = ctypes.WinDLL("shell32")
+            shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD,
+                                                     wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
+            if shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(out)) == 0:
+                dirs.append(Path(out.value))
+                ctypes.windll.ole32.CoTaskMemFree(out)
+        except (OSError, AttributeError, ValueError):
+            pass
+    home = Path.home()
+    dirs += [home / "Documents", home / "OneDrive" / "Documents"]
+    if sys.platform.startswith("linux"):
+        # PoB2 is a Windows program; on Linux it runs in a Wine or Proton prefix, whose
+        # Documents folder holds the builds.
+        for pattern in WINE_DOCUMENTS_GLOBS:
+            dirs += sorted(home.glob(pattern))
+    unique: list[Path] = []
+    for d in dirs:
+        if d not in unique:
+            unique.append(d)
+    return unique
+
+
+def pob_build_dirs(cfg: dict) -> list[Path]:
+    if cfg.get("pob_build_dir"):
+        return [Path(os.path.expandvars(os.path.expanduser(cfg["pob_build_dir"])))]
+    out: list[Path] = []
+    for docs in _documents_dirs():
+        user = docs / "Path of Building (PoE2)"
+        settings = user / "Settings.xml"
+        if settings.exists():
+            try:
+                misc = ET.parse(settings).getroot().find("Misc")
+                if misc is not None and misc.get("buildPath"):
+                    out.append(Path(misc.get("buildPath")))
+            except (ET.ParseError, OSError):
+                pass
+        out.append(user / "Builds")
+    return [d for d in out if d.is_dir()]
+
+
+def find_pob_build(cfg: dict) -> Path | None:
+    """The build file named in config, else the most recently saved PoB2 build."""
+    if cfg.get("pob_build_file"):
+        p = Path(os.path.expandvars(os.path.expanduser(cfg["pob_build_file"])))
+        return p if p.is_file() else None
+    newest, newest_t = None, -1.0
+    for d in pob_build_dirs(cfg):
+        for f in d.rglob("*.xml"):
+            if f.name.startswith("~~temp~~"):
+                continue
+            try:
+                t = f.stat().st_mtime
+            except OSError:
+                continue
+            if t > newest_t:
+                newest, newest_t = f, t
+    return newest
+
+
+def _fmt_num(v: str) -> str:
+    try:
+        f = float(v)
+    except ValueError:
+        return v
+    return str(int(round(f))) if abs(f - round(f)) < 0.05 or abs(f) >= 100 else f"{f:.1f}"
+
+
+def load_pob_build(path: Path) -> dict | None:
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError):
+        return None
+    if root.tag != "PathOfBuilding2":
+        return None
+    b = root.find("Build")
+    if b is None:
+        return None
+    stats = {ps.get("stat"): ps.get("value") for ps in b.findall("PlayerStat") if ps.get("stat")}
+    slots: list[tuple[str, str]] = []
+    items_el = root.find("Items")
+    if items_el is not None:
+        texts = {it.get("id"): (it.text or "").strip() for it in items_el.findall("Item")}
+        sets = items_el.findall("ItemSet")
+        active = items_el.get("activeItemSet")
+        item_set = next((s for s in sets if s.get("id") == active), sets[0] if sets else None)
+        if item_set is not None:
+            for slot in item_set.findall("Slot"):
+                iid = slot.get("itemId", "0")
+                if iid != "0" and texts.get(iid):
+                    slots.append((slot.get("name", "?"), texts[iid]))
+    penalty = POB_DEFAULT_RES_PENALTY
+    quests: dict[str, object] = {}  # PoB saves only settings that differ from the default
+    cfg_el = root.find("Config")
+    if cfg_el is not None:
+        sets = cfg_el.findall("ConfigSet") or [cfg_el]
+        active = cfg_el.get("activeConfigSet")
+        cset = next((s for s in sets if s.get("id") == active), sets[0])
+        for inp in cset.findall("Input"):
+            name = inp.get("name") or ""
+            if name == "resistancePenalty" and inp.get("number") is not None:
+                try:
+                    penalty = int(float(inp.get("number")))
+                except ValueError:
+                    pass
+            elif name.startswith("quest"):
+                if inp.get("boolean") is not None:
+                    quests[name] = inp.get("boolean") == "true"
+                elif inp.get("string") is not None:
+                    quests[name] = inp.get("string")
+    return {
+        "path": str(path), "name": path.stem, "mtime": path.stat().st_mtime,
+        "level": b.get("level", "?"), "class": b.get("className", ""),
+        "ascendancy": b.get("ascendClassName", ""), "stats": stats, "slots": slots,
+        "res_penalty": penalty, "quests": quests, "skills": _pob_skill_groups(root), "tree": _pob_tree(root),
+        "main_group": _int(b.get("mainSocketGroup"), 1),
+        # SHA-1 of the character name PoB last imported this build from (PoB stores only the hash).
+        "char_hash": (root.find("Import").get("lastCharacterHash") or "").lower()
+        if root.find("Import") is not None else "",
+    }
+
+
+def _int(v, default: int = 0) -> int:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return default
+
+
+def _ids(text: str | None) -> list[str]:
+    return re.findall(r"\d+", text or "")
+
+
+def _pob_tree(root) -> dict | None:
+    """The active passive tree spec: allocated node ids, weapon-set nodes, attribute choices and
+    chosen variants (e.g. ascendancy options)."""
+    tree = root.find("Tree")
+    if tree is None:
+        return None
+    specs = tree.findall("Spec")
+    if not specs:
+        return None
+    try:
+        spec = specs[int(tree.get("activeSpec") or 1) - 1]
+    except (ValueError, IndexError):
+        spec = specs[0]
+    out = {"version": spec.get("treeVersion") or "", "nodes": _ids(spec.get("nodes")), "weapon_sets": {},
+           "attributes": {}, "variants": {}}
+    for child in spec:
+        if child.tag.startswith("WeaponSet"):
+            out["weapon_sets"][child.tag[len("WeaponSet"):]] = _ids(child.get("nodes"))
+        elif child.tag == "Overrides":
+            for o in child:
+                if o.tag == "AttributeOverride":
+                    for key, attr in (("strNodes", "Str"), ("dexNodes", "Dex"), ("intNodes", "Int")):
+                        for nid in _ids(o.get(key)):
+                            out["attributes"][nid] = attr
+                elif o.tag == "VariantOverride" and o.get("nodeId") and o.get("effectId"):
+                    out["variants"][o.get("nodeId")] = o.get("effectId")
+    return out
+
+
+def _pob_skill_groups(root) -> list[dict]:
+    """Socket groups of the active skill set: each active skill with its supports."""
+    sk = root.find("Skills")
+    if sk is None:
+        return []
+    sets = sk.findall("SkillSet")
+    container = next((s for s in sets if s.get("id") == sk.get("activeSkillSet")), sets[0] if sets else sk)
+    groups = []
+    for node in container.findall("Skill"):
+        if node.get("removed") == "true":
+            continue
+        gems = []
+        for g in node.findall("Gem"):
+            gem_id, skill_id = g.get("gemId") or "", g.get("skillId") or ""
+            gems.append({
+                "name": (g.get("nameSpec") or "").strip(),
+                "level": _int(g.get("level"), 1), "quality": _int(g.get("quality"), 0),
+                "enabled": g.get("enabled", "true") != "false",
+                "support": "SupportGem" in gem_id or skill_id.startswith("Support"),
+                "corrupted": g.get("corrupted") == "true",
+            })
+        if not gems:
+            continue
+        groups.append({
+            "label": node.get("label") or "", "slot": node.get("slot") or "",
+            "source": node.get("source") or "",
+            "enabled": (node.get("enabled") or node.get("active") or "true") == "true",
+            "gems": gems,
+        })
+    return groups
+
+
+def pob_age_text(pob: dict, now: float | None = None) -> str:
+    mins = int(((now or time.time()) - pob["mtime"]) // 60)
+    if mins < 1:
+        return "just now"
+    if mins < 60:
+        return f"{mins} min ago"
+    if mins < 48 * 60:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
+
+
+def pob_summary(pob: dict) -> str:
+    asc = pob["ascendancy"] if pob["ascendancy"] not in ("", "None") else pob["class"]
+    return f"PoB: {pob['name']} \u00b7 {asc} Lv {pob['level']} \u00b7 saved {pob_age_text(pob)}"
+
+
+def pob_short(pob: dict) -> str:
+    return f"PoB Lv {pob['level']} \u00b7 saved {pob_age_text(pob)}"
+
+
+def pob_stats_section(pob: dict) -> list[str]:
+    asc = pob["ascendancy"] if pob["ascendancy"] not in ("", "None") else ""
+    lines = [f"## Character stats (Path of Building 2 import, build \"{pob['name']}\", saved {pob_age_text(pob)})",
+             f"- Level {pob['level']} {pob['class']}" + (f" / {asc}" if asc else "")]
+    for key, label, suffix in POB_STATS:
+        if key in pob["stats"]:
+            lines.append(f"- {label}: {_fmt_num(pob['stats'][key])}{suffix}")
+    pen = pob["res_penalty"]
+    lines.append(f"- PoB elemental resistance penalty setting: {RES_PENALTY_LABELS.get(pen, f'{pen}%')}"
+                 " (the resistances above already include it)")
+    return lines
+
+
+# --------------------------------------------------------------------------- game log (act tracking)
+# Read-only, display-only: VISR reads the end of the game's own log when you press F2/F3
+# to know your current area and act. It never writes to or touches the game.
+CLIENT_LOG_CANDIDATES = [
+    r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt",
+    r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
+    r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt",
+]
+STEAM_ROOTS_LINUX = [".local/share/Steam", ".steam/steam", ".steam/root",
+                     ".var/app/com.valvesoftware.Steam/.local/share/Steam"]
+WINE_GAME_LOG_GLOBS = [  # the standalone client installed through Wine/Lutris/Bottles
+    ".wine/drive_c/Program Files*/Grinding Gear Games/Path of Exile 2/logs/Client.txt",
+    "Games/*/drive_c/Program Files*/Grinding Gear Games/Path of Exile 2/logs/Client.txt",
+    ".local/share/bottles/bottles/*/drive_c/Program Files*/Grinding Gear Games/Path of Exile 2/logs/Client.txt",
+]
+VDF_PATH_RE = re.compile(r'"path"\s+"([^"]+)"')
+
+
+def steam_libraries(roots: list[Path] | None = None) -> list[Path]:
+    """Steam library folders (the main one plus any listed in libraryfolders.vdf)."""
+    if roots is None:
+        home = Path.home()
+        roots = [Path(r"C:\Program Files (x86)\Steam")] if sys.platform == "win32" else \
+            [home / r for r in STEAM_ROOTS_LINUX]
+    libs: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        libs.append(root)
+        try:
+            vdf = (root / "steamapps" / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in VDF_PATH_RE.finditer(vdf):
+            libs.append(Path(m.group(1).replace("\\\\", "\\")))
+    unique: list[Path] = []
+    for lib in libs:
+        if lib not in unique:
+            unique.append(lib)
+    return unique
+
+
+def client_log_candidates() -> list[Path]:
+    out = [Path(c) for c in CLIENT_LOG_CANDIDATES] if sys.platform == "win32" else []
+    for lib in steam_libraries():
+        out.append(lib / "steamapps" / "common" / "Path of Exile 2" / "logs" / "Client.txt")
+    if sys.platform.startswith("linux"):
+        home = Path.home()
+        for pattern in WINE_GAME_LOG_GLOBS:
+            out += sorted(home.glob(pattern))
+    return out
+
+
+# Client.txt also holds chat from other players, so each pattern is matched from the start of the
+# line through the game's own "[INFO Client 123] " tag: text inside a chat message (which comes
+# after "#name: ", "@From name: " and so on) can never pass for one of the game's own lines.
+_LOG_HEAD = r"^[^\[\]]*\[[A-Z]+ Client \d+\] "
+GEN_RE = re.compile(_LOG_HEAD + r'Generating level (\d+) area "([^"]+)"')
+ENTER_RE = re.compile(_LOG_HEAD + r": You have entered (.+?)\.\s*$")
+LEVEL_UP_RE = re.compile(_LOG_HEAD + r": (\S+) \(([^)]+)\) is now level (\d+)\s*$")
+ACT_RE = re.compile(r"^G(\d+)_")
+
+
+def find_client_log(cfg: dict) -> Path | None:
+    """The configured Client.txt, else the most recently written one found."""
+    if cfg.get("client_log_path"):
+        p = Path(os.path.expandvars(os.path.expanduser(cfg["client_log_path"])))
+        return p if p.is_file() else None
+    best, best_t = None, -1.0
+    for p in client_log_candidates():
+        try:
+            t = p.stat().st_mtime
+        except OSError:
+            continue
+        if t > best_t:
+            best, best_t = p, t
+    return best
+
+
+def expected_res_penalty(act: int | None, endgame: bool) -> int | None:
+    if endgame:
+        return -60
+    if act:
+        return max(-60, -10 * (act - 1))
+    return None
+
+
+def read_area_state(path: Path, tail_bytes: int = 2_000_000) -> dict | None:
+    """Current area, area level and act from the last part of Client.txt."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - tail_bytes))
+            chunk = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    state = {"area_id": None, "area_level": None, "area_name": None, "act": None, "endgame": False,
+             "char_name": None, "char_class": None, "char_level": None, "levels": {}, "areas_seen": []}
+    try:
+        state["log_mtime"] = os.path.getmtime(path)  # when you last played (the game writes it constantly)
+    except OSError:
+        state["log_mtime"] = None
+    seen: set[str] = set()
+    for line in chunk.splitlines():
+        m = LEVEL_UP_RE.match(line)
+        if m:
+            name, cls, lvl = m.group(1), m.group(2), int(m.group(3))
+            state["char_name"], state["char_class"], state["char_level"] = name, cls, lvl
+            state["levels"][name] = lvl
+            continue
+        m = GEN_RE.match(line)
+        if m:
+            level, area_id = int(m.group(1)), m.group(2)
+            state["area_id"], state["area_level"], state["area_name"] = area_id, level, None
+            a = ACT_RE.match(area_id)
+            if a:
+                state["act"], state["endgame"] = int(a.group(1)), False
+            elif area_id.startswith("Map"):
+                state["endgame"] = True
+            continue
+        m = ENTER_RE.match(line)
+        if m:
+            state["area_name"] = m.group(1)
+            seen.add(m.group(1))
+    if not state["area_id"]:
+        return None
+    state["areas_seen"] = sorted(seen)
+    state["expected_penalty"] = expected_res_penalty(state["act"], state["endgame"])
+    return state
+
+
+def area_section(state: dict | None, pob: dict | None) -> list[str]:
+    if not state:
+        return []
+    where = state["area_name"] or state["area_id"]
+    stage = "endgame" if state["endgame"] else (f"Act {state['act']}" if state["act"] else "unknown act")
+    lines = ["## Location (from the game's log file)",
+             f"- Current area: {where} (area level {state['area_level']}), {stage}."]
+    lvl = game_level(state, pob)
+    if lvl:
+        lines.append(f"- Character level (last level-up in the log): {lvl}.")
+    exp = state.get("expected_penalty")
+    if exp is not None:
+        lines.append(f"- Elemental resistance penalty for this stage: {exp}%.")
+        if pob and pob.get("res_penalty") != exp:
+            lines.append(f"- PoB's penalty setting is {pob['res_penalty']}%, which doesn't match: correct "
+                         "the PoB resistances by the difference and tell the player to update PoB.")
+    return lines
+
+
+def penalty_mismatch(state: dict | None, pob: dict | None) -> str | None:
+    if not state or not pob or state.get("expected_penalty") is None:
+        return None
+    if pob["res_penalty"] == state["expected_penalty"]:
+        return None
+    want = RES_PENALTY_LABELS.get(state["expected_penalty"], f"{state['expected_penalty']}%")
+    have = RES_PENALTY_LABELS.get(pob["res_penalty"], f"{pob['res_penalty']}%")
+    return f"PoB resistance penalty is {have} but you're at {want}: update it in PoB (Configuration)."
+
+
+def pob_character_level(state: dict | None, pob: dict | None) -> int | None:
+    """The level the game log shows for the character this PoB build was imported from (matched
+    by PoB's hash of the name), or None if it didn't level in the part of the log read."""
+    want = (pob or {}).get("char_hash")
+    if not state or not want:
+        return None
+    for name, lvl in (state.get("levels") or {}).items():
+        if hashlib.sha1(name.encode("utf-8")).hexdigest() == want:
+            return lvl
+    return None
+
+
+def game_level(state: dict | None, pob: dict | None = None) -> int | None:
+    """Your character's level from the game log: the PoB character's if it levelled in the
+    part of the log read, else whoever levelled last."""
+    if not state:
+        return None
+    mine = pob_character_level(state, pob)
+    if mine:
+        return mine
+    levels = state.get("levels") or {}
+    if pob and pob.get("name") in levels:
+        return levels[pob["name"]]
+    return state.get("char_level")
+
+
+POB_REFRESH_SUFFIX = ".refresh"
+POB_REFRESH_RETRY_S = 600
+
+
+def request_pob_refresh(state: dict | None, pob: dict | None, asked: dict, now: float | None = None) -> bool:
+    """Ask the patched PoB2 to refresh this build (it runs Refresh Everything when it finds
+    "<build file>.refresh" while the build is open). Only when the log shows the build's own
+    character above the save's level, and at most once per level every POB_REFRESH_RETRY_S.
+    `asked` remembers earlier requests: {(path, level): time}. True if a request was written."""
+    if not pob:
+        return False
+    lvl, pob_lvl = pob_character_level(state, pob), _int(pob.get("level"), 0)
+    if not lvl or not pob_lvl or lvl <= pob_lvl:
+        return False
+    now = time.time() if now is None else now
+    key = (pob["path"], lvl)
+    if now - asked.get(key, -1e18) < POB_REFRESH_RETRY_S:
+        return False
+    req = Path(pob["path"] + POB_REFRESH_SUFFIX)
+    if req.exists():
+        return False  # PoB hasn't picked up the last one (closed, or another build open)
+    try:
+        req.write_text(f"VISR: the game log shows level {lvl}; this save is level {pob_lvl}.\n", encoding="utf-8")
+    except OSError:
+        return False
+    asked[key] = now
+    return True
+
+
+def quest_reward_text(q: dict) -> str:
+    return q.get("stat") or "one of: " + " / ".join(q.get("options") or [])
+
+
+def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dict]) -> list[dict]:
+    """Quest rewards PoB doesn't count although you're past them (earlier act, or you've been
+    in the area). PoB saves only changed settings: a missing yes/no means "taken" (its default),
+    a missing choice means "nothing chosen"."""
+    if not state or not pob or not quests:
+        return []
+    act, endgame = state.get("act") or 0, bool(state.get("endgame"))
+    seen = {a.lower() for a in state.get("areas_seen") or []}
+    have = pob.get("quests") or {}
+    out = []
+    for q in quests:
+        past = endgame or (q.get("act") or 99) < act or (q.get("area") or "").lower() in seen
+        if not past:
+            continue
+        val = have.get(q.get("key"))
+        missing = (val in (None, "None")) if q.get("options") else (val is False)
+        if missing:
+            out.append(q)
+    return out
+
+
+def sync_warnings(state: dict | None, pob: dict | None, quests: list[dict] | None = None,
+                  missing_skills: list[str] | None = None) -> list[str]:
+    """Ways your PoB save is behind the game, as short HUD lines."""
+    if not pob:
+        return []
+    out = []
+    if missing_skills:
+        out.append("PoB is missing skills from your notes (" + ", ".join(missing_skills[:4])
+                   + (", ..." if len(missing_skills) > 4 else "") + "): update PoB (Check for Update), "
+                   "re-import Items and Skills and save.")
+    lvl, pob_lvl = game_level(state, pob), _int(pob.get("level"), 0)
+    if lvl and pob_lvl and lvl > pob_lvl:
+        if Path(pob.get("path", "") + POB_REFRESH_SUFFIX).exists():
+            out.append(f"PoB is Lv {pob_lvl} but you're Lv {lvl}: VISR asked PoB to refresh. Open this build "
+                       "in your patched PoB2 (signed in, no unsaved changes) and it updates by itself.")
+        else:
+            out.append(f"PoB is Lv {pob_lvl} but you're Lv {lvl}: re-import in PoB "
+                       "(Import/Export Build) and save.")
+    pen = penalty_mismatch(state, pob)
+    if pen:
+        out.append(pen)
+    for q in missing_quest_rewards(state, pob, quests or []):
+        out.append(f"PoB lacks the {q['area']} reward ({quest_reward_text(q)}). If you took it, tick it "
+                   "in PoB's Configuration.")
+    stale = stale_save_hours(state, pob)
+    if stale and not (lvl and pob_lvl and lvl > pob_lvl) and not pob.get("swaps"):
+        out.append(f"You've played about {stale} h since your last PoB save. If your gear changed, "
+                   "re-import Items & Skills in PoB and save (or use \"I equipped this\" under an answer).")
+    return out
+
+
+STALE_SAVE_HOURS = 2
+
+
+def stale_save_hours(state: dict | None, pob: dict | None) -> int | None:
+    """Hours of play logged after the PoB save, when that's long enough to have changed gear."""
+    log_t, save_t = (state or {}).get("log_mtime"), (pob or {}).get("mtime")
+    if not log_t or not save_t:
+        return None
+    hours = (log_t - save_t) / 3600
+    return int(hours) if hours >= STALE_SAVE_HOURS else None
+
+
+def sync_section(state: dict | None, pob: dict | None, quests: list[dict] | None = None) -> list[str]:
+    """The same facts for Claude, so it can correct PoB's numbers."""
+    if not pob:
+        return []
+    lines = []
+    lvl, pob_lvl = game_level(state, pob), _int(pob.get("level"), 0)
+    if lvl and pob_lvl and lvl != pob_lvl:
+        lines.append(f"- The game log says the character is level {lvl}; the PoB save is level {pob_lvl}, "
+                     "so PoB's stats and gear may be out of date.")
+    for q in missing_quest_rewards(state, pob, quests or []):
+        lines.append(f"- PoB doesn't count the {q['area']} quest reward ({quest_reward_text(q)}); if the "
+                     "player took it, their real stats include it.")
+    return (["## PoB save vs the game"] + lines) if lines else []
+
+
+# --------------------------------------------------------------------------- prices
+# VISR never calls poe.ninja itself (poe.ninja asks desktop apps to use their own backend).
+# It reads a compact feed built by the "VISR price feed" GitHub Actions job (prices_url).
+def load_price_feed(cache_path: Path = PRICES_CACHE_PATH) -> dict | None:
+    try:
+        return json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def price_feed_stale(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
+    if not cfg.get("prices_url"):
+        return False
+    try:
+        age = time.time() - cache_path.stat().st_mtime
+    except OSError:
+        return True
+    return age > 60 * float(cfg.get("prices_max_age_min", 60))
+
+
+PRICE_FEED_MAX_BYTES = 8_000_000  # the real feed is well under 1 MB
+
+
+def refresh_price_feed(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
+    """Download the feed (one small GET). Returns True when the cache was updated."""
+    url = str(cfg.get("prices_url") or "").strip()
+    if not url:
+        return False
+    if not url.lower().startswith("https://"):  # never file:, ftp: or plain http
+        raise ValueError("prices_url must start with https://")
+    req = urllib.request.Request(url, headers={"User-Agent": "VISR/1.0"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read(PRICE_FEED_MAX_BYTES + 1)
+    if len(raw) > PRICE_FEED_MAX_BYTES:
+        raise ValueError("price feed is too large")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("prices"), dict):
+        raise ValueError("price feed has no 'prices'")
+    cache_path.write_text(json.dumps(data), encoding="utf-8")
+    return True
+
+
+def _one_line(value: object, limit: int = 60) -> str:
+    """Feed text that reaches the model's input: one short line, no control characters."""
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(value))[:limit].strip()
+
+
+UNIT_NAMES = {"divine": "Divine Orbs", "exalted": "Exalted Orbs", "chaos": "Chaos Orbs"}
+
+
+def lookup_price(feed: dict | None, item_text: str) -> dict | None:
+    """Market value for uniques and stackable/currency-like items, by exact name."""
+    if not feed:
+        return None
+    h = parse_item_header(item_text)
+    if h["rarity"] in ("Rare", "Magic", "Normal") and h["class"] not in (
+            "Stackable Currency", "Omen", "Socketable"):
+        return None  # random rares can't be priced from an index
+    prices = feed.get("prices") or {}
+    keys = [h["name"], h["base"]]
+    lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
+    if h["name"].startswith("Uncut ") and "(Level" not in h["name"] and lm:
+        keys.insert(0, f"{h['name']} (Level {lm.group(1)})")  # poe.ninja lists uncut gems by level
+    for key in keys:
+        if key and key in prices:
+            unit = feed.get("unit", "exalted")
+            value = float(prices[key]["v"])
+            alt = None
+            rate = (feed.get("rates") or {}).get("exalted")
+            if unit != "exalted" and rate:
+                alt = value * float(rate)  # same price in Exalted Orbs
+            return {"name": key, "value": value, "unit": UNIT_NAMES.get(unit) or _one_line(unit, 20), "exalted": alt,
+                    "league": _one_line(feed.get("league", "")), "updated": feed.get("updated", 0)}
+    return None
+
+
+def price_section(price: dict | None, item_text: str, feed: dict | None) -> list[str]:
+    h = parse_item_header(item_text)
+    if price:
+        mins = int((time.time() - float(price["updated"])) // 60) if price["updated"] else None
+        age = f", updated {mins} min ago" if mins is not None else ""
+        return ["## Market value (poe.ninja via the VISR price feed)",
+                f"- {price['name']}: about {_fmt_num(str(price['value']))} {price['unit']}"
+                + (f" (~{_fmt_num(str(price['exalted']))} Exalted Orbs)" if price.get("exalted") else "")
+                + f" ({price['league']}{age})"]
+    if feed and h["rarity"] == "Unique":
+        return ["## Market value", f"- No poe.ninja price found for {h['name']} (rare or low volume)."]
+    return []
+
+
+# Always priced for crafting answers (when the feed has them): the basic orbs and the crafting omens.
+CRAFT_ORBS = ("Orb of Transmutation", "Greater Orb of Transmutation", "Perfect Orb of Transmutation",
+              "Orb of Augmentation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation",
+              "Regal Orb", "Greater Regal Orb", "Perfect Regal Orb", "Orb of Alchemy",
+              "Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb",
+              "Chaos Orb", "Greater Chaos Orb", "Perfect Chaos Orb", "Orb of Annulment", "Divine Orb",
+              "Vaal Orb", "Fracturing Orb", "Artificer's Orb", "Artificer's Shard", "Orb of Chance")
+CRAFT_OMEN_WORDS = ("Exaltation", "Annulment", "Erasure", "Whittling", "Coronation", "Necromancy",
+                    "Omen of Light", "Crystallisation", "Catalysing", "Homogenising")
+CONTEXT_CATEGORIES = ("Essences", "Runes", "SoulCores", "Idols")
+# Abyss bones and Conquerors of Wraeclast reforging materials, by the slot they work on (poe2db / 1.0 tooltips).
+# Gnawed bones and basic Forgemarks (Iron/Hide/Gold) stop at item level 64, Crimson upgrading ones at 35.
+SLOT_MATERIALS = {
+    "weapon": ("Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone", "Crimson Copper", "Crimson Iron",
+               "Sanguine Iron", "Sovereign Iron", "Bloodvial of Komaki"),
+    "armour": ("Gnawed Rib", "Preserved Rib", "Ancient Rib", "Crimson Leather", "Scarlet Hide",
+               "Incurable Hide", "Undying Hide", "Bloodvial of Eldra"),
+    "belt": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Crimson Leather", "Scarlet Hide",
+             "Incurable Hide", "Undying Hide", "Bloodvial of Sevira"),
+    "jewellery": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Crimson Silver",
+                  "Vermilion Gold", "Auric Gold", "Eternal Gold", "Bloodvial of Rithva", "Bloodvial of Sevira"),
+    "jewel": ("Preserved Cranium", "Raw Bloodstone"),
+}
+_ARMOUR_CLASSES = ("helmet", "glove", "boot", "body armour", "shield", "buckler", "foci", "focus")
+
+
+def craft_slot(item_class: str) -> str | None:
+    """Which SLOT_MATERIALS group an advanced-copy "Item Class" belongs to."""
+    c = item_class.lower().strip()
+    if not c:
+        return None
+    if "jewel" in c and "jewellery" not in c:
+        return "jewel"
+    if "belt" in c:
+        return "belt"
+    if "ring" in c or "amulet" in c:
+        return "jewellery"
+    if any(a in c for a in _ARMOUR_CLASSES):
+        return "armour"
+    if any(w in c for w in ("flask", "charm", "waystone", "tablet", "gem", "relic")):
+        return None
+    return "weapon"
+
+
+def _ex(value: float, feed: dict) -> float | None:
+    """A feed price in Exalted Orbs."""
+    unit = feed.get("unit", "exalted")
+    if unit == "exalted":
+        return value
+    rate = (feed.get("rates") or {}).get("exalted")
+    return value * float(rate) if rate else None
+
+
+def _ex_text(v: float) -> str:
+    if v < 0.15:
+        return "<0.2"
+    if v < 10:
+        return f"{v:.1f}".rstrip("0").rstrip(".")
+    return f"{v:,.0f}"
+
+
+def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = True) -> list[str]:
+    """What crafting currency costs right now, in Exalted Orbs: the basic orbs and omens, plus any
+    essence, rune or soul core named in the context (the item facts), and the Abyss bones and
+    reforging materials for the slot named by the context's "Item Class:" line. Lets "cheapest first" use real prices instead of guesses."""
+    prices = (feed or {}).get("prices") or {}
+    if not prices:
+        return []
+    def ex_of(name: str) -> float | None:
+        p = prices.get(name)
+        return _ex(float(p["v"]), feed) if p else None
+
+    def listed(names) -> list[str]:
+        vals = [(n, ex_of(n)) for n in names]
+        return [f"{_one_line(n)} {_ex_text(v)}" for n, v in sorted((x for x in vals if x[1] is not None), key=lambda x: x[1])]
+
+    orbs = listed(CRAFT_ORBS)
+    om = listed(n for n in prices if n.startswith("Omen") and any(w in n for w in CRAFT_OMEN_WORDS)) if omens else []
+    # essences and runes come in Lesser / normal / Greater / Perfect: match the family named in the context
+    tier = re.compile(r"^(Lesser|Greater|Perfect) ")
+    families: dict[str, list[tuple[str, float]]] = {}
+    for n, p in prices.items():
+        if p.get("c") not in CONTEXT_CATEGORIES:
+            continue
+        fam = tier.sub("", n)
+        v = ex_of(n)
+        if v is not None and fam in context:
+            families.setdefault(fam, []).append((tier.match(n).group(1) if tier.match(n) else "normal", v))
+    order = {"Lesser": 0, "normal": 1, "Greater": 2, "Perfect": 3}
+    ctx = []
+    for fam, vs in sorted(families.items(), key=lambda kv: min(v for _, v in kv[1])):
+        if len(vs) == 1 and vs[0][0] == "normal":
+            ctx.append(f"{fam} {_ex_text(vs[0][1])}")
+        else:
+            ctx.append(f"{fam} (" + ", ".join(f"{t} {_ex_text(v)}" for t, v in sorted(vs, key=lambda x: order[x[0]])) + ")")
+    m = re.search(r"^Item Class:\s*(.+)$", context, re.M)
+    slot = craft_slot(m.group(1)) if m else None
+    mats = listed(SLOT_MATERIALS.get(slot, ())) if slot else []
+    if not (orbs or om or ctx or mats):
+        return []
+    mins = int((time.time() - float(feed.get("updated") or 0)) // 60) if feed.get("updated") else None
+    lines = [f"## What crafting options cost now (poe.ninja, in Exalted Orbs; {_one_line(feed.get('league', ''))}"
+             + (f", {mins} min old" if mins is not None else "") + ")",
+             "- Use these to order steps cheapest first. Prices move; treat them as rough."]
+    if orbs:
+        lines.append("- Orbs (cheapest first): " + ", ".join(orbs))
+    if om:
+        lines.append("- Omens (cheapest first): " + ", ".join(om))
+    if ctx:
+        lines.append("- For this item (cheapest first): " + "; ".join(ctx))
+    if mats:
+        lines.append("- Abyss bones and reforging materials for this slot (cheapest first): " + ", ".join(mats))
+    return lines
+
+
+# --------------------------------------------------------------------------- prompt
+AFFIX_RE = re.compile(r"^\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix) Modifier\b(.*)\}\s*$", re.M)
+TIER_RE = re.compile(r"\(Tier:\s*(\d+)\)")
+MAX_AFFIXES = {"Rare": 3, "Magic": 1, "Normal": 0}
+
+
+def affix_summary(item_text: str) -> dict | None:
+    """Prefix/suffix slots used and open, counted from the advanced copy's
+    "{ Prefix Modifier "Name" (Tier: N) ... }" markers. None if the item shows no markers."""
+    h = parse_item_header(item_text)
+    rarity = h["rarity"]
+    if rarity not in MAX_AFFIXES:
+        return None
+    found = AFFIX_RE.findall(item_text)
+    if not found and rarity != "Normal":
+        return None
+    out = {"rarity": rarity, "max": MAX_AFFIXES[rarity], "prefix": [], "suffix": [],
+           "corrupted": bool(re.search(r"^Corrupted\s*$", item_text, re.M)),
+           "fractured": any("Fractured" in pre for pre, _k, _r in found),
+           "ilvl": item_level(item_text)}
+    for pre, kind, rest in found:
+        tier = TIER_RE.search(rest)
+        name = re.search(r'"([^"]+)"', rest)
+        out[kind.lower()].append({"name": name.group(1) if name else "", "tier": int(tier.group(1)) if tier else None,
+                                  "special": pre.strip()})
+    return out
+
+
+def affix_section(item_text: str, with_tiers: bool = True) -> list[str]:
+    a = affix_summary(item_text)
+    if not a:
+        return []
+    np_, ns = len(a["prefix"]), len(a["suffix"])
+    open_p, open_s = max(0, a["max"] - np_), max(0, a["max"] - ns)
+    tiers = [m["tier"] for m in a["prefix"] + a["suffix"] if m["tier"]]
+    lines = ["## Affix slots (counted from the item's mod markers)",
+             f"- {a['rarity']}, item level {a['ilvl'] or '?'}: {np_}/{a['max']} prefixes, {ns}/{a['max']} suffixes"
+             f" -> {open_p} prefix and {open_s} suffix slot(s) open."]
+    if tiers and with_tiers:  # sources disagree on which end of the tier scale is best in PoE2, so give ranges, not a ranking
+        lines.append("- Mod tiers as copied: " + ", ".join(f"T{t}" for t in tiers)
+                     + ". Judge strength from each mod's value range (shown in brackets) against its item level.")
+    if a["rarity"] == "Magic":
+        lines.append("- Magic: a Regal Orb makes it Rare (+1 mod, keeps these); then Exalted Orbs fill open slots.")
+    if a["corrupted"]:
+        lines.append("- Corrupted: it can't be crafted any further.")
+    elif a["fractured"]:
+        lines.append("- Has a fractured mod (locked in place).")
+    return lines
+
+
+def build_prompt(item_text: str, character_md: str, pob: dict | None = None,
+                 extra: list[str] | None = None) -> str:
+    parts: list[str] = []
+    if pob:
+        parts += pob_stats_section(pob) + [""]
+    parts += ["## Build notes (character.md)" if pob else "## My character",
+              character_md.strip() or "(character.md is empty)", ""]
+    if pob and pob["slots"]:
+        parts.append("## Currently equipped (from the Path of Building import)")
+        for slot, text in pob["slots"]:
+            parts.append(f"### Equipped {slot}")
+            parts.append(text)
+    else:
+        parts.append("## Currently equipped")
+        parts.append("(Unknown: no Path of Building save was found. Judge against the character "
+                     "sheet only and say so.)")
+    if extra:
+        parts += [""] + extra
+    parts += ["", "## Item to evaluate", hide_affix_names(item_text).strip()]
+    return "\n".join(parts)
+
+
+def build_plan_prompt(character_md: str, pob: dict | None, extra: list[str] | None = None) -> str:
+    """The "What next?" input: the whole character, no item to evaluate."""
+    prompt = build_prompt("", character_md, pob, extra)
+    return prompt.rsplit("\n\n## Item to evaluate", 1)[0] + "\n\n## Task\nFind the gaps and rank what to do next."
+
+
+def skills_section(pob: dict | None) -> list[str]:
+    groups = (pob or {}).get("skills") or []
+    if not groups:
+        return []
+    lines = ["## Skills and supports (PoB save)"]
+    for g in groups:
+        gems = [x for x in g["gems"] if x.get("enabled", True)]
+        actives = [x for x in gems if not x["support"]] or gems[:1]
+        sups = [x for x in gems if x["support"]]
+        def name(x):
+            q = f" q{x['quality']}" if x.get("quality") else ""
+            return f"{x['name']} (lvl {x['level']}{q})"
+        where = f" [{g['slot']}]" if g.get("slot") else ""
+        lines.append(f"- {', '.join(name(a) for a in actives)}{where}"
+                     + (": " + ", ".join(name(s) for s in sups) if sups else ": no supports")
+                     + ("" if g.get("enabled", True) else " (disabled)"))
+    return lines
+
+
+def find_claude(cfg: dict) -> str | None:
+    if cfg.get("claude_path"):
+        p = os.path.expandvars(os.path.expanduser(cfg["claude_path"]))
+        return p if os.path.exists(p) else None
+    found = shutil.which("claude")
+    if found:
+        return found
+    home = Path.home()
+    if sys.platform == "win32":
+        cands = [home / ".local" / "bin" / "claude.exe", Path(os.environ.get("APPDATA", "")) / "npm" / "claude.cmd"]
+    else:  # GUI apps on Linux often start without the shell's PATH additions
+        cands = [home / ".local" / "bin" / "claude", home / ".claude" / "local" / "claude",
+                 home / ".npm-global" / "bin" / "claude", Path("/usr/local/bin/claude"), Path("/usr/bin/claude")]
+    for cand in cands:
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+FOLLOWUP_INSTRUCTION = (
+    "Answer the New follow-up question at the end of the input about the same item, using only the "
+    "facts in the input and your rules. Plain text, no markdown, at most 110 words. Start with a "
+    "VERDICT: or PLAN: line only if your verdict changes; use + - ~ > lines where they help.")
+
+
+def build_followup_prompt(prompt: str, answer: str, followups: list, question: str) -> str:
+    parts = [prompt.rstrip(), "", "## Your first answer", answer.strip()]
+    for q, a in followups:
+        parts += ["", f"## Earlier follow-up: {q}", a.strip()]
+    parts += ["", "## New follow-up question", question.strip()]
+    return "\n".join(parts)
+
+
+def isolation_args(cfg: dict | None = None) -> list[str]:
+    """Run Claude without the user's own customisations: no skills or slash commands, and no
+    user/project settings files (so no hooks or permission rules of theirs). The login is kept.
+    Set "isolate_claude": false in config.json if this ever breaks your setup."""
+    if cfg is not None and cfg.get("isolate_claude") is False:
+        return []
+    return ["--disable-slash-commands", "--setting-sources", ""]
+
+
+def playbook_section(path: Path | None = None) -> list[str]:
+    """The researched 1.0 game knowledge in playbook_rules.md (benchmarks, crafting routes, economy), for the
+    model's input. The file's own title, intro and Sources section are left out to save tokens."""
+    try:
+        text = (path or PLAYBOOK_PATH).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out, keep = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            keep = line.strip() != "## Sources"
+            if keep:
+                out.append("### " + line[3:].strip())
+            continue
+        if keep and line.strip():
+            out.append(line.rstrip())
+    return ["## Game knowledge (VISR playbook, checked against 1.0 sources; prefer the item facts, PoB numbers and "
+            "live prices when they disagree)"] + out if out else []
+
+
+def build_args(exe: str, cfg: dict, mode: str = "check", instruction: str | None = None) -> list[str]:
+    """Arguments for a headless, tool-less Claude Code run that streams text."""
+    rules_path, default_instruction, _ = MODES[mode]
+    instruction = instruction or default_instruction
+    args = [
+        exe, "-p", instruction,
+        "--model", str(cfg.get("model") or "sonnet"),
+        "--system-prompt-file", str(rules_path),
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "--tools", "",  # no tools at all: the answer comes from the input only
+    ] + isolation_args(cfg)
+    if cfg.get("effort"):
+        args += ["--effort", str(cfg["effort"])]
+    args += [str(a) for a in cfg.get("extra_args", [])]
+    # Variadic flag last so it can't swallow anything: remove every tool.
+    args += ["--disallowedTools", "*"]
+    return args
+
+
+# --------------------------------------------------------------------------- build profile (setup)
+PROFILE_INSTRUCTION = ("Write the player's build profile from the input, following your rules. Read the "
+                       "guide links with WebFetch first.")
+
+
+def profile_prompt(player_text: str, pob: dict | None, area: dict | None = None) -> str:
+    """Input for the one-off "Create build profile" run: the player's links and notes, plus their
+    PoB save and location when known."""
+    parts = ["## From the player (build guide links and notes)", player_text.strip() or "(nothing given)"]
+    if pob:
+        parts += [""] + pob_stats_section(pob)
+        groups = pob.get("skills") or []
+        if groups:
+            parts += ["", "## Skills in the PoB save (active skill: supports)"]
+            for g in groups:
+                names = [x["name"] for x in g["gems"]]
+                if names:
+                    parts.append(f"- {names[0]}: {', '.join(names[1:]) or 'no supports'}")
+    loc = area_section(area, pob) if area else []
+    if loc:
+        parts += [""] + loc
+    return "\n".join(parts)
+
+
+def build_profile_args(exe: str, cfg: dict) -> list[str]:
+    """Claude run that may read web pages (the guides), and nothing else."""
+    args = [exe, "-p", PROFILE_INSTRUCTION,
+            "--model", str(cfg.get("profile_model") or cfg.get("model") or "sonnet"),
+            "--system-prompt-file", str(PROFILE_RULES_PATH),
+            "--strict-mcp-config", "--no-session-persistence",
+            "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+    # Only the two web tools exist in this run (no file reading, so a malicious guide page can't
+    # make Claude read VISR's files); they're pre-approved so the headless run can use them.
+    args += ["--tools", "WebFetch,WebSearch", "--allowedTools", "WebFetch", "WebSearch"]
+    args += isolation_args(cfg)
+    return args
+
+
+def check_claude_args(exe: str) -> list[str]:
+    """A tiny run that proves the CLI is installed and logged in."""
+    return [exe, "-p", "Reply with exactly: VISR OK", "--model", "haiku", "--strict-mcp-config",
+            "--no-session-persistence", "--output-format", "stream-json", "--verbose",
+            "--tools", ""] + isolation_args()
+
+
+def clean_profile(text: str) -> str:
+    """Claude's profile answer -> the file: drop anything before the first heading and any
+    surrounding code fence."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3]
+    i = t.find("# Build profile")
+    if i > 0:
+        t = t[i:]
+    t = t.rstrip()
+    if t.endswith("```"):
+        t = t[:-3]
+    return t.strip() + "\n"
+
+
+def save_profile(text: str, path: Path | None = None) -> Path:
+    """Write the build profile, keeping the previous one as character.previous.md."""
+    path = path or CHARACTER_PATH
+    if path.exists():
+        try:
+            path.with_name("character.previous.md").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+# --------------------------------------------------------------------------- stream parsing
+def parse_stream_line(line: str):
+    """One line of stream-json -> ('delta', text) | ('assistant', text) |
+    ('final', text, meta) | ('error', text) | None."""
+    line = line.strip()
+    if not line:
+        return None
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        return None
+    t = obj.get("type")
+    if t == "stream_event":
+        ev = obj.get("event") or {}
+        if ev.get("type") == "content_block_delta":
+            d = ev.get("delta") or {}
+            if d.get("type") == "text_delta":
+                return ("delta", d.get("text", ""))
+        return None
+    if t == "assistant":
+        msg = obj.get("message") or {}
+        texts = [c.get("text", "") for c in msg.get("content", []) if c.get("type") == "text"]
+        return ("assistant", "".join(texts)) if texts else None
+    if t == "result":
+        if obj.get("is_error"):
+            return ("error", str(obj.get("result") or obj.get("subtype") or "Claude returned an error"))
+        meta = {"cost": obj.get("total_cost_usd"), "ms": obj.get("duration_ms")}
+        return ("final", obj.get("result") or "", meta)
+    return None
+
+
+# --------------------------------------------------------------------------- answer formatting
+VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
+
+
+def split_verdict(text: str) -> tuple[str | None, str]:
+    """Pull the 'VERDICT: X' line out of the answer. Returns (verdict, body)."""
+    lines = text.replace("**", "").replace("\r", "").split("\n")
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        m = VERDICT_RE.match(line)
+        if m:
+            return m.group(1).strip().upper(), "\n".join(lines[:i] + lines[i + 1:]).strip("\n")
+        break
+    return None, "\n".join(lines).strip("\n")
+
+
+def verdict_kind(verdict: str | None) -> str:
+    v = (verdict or "").upper().replace("’", "'")
+    if v.startswith("NEXT"):
+        return "other"
+    if "CAN'T" in v or "CANT" in v or "CANNOT" in v:
+        return "cant"
+    if v.startswith(("CUT ", "LEVEL ", "SOCKET ")):  # gem advice names gems, so match the start only
+        return "up"
+    if v.startswith("SAVE"):
+        return "side"
+    for key, kind in (("KEEP GOING", "craft"), ("EQUIP", "up"), ("STOP", "down"),
+                      ("DOWNGRADE", "down"), ("SIDEGRADE", "side"), ("UPGRADE", "up"),
+                      ("CRAFT", "craft"), ("USE AS IS", "side"), ("SALVAGE", "down"),
+                      ("VENDOR", "down"), ("SELL", "sell")):
+        if key in v:
+            return kind
+    return "other"
+
+
+def line_kind(line: str) -> str:
+    s = line.lstrip()
+    if s.startswith("+"):
+        return "pro"
+    if s[:1] in ("-", "–", "−") and not s.startswith("--"):
+        return "con"
+    if s.startswith(">"):
+        return "act"
+    if s.startswith("~"):
+        return "odds"
+    if s.startswith("Q:"):
+        return "q"
+    return "plain"

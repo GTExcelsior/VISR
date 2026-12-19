@@ -1,0 +1,117 @@
+# Development
+
+- [Running from a checkout](#running-from-a-checkout)
+- [Tests](#tests)
+- [Project rules](#project-rules)
+- [Game data](#game-data)
+- [Builds and releases](#builds-and-releases)
+- [Going public](#going-public)
+- [Price feed](#price-feed)
+- [Changing Claude's behaviour](#changing-claudes-behaviour)
+
+## Running from a checkout
+```sh
+# Windows
+py VISR.pyw
+# Linux
+./start.sh
+```
+Your personal files (`config.json`, `character.md`, `history.json`, logs, caches) are git-ignored.
+
+## Tests
+```sh
+pip install pytest                    # plus requirements-linux.txt on Linux
+python -m pytest -q tests
+```
+
+| Test file | Covers |
+|---|---|
+| `test_core.py`, `test_features.py` | Prompts, PoB save parsing, game log, sync warnings, gem advice, prices, history |
+| `test_items.py`, `test_tree.py` | Item facts and passive tree from `pob_data.json` |
+| `test_pob_engine.py` | Lua rewriter, the ctypes LuaJIT binding, and the real PoB engine. The engine tests need PoB2 code: set `VISR_POB_SRC` to a PoB2 `src` folder (CI clones one) or have PoB2 installed. They skip without it. |
+| `test_source_mode.py` | Source bundles and updates, first-run package install, tray menu; the Win32 tray and process helpers on Windows |
+| `test_portable.py` | Paths and self-update of the frozen builds |
+| `test_app_smoke.py` | Builds the real HUD and drives checks with Claude stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
+| `tests/e2e/linux_e2e.py` | End to end under Xvfb: a fake game window, a fake `claude`, real hotkeys and clipboard. Runs against the source install or a built binary. |
+
+To get PoB2 code for the engine tests:
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 pob2
+git -C pob2 sparse-checkout set --no-cone '/src/*' '!/src/TreeData/*/*' '/src/TreeData/*/tree.lua' /runtime/lua/ /runtime/lua51.dll
+VISR_POB_SRC=$PWD/pob2/src python -m pytest -q tests/test_pob_engine.py
+```
+
+## Project rules
+These are design constraints, not style preferences. Please keep them.
+
+1. **Game rules.** One manual key press sends one game action and reads the clipboard once. No timers acting on the game, no screen reading, no memory reading, no client changes.
+2. **Facts over model memory.** Anything that can be looked up (stats, tiers, pools, gem data, PoB numbers) is computed and handed to Claude. Claude is never asked to recall game data.
+3. **Claude gets the fewest tools possible.** Checks get none. Only build-profile creation gets the web tools.
+4. **Windows and Linux stay in step.** Every feature is shared code or has both platform implementations. They can differ where the OSes do (e.g. Smart App Control only exists on Windows), but not in what the user gets.
+5. **No unsigned compiled code on Windows when running from source.** Pure-Python dependencies only (`requirements.txt`), so Smart App Control lets VISR run.
+6. **The user's files are theirs.** Updates may only contain code and data files and never the player's own (`USER_FILE_PATTERNS`); personal files stay git-ignored.
+
+## Game data
+`pob_data.json` is generated, never edited by hand:
+```sh
+python tools/build_pob_data.py <PoB2 checkout> pob_data.json
+```
+It reads PoB2's gem, skill, quest-reward, mod, base, essence, rune, flask/charm/jewel, corrupted and desecrated mod tables, and the passive tree. The script fails if a section is missing, so a partial checkout can't replace good data. CI rebuilds it from PoB2's dev branch on every build, and weekly.
+
+Mod weights go in afterwards, under `weights` in the same file (so every VISR build ships and accepts them):
+```sh
+python tools/build_weights.py <sheet id | .xlsx | text export> pob_data.json --into [--fallback git:HEAD:VISR/pob_data.json]
+```
+The source is Krakenbul's public "WEIGHTS + ILVLS" sheet (Prohibited Library Discord, pinned in #poe2-recombinator-chat): its WEIGHTS and IDS tabs give a weight per base category and game mod id. With a sheet id, the script downloads it as .xlsx (`openpyxl`, `certifi`) and reads the patch from the sheet's title. CI runs it after `build_pob_data.py`; if the fetch fails, `--fallback` keeps the weights from the last commit. `visr_items.weight_key` maps a base to the sheet's category, and `BORROW` lists the 1.0 weapon types that borrow averaged weights. Credit for the weights is in `NOTICE.md`.
+
+The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied.
+
+## Builds and releases
+The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every push to `VISR/**`, weekly (Wednesday), and on demand:
+
+| Job | What it does |
+|---|---|
+| `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller and `VISR-src.zip` |
+| `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
+| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch. On a `visr-v*` tag it also creates a GitHub Release with those files (both builds must pass). |
+
+**Making a release:** add the version's notes to `CHANGELOG.md`, then `git tag visr-v1.0.0 && git push origin visr-v1.0.0`.
+
+**Update bundles must install on older builds.** Builds up to 9ddae42 refuse an update containing a file name they don't know, so every bundled file must match the old patterns (a test lists them). Give a new rules or knowledge file a `*_rules.md` name, or put it under `docs/`.
+
+The workflows use GitHub-hosted runners, which is how VISR's own builds and price feed run. A private fork can use self-hosted runners instead by setting the repository variables `VISR_RUNS_ON` (Windows build and publish) and `VISR_LINUX_RUNS_ON` (Linux build and price feed) to JSON label lists, e.g. `["self-hosted","Windows","visr"]`. Self-hosted runners and a public repository are a risky mix: read [Going public](#going-public) first.
+
+Local builds:
+- `tools/build_linux.sh`: the Linux binary.
+- `python tools/make_bundle.py VISR-src.zip`: the source bundle.
+
+`build_info.json` (commit and date) is written by CI and shown in the tray tooltip and update messages.
+
+## Going public
+VISR lives in `GTExcelsior/VISR`, private until it's published. To make it public:
+1. Switch the repository to public (Settings → General → Danger zone).
+2. Turn on **Private vulnerability reporting** (Settings → Security), which `SECURITY.md` relies on, and protect `main`.
+3. Check where builds run **before** switching to public (VISR's own use GitHub-hosted runners). GitHub advises against self-hosted runners on public repositories: anyone can fork the repository, add a workflow of their own that asks for a `self-hosted` runner and open a pull request. The workflows in this repository having no `pull_request` trigger doesn't prevent that, because a pull request brings its own workflow files. The only thing between such a pull request and the runner machine is the approval setting below.
+   - **Safest: GitHub-hosted runners** (free for public repositories). Delete the variables `VISR_RUNS_ON` and `VISR_LINUX_RUNS_ON` and remove the runners under Settings → Actions → Runners.
+   - **If you keep self-hosted runners:** set Settings → Actions → General → *Approval for running fork pull request workflows from contributors* to **Require approval for all external contributors**, and never approve a run without reading what the pull request changes under `.github/`. Run each runner in a throwaway container or virtual machine that can't reach the rest of your network and holds no credentials. Anyone who can push can run code on those machines, so give write access to no one else.
+4. In Settings → Actions → General, set *Workflow permissions* to **Read repository contents** and leave *Allow GitHub Actions to create and approve pull requests* off. The workflows ask for the write access they need themselves (only the publish job has it).
+5. Turn on secret scanning with push protection and Dependabot alerts (Settings → Security), and add a ruleset for `main` and for `visr-v*` tags that blocks force pushes and deletion.
+6. Workflow logs from before the switch become public with it. Delete old runs you don't want read (Actions → a run → ⋯ → Delete workflow run).
+7. Tag `visr-v1.0.0` to publish the first release.
+
+## Price feed
+The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) fetches poe.ninja every hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to a secret gist. VISR never calls poe.ninja itself, which is what poe.ninja asks of desktop apps.
+
+1. Create a fine-grained GitHub token with only **Gists: read and write**. Add it as the Actions secret `VISR_GIST_TOKEN`.
+2. Run the workflow once. It creates a secret gist described "VISR price feed" (see it at gist.github.com while signed in).
+3. In `config.json` set `prices_url` to `https://gist.githubusercontent.com/<your GitHub name>/<gist id>/raw/prices.json`. The gist id is the last part of the gist's address. The workflow log doesn't print it, because logs of a public repository are public.
+
+A secret gist is unlisted, not private: anyone who has the address can read it. It holds only prices. The token can change all of your gists, so give it an expiry date and nothing but the Gists permission.
+
+The User-Agent poe.ninja sees includes `github.com/<repository owner>` as a contact.
+
+## Changing Claude's behaviour
+- **Answer format and judgement:** the rules files (`rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md`).
+- **Game knowledge:** `playbook_rules.md`. Keep it short (a test caps it at 800 words) and list a source for anything added. Re-check it against patch notes each league. A new file read through `_resource()` must also be added to `tools/build_linux.sh`, the workflow's Windows build and `VISR.spec`; a test checks this. Keep the output format lines intact: the HUD parses `VERDICT:` / `PLAN:` and the `+ - ~ >` prefixes.
+- **What Claude knows:** the prompt sections built in `visr_core.py`, `visr_items.py`, `visr_gems.py`, `visr_tree.py` and `visr_pob_engine.py`. Add facts there rather than instructions in the rules.
+- `test_app_smoke.py` and `tests/e2e/fake_claude.py` show the stream format VISR expects from the CLI.

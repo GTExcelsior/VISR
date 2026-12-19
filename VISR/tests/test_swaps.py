@@ -1,0 +1,84 @@
+"""'I equipped this' (visr_swaps), flagged answers and the stale-save warning."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import visr_core as core  # noqa: E402
+import visr_swaps as sw  # noqa: E402
+
+OLD_RING = "Rarity: Rare\nDragon Knuckle\nRuby Ring\n--------\n+30 to maximum Life\n"
+NEW_RING = "Item Class: Rings\nRarity: Rare\nCorpse Loop\nAmethyst Ring\n--------\n+40 to maximum Life\n"
+AMULET = "Rarity: Rare\nRage Gorget\nAmber Amulet\n"
+POB = {"path": "builds/GTX.xml", "mtime": 1.0, "slots": [("Ring 1", OLD_RING), ("Amulet", AMULET)]}
+
+
+def test_swap_lifecycle(tmp_path):
+    f = tmp_path / "swaps.json"
+    swaps = sw.add(POB, "Ring 1", "Ring 1", NEW_RING, f)
+    assert swaps[0]["name"] == "Corpse Loop" and swaps[0]["replaced"] == "Dragon Knuckle"
+    # PoB saved again (a config change) but Ring 1 still holds the old ring: the swap stays
+    resaved = dict(POB, mtime=2.0, slots=[("Ring 1", OLD_RING + "\n"), ("Amulet", AMULET)])
+    assert len(sw.load(resaved, f)) == 1
+    worn = sw.apply(resaved, sw.load(resaved, f))
+    assert dict(worn["slots"])["Ring 1"].startswith("Item Class: Rings") and worn["swaps"]
+    # re-imported: PoB now shows a different ring there, so VISR goes back to the save
+    imported = dict(POB, mtime=3.0, slots=[("Ring 1", NEW_RING), ("Amulet", AMULET)])
+    assert sw.load(imported, f) == [] and not f.exists()
+
+
+def test_swap_into_empty_slot_and_other_builds(tmp_path):
+    f = tmp_path / "swaps.json"
+    sw.add(POB, "Ring 2", "Ring 2", NEW_RING, f)
+    worn = sw.apply(POB, sw.load(POB, f))
+    assert ("Ring 2", NEW_RING.strip()) in worn["slots"]
+    assert sw.load(dict(POB, path="builds/Other.xml"), f) == []     # another build: swaps don't apply
+    assert sw.apply(POB, []) is POB and sw.apply(None, []) is None
+
+
+def test_swap_replaces_earlier_swap_for_slot(tmp_path):
+    f = tmp_path / "swaps.json"
+    sw.add(POB, "Ring 1", "Ring 1", NEW_RING, f)
+    swaps = sw.add(POB, "Ring 1", "Ring 1", NEW_RING.replace("Corpse Loop", "Third Band"), f)
+    assert [s["name"] for s in swaps] == ["Third Band"]
+    assert swaps[0]["replaced"] == "Dragon Knuckle"               # still relative to the save
+
+
+def test_prompt_section_and_fallback_slots():
+    swaps = [{"slot_id": "Ring 1", "slot": "Ring 1", "name": "Corpse Loop", "replaced": "Dragon Knuckle"}]
+    lines = sw.prompt_section(swaps, "PoB with these swaps: Life 900.")
+    assert lines[0].startswith("## Equipped since the last PoB import")
+    assert "Ring 1: Corpse Loop (replaced Dragon Knuckle)" in lines[1] and "Life 900" in lines[2]
+    assert sw.prompt_section([]) == []
+    assert [s["slot_id"] for s in sw.fallback_slots(NEW_RING)] == ["Ring 1", "Ring 2"]
+    dagger = "Item Class: Daggers\nRarity: Rare\nX\nY\n"
+    assert [s["slot_id"] for s in sw.fallback_slots(dagger)] == ["Weapon 1", "Weapon 2"]
+    assert [s["slot_id"] for s in sw.fallback_slots("Item Class: Quarterstaves\n")] == ["Weapon 1"]
+    assert sw.fallback_slots("Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\n") == []
+
+
+def test_save_flag(tmp_path):
+    cur = {"mode": "check", "name": "Corpse/Loop?", "item": NEW_RING, "prompt": "P", "answer": "VERDICT: UPGRADE"}
+    p = core.save_flag(cur, " wrong slot ", "Sonnet", tmp_path)
+    assert p.parent == tmp_path and p.name.endswith("-CorpseLoop.json")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    assert data["note"] == "wrong slot" and data["prompt"] == "P" and data["model"] == "Sonnet"
+
+
+def test_stale_save_warning():
+    pob = {"level": 40, "mtime": 1000.0, "res_penalty": -20, "quests": {}}
+    state = {"char_level": 40, "log_mtime": 1000.0 + 3 * 3600, "levels": {}, "areas_seen": []}
+    assert core.stale_save_hours(state, pob) == 3
+    assert any("played about 3 h" in w for w in core.sync_warnings(state, pob, []))
+    assert core.stale_save_hours(dict(state, log_mtime=1000.0 + 3600), pob) is None
+    assert not any("played about" in w for w in core.sync_warnings(state, dict(pob, swaps=[{}]), []))
+
+
+def test_game_title_must_match_exactly():
+    assert core.is_game_title("Path of Exile 2")
+    assert core.is_game_title("  path of exile  2 ")
+    # other windows that mention the game must not count (hotkeys and docking keys would fire there)
+    assert not core.is_game_title("Path of Exile 2 build help - Claude")
+    assert not core.is_game_title("poe.ninja - Path of Exile 2 - Google Chrome")
+    assert not core.is_game_title("")
+    assert core.is_game_title("My Game", "my game")

@@ -1,0 +1,26 @@
+# personal / generated at runtime
+character.md
+gear.json
+config.json
+visr.log
+__pycache__/
+*.pyc
+build_info.json
+pob_data.new.json
+prices_cache.json
+VISR-new.exe
+VISR-previous.exe
+history.json
+character.previous.md
+.venv-build/
+build/
+dist/
+*.spec
+.venv/
+pob_selftest.txt
+VISR-new.zip
+VISR-previous/
+.deps-*
+*.visr-tmp
+flagged/
+swaps.json

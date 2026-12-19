@@ -1,0 +1,249 @@
+"""PoB's own calculation engine inside VISR (visr_pob_engine, visr_luapatch).
+
+The engine tests need real PoB2 code: set VISR_POB_SRC to a PoB2 'src' folder (CI clones one) or
+have Path of Building 2 installed. Without it, only the rewriter and formatting tests run."""
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import visr_luapatch as lp  # noqa: E402
+import visr_pob_engine as pe  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+BUILD = HERE / "e2e" / "pob_test_build.xml"
+GLOVES = """Item Class: Gloves
+Rarity: Rare
+Grim Grip
+Stocky Mitts
+--------
+Item Level: 52
+--------
++35 to maximum Life
++7 to Strength
+"""
+
+
+# --------------------------------------------------------------------------- rewriter
+def _lua():
+    import visr_lua
+    try:
+        lib, _ = visr_lua.load_library(visr_lua.library_candidates(_pob_src_or_none()))
+    except visr_lua.LuaError:
+        pytest.skip("no LuaJIT library here")
+    return visr_lua.Lua(lib)
+
+
+def _run(src):
+    lua = _lua()
+    # results come back as strings; tag the type so 5 and "5" stay different
+    out = lua.execute("local r = (function() " + src + " end)() return type(r) .. ':' .. tostring(r)")
+    kind, _, val = out.partition(":")
+    return {"number": lambda v: int(float(v)), "string": str, "nil": lambda v: None}[kind](val)
+
+
+# Written in PoB's own style (one statement per line), which is what the rewriter is built for.
+@pytest.mark.parametrize("src, expect", [
+    ("local x = 1\nx += 4\nreturn x", 5),
+    ("local t = {n = 2}\nt.n *= 3\nreturn t.n", 6),
+    ("local t = {[1] = 10}\nt[1] -= 4\nreturn t[1]", 6),
+    ("local s = 'a'\ns ..= 'b'\nreturn s", "ab"),
+    ("local x = 1\nif x then x += 1 end\nreturn x", 2),
+    ("local t = nil\nreturn t?.a?.b", None),
+    ("local t = {a = {b = 7}}\nreturn t?.a?.b", 7),
+    ("local t = {a = {7}}\nreturn t?.a?[1]", 7),
+    ("local s = 'Ab 12'\nreturn (s:match('^(.-)%s+%d+$') or s)?.:lower()", "ab"),   # optional method call
+    ("local s = nil\nreturn s?.:lower()", None),
+    ("const a, b = 2, 3\nreturn a * b", 6),                          # const declarations
+    ("local s = 'const x'\nreturn s", "const x"),
+    ("local f = |a, b| -> a + b\nreturn f(2, 3)", 5),
+    ("local t = {3, 1, 2}\ntable.sort(t, |a, b| -> a > b)\nreturn t[1]", 3),
+    ("local n = 0\nfor i = 1, 5 do\n\tif i % 2 == 0 then continue end\n\tn += i\nend\nreturn n", 9),
+    ("local n = 0\nfor i = 1, 3 do\n\tfor j = 1, 3 do\n\t\tif j == 2 then\n\t\t\tcontinue\n\t\tend\n"
+     "\t\tn += 1\n\tend\nend\nreturn n", 6),
+    ("local s = 'x += 1 -- a?.b'\nreturn s", "x += 1 -- a?.b"),   # strings are left alone
+    ("local n = 0\n-- n += 5\nreturn n", 0),                       # so are comments
+    ("local i = 0\nwhile i < 3 do\n\ti = i + 1\n\tif i == 2 then goto continue end\n\t::continue::\nend\nreturn i", 3),
+])
+def test_rewrite(src, expect):
+    assert _run(lp.rewrite(src)) == expect
+
+
+def test_lua_binding_roundtrip():
+    lua = _lua()
+    lua.execute("function twice(s) return s:upper() .. s end")
+    assert lua.call("twice", "ab") == "ABab"
+    lua.set_global("G", "héllo")
+    assert lua.execute("return G") == "héllo"
+    import visr_lua
+    with pytest.raises(visr_lua.LuaError, match="boom"):
+        lua.execute("error('boom')")
+    with pytest.raises(visr_lua.LuaError):
+        lua.execute("this is not lua")
+    assert lua.execute("return 1 + 1") == "2"     # still usable after errors
+
+
+def test_python_callback():
+    lua = _lua()
+    if lua.execute("return loadstring('local x = 1 x += 1') and 'native' or 'stock'") == "native":
+        pytest.skip("PoB's own LuaJIT needs no rewriter callback (and callbacks into it crash)")
+    lua.register("py_upper", str.upper)
+    lua.execute("function shout(s) return py_upper(s) .. s end")
+    assert lua.call("shout", "ab") == "ABab"
+
+
+def test_rewrite_leaves_plain_lua_alone():
+    plain = "local a = {b = 1}\nif a.b ~= 2 then a.b = a.b + 1 end\nreturn a.b"
+    assert lp.rewrite(plain) == plain
+
+
+# --------------------------------------------------------------------------- formatting
+def test_compare_section_format():
+    r = {"results": [{"slot": "Gloves", "replacing": "Old Grip, Stocky Mitts", "changes": [
+        {"stat": "Lightning Max Hit", "label": "Lightning Max Hit", "before": 93, "after": 125, "pct": 34.4},
+        {"stat": "Life", "label": "Total Life", "before": 102, "after": 138, "pct": 35.3},
+        {"stat": "ColdResist", "label": "Cold Resistance", "before": 0, "after": -10},
+    ]}, {"slot": "Ring 2", "changes": []}]}
+    lines = pe.compare_section(r)
+    assert lines[0].startswith("## Path of Building calculation")
+    assert lines[1] == ("- In Gloves (replacing Old Grip, Stocky Mitts): Total Life 102 -> 138 (+35.3%); "
+                        "Cold Resistance 0 -> -10; Lightning Max Hit 93 -> 125 (+34.4%).")
+    assert "Ring 2 (empty slot): no change" in lines[2]
+    assert pe.compare_section(None, "engine starting") == ["## Path of Building calculation",
+                                                           "- Not available: engine starting"]
+    assert pe.compare_section({"error": "Path of Building couldn't read this item"})[1].startswith("- Path")
+    assert pe.compare_section(None) == []
+
+
+def test_install_discovery(tmp_path):
+    assert pe.find_pob_install({"pob_install_dir": str(tmp_path)}) is None
+    (tmp_path / "Modules").mkdir()
+    (tmp_path / "Launch.lua").write_text("")
+    (tmp_path / "Modules" / "Calcs.lua").write_text("")
+    assert pe.find_pob_install({"pob_install_dir": str(tmp_path)}) == tmp_path
+
+
+def test_engine_notices_pob_updates(tmp_path):
+    (tmp_path / "Modules").mkdir()
+    (tmp_path / "Launch.lua").write_text("")
+    (tmp_path / "Modules" / "Calcs.lua").write_text("")
+    e = pe.PobEngine({"pob_install_dir": str(tmp_path)})
+    e.install, e.state, e.stamp = tmp_path, "ready", pe.install_stamp(tmp_path)
+    assert not e.outdated()
+    os.utime(tmp_path / "Launch.lua", (time.time() + 60, time.time() + 60))   # PoB updated itself
+    assert e.outdated()
+
+
+def test_engine_reports_missing_install(tmp_path):
+    e = pe.PobEngine({"pob_install_dir": str(tmp_path / "nope")})
+    e.start()
+    assert e.state == "failed" and "not found" in e.error
+    with pytest.raises(RuntimeError):
+        e.compare({"path": str(BUILD), "mtime": 1}, GLOVES)
+
+
+# --------------------------------------------------------------------------- the real engine
+def _pob_src_or_none():
+    src = os.environ.get("VISR_POB_SRC")
+    if src and pe._is_pob_dir(Path(src)):
+        return Path(src)
+    return pe.find_pob_install({})
+
+
+def _pob_src():
+    src = os.environ.get("VISR_POB_SRC")
+    if src and pe._is_pob_dir(Path(src)):
+        return Path(src)
+    found = pe.find_pob_install({})
+    if found:
+        return found
+    pytest.skip("no Path of Building 2 code available (set VISR_POB_SRC)")
+
+
+@pytest.fixture(scope="module")
+def engine():
+    import visr_lua
+    src = _pob_src()
+    try:
+        visr_lua.load_library(visr_lua.library_candidates(src))
+    except visr_lua.LuaError:
+        pytest.skip("no LuaJIT library here")
+    eng = pe.PobEngine({"pob_install_dir": str(src)})
+    eng.start()
+    t0 = time.time()
+    while eng.state == "starting" and time.time() - t0 < 180:
+        time.sleep(0.2)
+    assert eng.state == "ready", eng.error
+    return eng
+
+
+def test_engine_compares_gloves(engine):
+    pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
+    r = engine.compare(pob, GLOVES, timeout=30)
+    res = r["results"]
+    assert res[0]["slot"] == "Gloves" and "Stocky Mitts" in res[0]["replacing"]
+    by = {c["stat"]: c for c in res[0]["changes"]}
+    assert by["Life"]["after"] > by["Life"]["before"]          # +35 life beats the old gloves
+    assert "Total Life" in "\n".join(pe.compare_section(r))
+
+
+def test_engine_same_item_changes_nothing(engine):
+    import visr_core as core
+    pob = core.load_pob_build(BUILD)
+    slot, text = next((s, t) for s, t in pob["slots"] if s == "Gloves")
+    r = engine.compare(pob, text, timeout=30)
+    gloves = next(x for x in r["results"] if x["slot"] == "Gloves")
+    assert gloves["changes"] == []
+
+
+def test_engine_unreadable_item(engine):
+    pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
+    assert "error" in engine.compare(pob, "Rarity: Rare\nNothing\nMade Up Base\n", timeout=30)
+
+
+def test_engine_is_read_only(engine, tmp_path):
+    # PoB tries to save settings and caches; inside VISR every write must be refused.
+    out = engine._call(lambda: engine.lua.execute(
+        "local f, err = io.open('visr_should_not_exist.txt', 'w') return tostring(f) .. '|' .. tostring(err)"))
+    assert out == "nil|VISR: read-only"
+    assert not (Path(engine.install) / "visr_should_not_exist.txt").exists()
+
+
+def test_engine_equip_swaps(engine):
+    """"I equipped this": the build is recalculated with the new gloves, and comparing the same
+    gloves again then changes nothing in that slot."""
+    pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
+    before = engine.compare(pob, GLOVES, timeout=30)
+    assert [s["slot_id"] for s in before["equip_slots"]] == ["Gloves"]
+    gain = next(r for r in before["results"] if r["slot_id"] == "Gloves")
+    life_after = next(c["after"] for c in gain["changes"] if c["stat"] == "Life")
+    swaps = [{"slot_id": "Gloves", "slot": "Gloves", "item": GLOVES}]
+    after = engine.compare(pob, GLOVES, timeout=30, swaps=swaps)
+    gloves = next(r for r in after["results"] if r["slot_id"] == "Gloves")
+    assert gloves["changes"] == [] and gloves["replacing"].startswith("Grim Grip")
+    assert engine.swap_stats["equipped"][0]["slot"] == "Gloves"
+    assert abs(engine.swap_stats["stats"]["Life"] - life_after) < 0.5
+    assert "Life" in pe.swap_stats_line(engine.swap_stats)
+    engine.ensure_loaded(pob, [])                      # back to the save as it is
+    assert engine.swap_stats is None
+
+
+def test_engine_ring_slots_skip_hidden_ones(engine):
+    # PoB2 has a Ring 3 slot that only exists with certain passives: don't offer it otherwise
+    pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
+    ring = "Item Class: Rings\nRarity: Rare\nTest Band\nRuby Ring\n--------\n+10 to maximum Life\n"
+    assert [s["slot_id"] for s in engine.compare(pob, ring, timeout=30)["equip_slots"]] == ["Ring 1", "Ring 2"]
+
+
+def test_engine_gear_report(engine):
+    """What each equipped item adds: the build vs the slot holding a plain copy of the base."""
+    pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
+    rep = engine.gear_report(pob, [], timeout=30)
+    slots = {s["slot_id"]: s for s in rep["slots"]}
+    assert "Gloves" in slots and "Weapon 1" in slots
+    lines = pe.contribution_lines(rep)
+    assert set(lines) == set(slots)
+    assert all(isinstance(v, str) and v.endswith(".") for v in lines.values())

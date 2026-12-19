@@ -1,0 +1,627 @@
+From dc9e5006461df0d64eacdf5b6b872b7d6da0485f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:54:00 +0000
+Subject: [PATCH] Add a Refresh Everything button to character import
+
+One click downloads the selected character once, imports the passive tree,
+jewels, items and skills from that single response, then saves the build
+once it has recalculated. The code lives in Modules/ImportRefreshAll.lua
+with a one-line hook in Classes/ImportTab.lua.
+
+Importing the passive tree also overwrote Configuration settings made by
+hand: the quest rewards (taken from the API's quest stats, which leave
+most of them out) and the resistance penalty (estimated from passive
+points). The module now keeps hand-set quest rewards and the penalty
+through every passive tree import, from this button and PoB's own ones.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ spec/System/TestImportRefreshAll_spec.lua | 371 ++++++++++++++++++++++
+ src/Classes/ImportTab.lua                 |   2 +
+ src/Modules/ImportRefreshAll.lua          | 203 ++++++++++++
+ 3 files changed, 576 insertions(+)
+ create mode 100644 spec/System/TestImportRefreshAll_spec.lua
+ create mode 100644 src/Modules/ImportRefreshAll.lua
+
+diff --git a/spec/System/TestImportRefreshAll_spec.lua b/spec/System/TestImportRefreshAll_spec.lua
+new file mode 100644
+index 0000000..2697724
+--- /dev/null
++++ b/spec/System/TestImportRefreshAll_spec.lua
+@@ -0,0 +1,371 @@
++describe("ImportTab Refresh Everything", function()
++	local dkjson = require("dkjson")
++	local originalDownloadCharacter
++
++	local function closePopups()
++		while main.popups[1] do
++			main:ClosePopup()
++		end
++	end
++
++	before_each(function()
++		newBuild()
++		-- Closing the previous test's unsaved build can leave a "couldn't save" popup behind.
++		closePopups()
++		originalDownloadCharacter = main.api.DownloadCharacter
++	end)
++
++	after_each(function()
++		main.api.DownloadCharacter = originalDownloadCharacter
++		closePopups()
++		-- Don't let closing this build try to write a temporary save.
++		build.abortSave = true
++	end)
++
++	-- Put the import tab in the state it has once the character list is downloaded.
++	local function selectCharacter(name)
++		local importTab = build.importTab
++		importTab.lastCharList = { { name = name, class = "Monk", level = 12, league = "Test" } }
++		importTab.lastLeague = "Test"
++		importTab:BuildCharacterList(nil)
++		importTab.charImportMode = "SELECTCHAR"
++		return importTab
++	end
++
++	local function characterBody(name, passiveHashes)
++		return dkjson.encode({ character = {
++			name = name,
++			class = "Monk3",
++			league = "Test",
++			level = 12,
++			equipment = {
++				{ id = "refresh-test-dagger", frameType = 0, name = "", typeLine = "Glass Shank", inventoryId = "Weapon", ilvl = 10, properties = { } },
++			},
++			skills = { },
++			jewels = { },
++			passives = {
++				hashes = passiveHashes or { },
++				specialisations = { },
++				skill_overrides = { },
++				jewel_data = { },
++				quest_stats = { },
++			},
++		} })
++	end
++
++	it("adds an enabled button once a character is selected", function()
++		local importTab = build.importTab
++		local button = importTab.controls.charImportRefreshAll
++		assert.is_not_nil(button)
++		assert.False(button:IsEnabled())
++		selectCharacter("RefreshTest")
++		assert.True(button:IsEnabled())
++	end)
++
++	it("imports tree, items and level from one character download", function()
++		local spec = build.spec
++		local ascendancy = spec.tree.internalAscendNameMap.Monk3
++		spec:SelectClass(ascendancy.classId)
++		local passive
++		for _, node in pairs(spec.nodes) do
++			if node.type == "Normal" and node.pathDist == 1 and not node.ascendancyName then
++				passive = node
++				break
++			end
++		end
++		assert.is_not_nil(passive)
++		assert.falsy(passive.alloc)
++
++		local importTab = selectCharacter("RefreshTest")
++		local calls, requestedName = 0, nil
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			calls = calls + 1
++			requestedName = name
++			callback(characterBody(name, { passive.id }))
++		end
++
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++
++		assert.are.equals(1, calls)
++		assert.are.equals("RefreshTest", requestedName)
++		assert.are.equals("SELECTCHAR", importTab.charImportMode)
++		assert.True(build.spec.nodes[passive.id].alloc)
++		local weapon = build.itemsTab.items[build.itemsTab.slots["Weapon 1"].selItemId]
++		assert.is_not_nil(weapon)
++		assert.are.equals("Glass Shank", weapon.baseName)
++		assert.are.equals(12, build.characterLevel)
++		assert.True(importTab.charImportStatus:match("Everything successfully imported") ~= nil)
++		closePopups()
++	end)
++
++	it("saves the build to its file after the build has recalculated", function()
++		local importTab = selectCharacter("RefreshTest")
++		local path = os.tmpname()
++		build.dbFileName = path
++		build.buildName = "RefreshTest"
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name))
++		end
++
++		importTab.controls.charImportRefreshAll.onClick()
++		-- Nothing is written until the build has recalculated on the next frame.
++		assert.True(importTab.saveAfterRefresh)
++		local before = io.open(path, "r")
++		local beforeText = before:read("*a")
++		before:close()
++		assert.are.equals("", beforeText)
++
++		runCallback("OnFrame")
++
++		assert.is_nil(importTab.saveAfterRefresh)
++		local saved = io.open(path, "r")
++		local text = saved:read("*a")
++		saved:close()
++		build.dbFileName = false
++		os.remove(path)
++		assert.True(text:match("<PathOfBuilding2>") ~= nil)
++		assert.True(text:match("Glass Shank") ~= nil)
++		assert.True(text:match("<PlayerStat ") ~= nil)
++		assert.True(text:match('level="12"') ~= nil)
++		assert.True(importTab.charImportStatus:match("Everything imported and build saved") ~= nil)
++		-- No longer than PoB's own longest import status, so the Logout button stays inside the section.
++		assert.True(#importTab.charImportStatus <= #(colorCodes.POSITIVE.."Passive tree and jewels successfully imported."))
++		assert.is_nil(main.popups[1])
++	end)
++
++	it("asks where to save when the build has no file yet", function()
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name))
++		end
++		importTab.controls.charImportRefreshAll.onClick()
++		assert.is_nil(main.popups[1])
++		runCallback("OnFrame")
++		assert.is_not_nil(main.popups[1])
++		assert.True(importTab.charImportStatus:match("successfully imported") ~= nil)
++		closePopups()
++	end)
++
++	it("keeps the unrecognised gem warning", function()
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(dkjson.encode({ character = {
++				name = name, class = "Monk3", league = "Test", level = 12,
++				equipment = { },
++				skills = {
++					{ support = false, typeLine = "Not A Real Gem", properties = { } },
++				},
++				jewels = { },
++				passives = { hashes = { }, specialisations = { }, skill_overrides = { }, jewel_data = { }, quest_stats = { } },
++			} }))
++		end
++		importTab.controls.charImportRefreshAll.onClick()
++		assert.True(importTab.charImportStatus:match("unrecognised gem") ~= nil)
++		closePopups()
++	end)
++
++	-- One quest reward of each kind that Configuration offers: a tick box and a list of options.
++	local function questVars()
++		local tick, choice
++		for _, quest in ipairs(data.questRewards) do
++			if quest.useConfig == true then
++				local var = "quest" .. quest.Description .. quest.Area .. quest.Info
++				if quest.Stat and not tick then
++					tick = var
++				elseif quest.Options and not choice then
++					choice = { var = var, option = quest.Options[1] }
++				end
++			end
++		end
++		return tick, choice
++	end
++
++	it("keeps quest rewards and the resistance penalty set by hand", function()
++		local tick, choice = questVars()
++		assert.is_not_nil(tick)
++		assert.is_not_nil(choice)
++		local configTab = build.configTab
++		configTab.input[tick] = true
++		configTab.input[choice.var] = choice.option
++		configTab.input.resistancePenalty = -40
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name))
++		end
++
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++
++		assert.True(configTab.input[tick])
++		assert.are.equals(choice.option, configTab.input[choice.var])
++		assert.are.equals(-40, configTab.input.resistancePenalty)
++		assert.are.equals(-40, configTab.varControls.resistancePenalty:GetSelValueByKey("val"))
++		closePopups()
++	end)
++
++	it("keeps them through PoB's own passive tree import too", function()
++		local tick = questVars()
++		local configTab = build.configTab
++		configTab.input[tick] = true
++		configTab.input.resistancePenalty = -30
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name))
++		end
++
++		importTab:DownloadPassiveTree()
++		runCallback("OnFrame")
++
++		assert.True(configTab.input[tick])
++		assert.are.equals(-30, configTab.input.resistancePenalty)
++		closePopups()
++	end)
++
++	it("still takes the import's values where nothing was set by hand", function()
++		local tick = questVars()
++		local configTab = build.configTab
++		configTab.input[tick] = nil
++		configTab.input.resistancePenalty = nil
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name))
++		end
++
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++
++		assert.False(configTab.input[tick])
++		-- PoB's own estimate of the penalty stays in place.
++		assert.is_nil(configTab.input.resistancePenalty)
++		assert.is_not_nil(configTab.varControls.resistancePenalty:GetSelValueByKey("val"))
++		closePopups()
++	end)
++
++	it("imports nothing and reports the error when the download fails", function()
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, _name, callback)
++			callback(nil, "Response code: 500")
++		end
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++		assert.is_nil(importTab.saveAfterRefresh)
++		assert.is_nil(main.popups[1])
++		assert.are.equals(0, build.itemsTab.slots["Weapon 1"].selItemId)
++		assert.True(importTab.charImportStatus:match("Error importing character data") ~= nil)
++	end)
++	describe("refresh requests from VISR", function()
++		local path, downloads, originalDownloadList
++
++		local function exists(name)
++			local file = io.open(name, "r")
++			if file then
++				file:close()
++			end
++			return file ~= nil
++		end
++
++		local function request()
++			local file = io.open(path..".refresh", "w")
++			file:write("level 13\n")
++			file:close()
++		end
++
++		local function checkNow(importTab)
++			importTab.nextRequestCheck = nil
++			runCallback("OnFrame")
++		end
++
++		before_each(function()
++			path = os.tmpname()
++			build.dbFileName = path
++			build.buildName = "RefreshTest"
++			build.unsaved = false
++			downloads = 0
++			main.api.DownloadCharacter = function(_, _realm, name, callback)
++				downloads = downloads + 1
++				callback(characterBody(name))
++			end
++			originalDownloadList = main.api.DownloadCharacterList
++		end)
++
++		after_each(function()
++			main.api.DownloadCharacterList = originalDownloadList
++			build.dbFileName = false
++			os.remove(path..".refresh")
++			os.remove(path)
++		end)
++
++		it("refreshes and saves the open build's character, then removes the request", function()
++			local importTab = selectCharacter("RefreshTest")
++			importTab.lastCharacterHash = common.sha1("RefreshTest")
++			request()
++
++			checkNow(importTab)
++			assert.are.equals(1, downloads)
++			assert.False(exists(path..".refresh"))
++			runCallback("OnFrame")
++
++			local saved = io.open(path, "r")
++			local text = saved:read("*a")
++			saved:close()
++			assert.True(text:match("Glass Shank") ~= nil)
++			assert.True(importTab.charImportStatus:match("Everything imported and build saved") ~= nil)
++		end)
++
++		it("never imports a different character into the build", function()
++			local importTab = selectCharacter("RefreshTest")
++			importTab.lastCharacterHash = common.sha1("SomeoneElse")
++			request()
++
++			checkNow(importTab)
++			assert.are.equals(0, downloads)
++			assert.False(exists(path..".refresh"))
++			assert.True(importTab.charImportStatus:match("isn't in the character list") ~= nil)
++		end)
++
++		it("waits while the build has unsaved changes", function()
++			local importTab = selectCharacter("RefreshTest")
++			importTab.lastCharacterHash = common.sha1("RefreshTest")
++			build.modFlag = true
++			request()
++
++			checkNow(importTab)
++			build.modFlag = false
++			assert.are.equals(0, downloads)
++			assert.True(exists(path..".refresh"))
++			assert.True(importTab.charImportStatus:match("save or undo your changes") ~= nil)
++		end)
++
++		it("fetches the character list first when signed in without one", function()
++			local importTab = selectCharacter("RefreshTest")
++			importTab.lastCharacterHash = common.sha1("RefreshTest")
++			importTab.charImportMode = "GETACCOUNTNAME"
++			local listed = 0
++			main.api.DownloadCharacterList = function(_, _realm, _callback)
++				listed = listed + 1
++			end
++			request()
++
++			checkNow(importTab)
++			checkNow(importTab)
++			assert.are.equals(1, listed)
++			assert.are.equals(0, downloads)
++			assert.True(exists(path..".refresh"))
++		end)
++
++		it("refreshes at most once a minute", function()
++			local importTab = selectCharacter("RefreshTest")
++			importTab.lastCharacterHash = common.sha1("RefreshTest")
++			request()
++			checkNow(importTab)
++			runCallback("OnFrame")
++			build.unsaved = false
++			request()
++
++			checkNow(importTab)
++			assert.are.equals(1, downloads)
++			assert.True(exists(path..".refresh"))
++		end)
++	end)
++end)
+diff --git a/src/Classes/ImportTab.lua b/src/Classes/ImportTab.lua
+index 3cc77af..8974ff9 100644
+--- a/src/Classes/ImportTab.lua
++++ b/src/Classes/ImportTab.lua
+@@ -128,6 +128,8 @@ function ImportTabClass:ImportTab(build)
+ 	self.controls.charImportItemsClearSkills = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 85, 0, 18 }, "Delete skills:", nil, "Delete all existing skills when importing.", true)
+ 	self.controls.charImportItemsClearItems = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 220, 0, 18 }, "Delete equipment:", nil, "Delete all equipped items when importing.", true)
+ 	self.controls.charImportItemsIgnoreWeaponSwap = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 380, 0, 18 }, "Ignore weapon swap:", nil, "Ignore items and skills in weapon swap.", false)
++	-- Fork: one-click import of tree, jewels, items and skills (see Modules/ImportRefreshAll.lua)
++	LoadModule("Modules/ImportRefreshAll", self)
+ 
+ 	-- Build import/export
+ 	self.controls.sectionBuild = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionCharImport, "BOTTOMLEFT", true }, { 0, 18, 650, 182 }, "Build Sharing")
+diff --git a/src/Modules/ImportRefreshAll.lua b/src/Modules/ImportRefreshAll.lua
+new file mode 100644
+index 0000000..9c653fd
+--- /dev/null
++++ b/src/Modules/ImportRefreshAll.lua
+@@ -0,0 +1,203 @@
++-- Path of Building
++--
++-- Module: Import Refresh All
++-- Adds a "Refresh Everything" button to the Character Import section of the Import/Export tab.
++-- One click downloads the selected character once, imports the passive tree, jewels, items
++-- and skills from that single response, then saves the build. Every passive tree import also
++-- keeps the quest rewards and resistance penalty set by hand in Configuration. VISR, a companion
++-- overlay, can ask for the same refresh when the game log shows the character has levelled.
++--
++-- Fork-only code: kept in its own file, with a one-line hook in Classes/ImportTab.lua, so it
++-- rarely conflicts when the fork is brought up to date with upstream.
++--
++local importTab = ...
++
++local STATUS_ITEMS_OK = colorCodes.POSITIVE.."Items and skills successfully imported."
++-- Kept short: the Logout button sits to the right of the status text and must stay inside the section.
++local STATUS_ALL_OK = colorCodes.POSITIVE.."Everything successfully imported."
++local STATUS_ALL_SAVED = colorCodes.POSITIVE.."Everything imported and build saved."
++
++function importTab:RefreshEverything()
++	self:DownloadCharacter(function(charData)
++		-- Same order as importing a character from pasted JSON.
++		self:ImportPassiveTreeAndJewels(charData)
++		self.build.calcsTab:BuildOutput()
++		self:ImportItemsAndSkills(charData)
++		-- Keep any warning the item import left (such as unrecognised gems).
++		if self.charImportStatus == STATUS_ITEMS_OK then
++			self.charImportStatus = STATUS_ALL_OK
++		end
++		-- The save file stores calculated stats, so save only after the build has recalculated.
++		self.saveAfterRefresh = true
++	end)
++end
++
++-- Called once per frame, after the build has processed its own frame.
++function importTab:FinishRefresh()
++	local build = self.build
++	if not self.saveAfterRefresh or build.buildFlag then
++		return
++	end
++	self.saveAfterRefresh = nil
++	-- With no file yet this opens the usual Save As popup.
++	local failed = build:SaveDBFile()
++	if build.dbFileName and not failed and self.charImportStatus == STATUS_ALL_OK then
++		self.charImportStatus = STATUS_ALL_SAVED
++	end
++end
++
++-- A character import also rewrites two kinds of Configuration settings, losing what was set by hand:
++-- the quest rewards (from the API's quest stats, which leave most of them out) and the elemental
++-- resistance penalty (estimated from passive points). Keep the hand-set values through every import
++-- of the passive tree, from this button and from PoB's own ones.
++local function keptConfig(configTab)
++	local kept = { }
++	for var, value in pairs(configTab.input) do
++		if var == "resistancePenalty" or var:match("^quest") then
++			kept[var] = value
++		end
++	end
++	return kept
++end
++
++local function restoreConfig(build, kept)
++	local configTab = build.configTab
++	local changed = false
++	for var, value in pairs(kept) do
++		local now = configTab.input[var]
++		local restore
++		if var == "resistancePenalty" then
++			restore = now ~= value
++		elseif value == true then
++			-- A reward ticked by hand stays ticked; the import may still tick more.
++			restore = now ~= true
++		elseif type(value) == "string" and value ~= "None" then
++			-- A chosen reward option stays chosen unless the import found one itself.
++			restore = now == nil or now == "None" or now == configTab:GetDefaultState(var)
++		end
++		if restore then
++			configTab.input[var] = value
++			changed = true
++		end
++	end
++	if changed then
++		configTab:BuildModList()
++		configTab:UpdateControls()
++		configTab.modFlag = true
++		build.buildFlag = true
++	end
++end
++
++local importPassiveTreeAndJewels = importTab.ImportPassiveTreeAndJewels
++function importTab:ImportPassiveTreeAndJewels(charData)
++	local kept = keptConfig(self.build.configTab)
++	importPassiveTreeAndJewels(self, charData)
++	restoreConfig(self.build, kept)
++end
++
++-- VISR asks for a refresh by writing "<build file>.refresh" next to this build when the game log
++-- shows the character levelled past the save. While this build is open and not edited, PoB looks
++-- for that file every few seconds and runs Refresh Everything for the character the build was
++-- last imported from. Nothing happens while PoB is closed or another build is open, and never
++-- more than one automatic refresh a minute.
++local REQUEST_CHECK_MS = 3000
++local REQUEST_GAP_SECONDS = 60
++local STATUS_REQUEST = colorCodes.WARNING.."VISR asked for a refresh: "
++
++-- Select the character this build was last imported from. False if it isn't in the list.
++function importTab:SelectBuildCharacter()
++	if not self.lastCharacterHash or not self.lastCharList then
++		return false
++	end
++	local function find()
++		for i, entry in ipairs(self.controls.charSelect.list) do
++			if common.sha1(entry.char.name) == self.lastCharacterHash then
++				self.controls.charSelect.selIndex = i
++				return true
++			end
++		end
++		return false
++	end
++	if find() then
++		return true
++	end
++	-- Not in the league shown: list every league and look again.
++	self.controls.charSelectLeague.selIndex = #self.controls.charSelectLeague.list
++	self:BuildCharacterList(nil)
++	return find()
++end
++
++function importTab:CheckRefreshRequest()
++	local now = GetTime()
++	if self.nextRequestCheck and now < self.nextRequestCheck then
++		return
++	end
++	self.nextRequestCheck = now + REQUEST_CHECK_MS
++	local build = self.build
++	if not build.dbFileName or self.saveAfterRefresh then
++		return
++	end
++	local path = build.dbFileName..".refresh"
++	local file = io.open(path, "r")
++	if not file then
++		return
++	end
++	file:close()
++	if not self.lastCharacterHash then
++		os.remove(path)
++		self.charImportStatus = STATUS_REQUEST.."import a character into this build first."
++		return
++	end
++	if build.unsaved then
++		self.charImportStatus = STATUS_REQUEST.."save or undo your changes to this build first."
++		return
++	end
++	local mode = self.charImportMode
++	if mode == "AUTHENTICATION" then
++		self.charImportStatus = STATUS_REQUEST.."authorize with Path of Exile first."
++		return
++	elseif mode == "GETACCOUNTNAME" then
++		-- Signed in but no character list yet: fetch it, then refresh on a later check.
++		if not self.lastRequestListTime or os.time() - self.lastRequestListTime >= REQUEST_GAP_SECONDS then
++			self.lastRequestListTime = os.time()
++			self:DownloadCharacterList()
++		end
++		return
++	elseif mode ~= "SELECTCHAR" then
++		-- Downloading or importing: look again later.
++		return
++	end
++	if self.lastRequestTime and os.time() - self.lastRequestTime < REQUEST_GAP_SECONDS then
++		return
++	end
++	os.remove(path)
++	if not self:SelectBuildCharacter() then
++		self.charImportStatus = STATUS_REQUEST.."this build's character isn't in the character list."
++		return
++	end
++	self.lastRequestTime = os.time()
++	self:RefreshEverything()
++end
++
++-- The build mode table outlives each build, so wrap its frame function only once.
++local build = importTab.build
++if not build.refreshAllOnFrameWrapped then
++	build.refreshAllOnFrameWrapped = true
++	local onFrame = build.OnFrame
++	build.OnFrame = function(self, ...)
++		onFrame(self, ...)
++		if self.importTab and self.importTab.FinishRefresh then
++			self.importTab:FinishRefresh()
++			self.importTab:CheckRefreshRequest()
++		end
++	end
++end
++
++local controls = importTab.controls
++controls.charImportRefreshAll = new("ButtonControl"):ButtonControl({ "LEFT", controls.charSelect, "RIGHT" }, { 8, 0, 150, 20 }, "Refresh Everything", function()
++	importTab:RefreshEverything()
++end)
++controls.charImportRefreshAll.enabled = function()
++	return importTab.charImportMode == "SELECTCHAR"
++end
++controls.charImportRefreshAll.tooltipText = "^7Downloads this character once, imports the passive tree, jewels, items and skills, then saves the build.\nThis overwrites the current passive tree and the saved build file without asking.\nThe Delete options below still apply. Quest rewards and the resistance penalty set in Configuration are kept.\nVISR runs this for you when you level up, while this build is open with no unsaved changes."
+-- 
+2.43.0
+

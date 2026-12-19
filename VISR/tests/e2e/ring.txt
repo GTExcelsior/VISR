@@ -1,0 +1,14 @@
+Item Class: Rings
+Rarity: Rare
+Tempest Whorl
+Topaz Ring
+--------
+Requires: Level 24
+--------
+Item Level: 31
+--------
+{ Implicit Modifier }
++20(20-30)% to Lightning Resistance
+--------
+{ Prefix Modifier "Hale" (Tier: 3) — Life }
++40(35-44) to maximum Life

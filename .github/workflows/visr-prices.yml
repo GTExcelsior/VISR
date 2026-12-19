@@ -1,0 +1,64 @@
+name: VISR price feed
+
+# Hourly backend for VISR's price sense: fetches poe.ninja once and publishes a compact
+# prices.json to a secret gist, so the desktop app never calls poe.ninja itself.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prices:
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: VISR/tools
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch prices from poe.ninja
+        env:
+          VISR_CONTACT: github.com/${{ github.repository_owner }}
+          VISR_LEAGUE: ${{ vars.VISR_LEAGUE }}
+        run: python VISR/tools/fetch_prices.py prices.json "$VISR_LEAGUE"
+
+      - name: Publish to the VISR price gist
+        env:
+          GIST_TOKEN: ${{ secrets.VISR_GIST_TOKEN }}
+        run: |
+          if [ -z "$GIST_TOKEN" ]; then
+            echo "VISR_GIST_TOKEN secret not set: skipping publish (see VISR/README.md, Price sense)."
+            exit 0
+          fi
+          python - <<'EOF'
+          import json, os, urllib.request
+          tok = os.environ["GIST_TOKEN"]
+          H = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
+               "User-Agent": "VISR-price-feed"}
+          def call(method, url, body=None):
+              req = urllib.request.Request(url, method=method, headers=H,
+                                           data=json.dumps(body).encode() if body else None)
+              with urllib.request.urlopen(req) as r:
+                  return json.loads(r.read() or b"null")
+          content = open("prices.json", encoding="utf-8").read()
+          gist = next((g for g in call("GET", "https://api.github.com/gists?per_page=100")
+                       if g.get("description") == "VISR price feed"), None)
+          files = {"prices.json": {"content": content}}
+          if gist:
+              gist = call("PATCH", f"https://api.github.com/gists/{gist['id']}", {"files": files})
+          else:
+              gist = call("POST", "https://api.github.com/gists",
+                          {"description": "VISR price feed", "public": False, "files": files})
+          # This log is public when the repository is, so the feed's address isn't printed here.
+          print("Price feed gist updated. For config.json, prices_url is")
+          print("  https://gist.githubusercontent.com/<your GitHub name>/<gist id>/raw/prices.json")
+          print("The gist id is the last part of the gist's address: open gist.github.com while signed in")
+          print("and pick the gist described 'VISR price feed'.")
+          EOF

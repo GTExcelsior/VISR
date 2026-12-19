@@ -1,0 +1,370 @@
+"""VISR's setup window: connect Claude, Path of Building 2 and the game log, and create the
+build profile (character.md) from the player's build guides and notes.
+
+Opens by itself on first run, and from the HUD's "Setup" button or the tray menu later.
+"""
+from __future__ import annotations
+
+import queue
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog
+
+import visr_core as core
+
+BG, PANEL, GOLD, TEXT, DIM, OK, BAD = "#0c0a08", "#17130e", "#d8bd86", "#cfc8bb", "#80776a", "#86c565", "#de6f5f"
+
+PLACEHOLDER = ("Paste your build guide links here (Mobalytics, Maxroll, poe.ninja, forum, pobb.in, YouTube),\n"
+               "plus anything Claude should know: which guide you follow, your playstyle, budget, goals.\n\n"
+               "Example:\nhttps://mobalytics.gg/poe-2/builds/...\nFollowing this for league start, "
+               "self-found, aiming for maps by the weekend.")
+
+
+def engine_status(cfg: dict, engine) -> tuple[bool | None, str]:
+    """(good, text) for the 'PoB's own numbers' row: install found, LuaJIT there, engine state."""
+    import visr_lua
+    import visr_pob_engine as pe
+    install = pe.find_pob_install(cfg)
+    if not install:
+        where = ("inside your Wine/Proton prefix: drive_c/users/<you>/AppData/Roaming/"
+                 "Path of Building Community (PoE2)" if sys.platform != "win32" else
+                 "usually %APPDATA%\\Path of Building Community (PoE2)")
+        return False, ("Not found. Browse to the folder that has Launch.lua (" + where + "). Without it, checks "
+                       "work but don't get PoB's exact DPS/life/resistance changes.")
+    try:
+        _, lib = visr_lua.load_library(visr_lua.library_candidates(install, cfg.get("luajit_path")))
+    except visr_lua.LuaError as exc:
+        return False, f"Found PoB at {install}, but {exc}"
+    state = getattr(engine, "state", "off")
+    if state == "ready" and str(getattr(engine, "install", "")) == str(install):
+        return True, f"Ready: every check gets PoB's own numbers ({install})."
+    if state == "failed" and str(getattr(engine, "install", "")) == str(install):
+        return False, f"PoB found but couldn't start: {engine.error}"
+    return None, f"Found: {install} (LuaJIT {Path(lib).name}). Starts in the background after Save."
+
+
+class SetupWindow:
+    def __init__(self, app) -> None:
+        self.app = app
+        self.cfg = app.cfg
+        self.q: queue.Queue = queue.Queue()
+        self.proc: subprocess.Popen | None = None
+        self.profile_text = ""
+        w = self.win = tk.Toplevel(app.root)
+        w.title("VISR setup")
+        w.configure(bg=BG)
+        w.attributes("-topmost", True)
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        serif = getattr(app, "serif", "Georgia")
+        sans = getattr(app, "sans", "Segoe UI")
+        self.f_head = (serif, 12, "bold")
+        self.f_body = (sans, 10)
+        self.f_small = (sans, 9)
+
+        tk.Label(w, text="◆  V I S R   setup  ◆", bg=BG, fg=GOLD, font=(serif, 14, "bold")).pack(pady=(12, 2))
+        tk.Label(w, text="Connect your own Claude, Path of Building 2 and game, then tell VISR about your build.",
+                 bg=BG, fg=DIM, font=self.f_small).pack(pady=(0, 8))
+
+        self.claude_var = tk.StringVar(value=self.cfg.get("claude_path") or "")
+        self.pob_var = tk.StringVar(value=self.cfg.get("pob_build_dir") or "")
+        self.log_var = tk.StringVar(value=self.cfg.get("client_log_path") or "")
+        self.engine_var = tk.StringVar(value=self.cfg.get("pob_install_dir") or "")
+
+        self.claude_status = self._row("1. Claude Code CLI", self.claude_var, "Check",
+                                       self.check_claude, browse_file=True,
+                                       hint="Uses your own Claude login (run `claude` once in a terminal to sign in).")
+        self.pob_status = self._row("2. Path of Building 2 builds folder", self.pob_var, "Browse",
+                                    self.browse_pob, hint="Leave empty to find it automatically.")
+        self.engine_status = self._row("3. Path of Building 2 program folder (PoB's own numbers)", self.engine_var,
+                                       "Browse", self.browse_engine, hint="Leave empty to find it automatically.")
+        self.log_status = self._row("4. PoE2 game log (Client.txt)", self.log_var, "Browse",
+                                    self.browse_log, hint="Leave empty to find it automatically.")
+
+        box = tk.Frame(w, bg=PANEL, padx=10, pady=8)
+        box.pack(fill="both", expand=True, padx=12, pady=(6, 4))
+        tk.Label(box, text="5. Your build", bg=PANEL, fg=GOLD, font=self.f_head, anchor="w").pack(fill="x")
+        tk.Label(box, text="Claude reads the guides and writes your build profile (character.md). "
+                           "VISR uses it, with your PoB save, on every check.",
+                 bg=PANEL, fg=DIM, font=self.f_small, anchor="w", justify="left", wraplength=560).pack(fill="x")
+        self.notes = tk.Text(box, height=7, width=72, bg=BG, fg=TEXT, insertbackground=GOLD, relief="flat",
+                             font=self.f_body, wrap="word", padx=6, pady=6)
+        self.notes.pack(fill="both", expand=True, pady=(6, 4))
+        saved = self.cfg.get("profile_sources") or ""
+        if saved:
+            self.notes.insert("1.0", saved)
+        else:
+            self.notes.insert("1.0", PLACEHOLDER)
+            self.notes.configure(fg=DIM)
+            self.notes.bind("<FocusIn>", self._clear_placeholder)
+        btns = tk.Frame(box, bg=PANEL)
+        btns.pack(fill="x")
+        self.make_btn = self._button(btns, "Create build profile", self.create_profile)
+        self.make_btn.pack(side="left")
+        self._button(btns, "Open profile", lambda: self._open(core.CHARACTER_PATH)).pack(side="left", padx=6)
+        self.profile_status = tk.Label(btns, text="", bg=PANEL, fg=DIM, font=self.f_small, anchor="w")
+        self.profile_status.pack(side="left", padx=8)
+        self.preview = tk.Text(box, height=10, width=72, bg=BG, fg=DIM, relief="flat", font=self.f_small,
+                               wrap="word", padx=6, pady=6, state="disabled")
+        self.preview.pack(fill="both", expand=True, pady=(6, 0))
+
+        foot = tk.Frame(w, bg=BG)
+        foot.pack(fill="x", padx=12, pady=10)
+        self._button(foot, "Save and close", self.save_and_close).pack(side="right")
+        tk.Label(foot, text="You can reopen this from the Setup button on the HUD or the tray icon.",
+                 bg=BG, fg=DIM, font=self.f_small).pack(side="left")
+
+        self.refresh_status()
+        w.after(100, self._pump)
+        try:
+            w.focus_force()
+        except tk.TclError:
+            pass
+
+    # ------------------------------------------------------------------ layout helpers
+    def _button(self, parent, text, cmd):
+        return tk.Button(parent, text=text, command=cmd, bg="#241c12", fg=GOLD, activebackground="#33281a",
+                         activeforeground=GOLD, relief="flat", font=self.f_body, padx=10, pady=3,
+                         highlightthickness=1, highlightbackground="#9c7f52", cursor="hand2")
+
+    def _row(self, title, var, btn_text, cmd, hint="", browse_file=False):
+        f = tk.Frame(self.win, bg=PANEL, padx=10, pady=8)
+        f.pack(fill="x", padx=12, pady=3)
+        tk.Label(f, text=title, bg=PANEL, fg=GOLD, font=self.f_head, anchor="w").grid(row=0, column=0, sticky="w")
+        e = tk.Entry(f, textvariable=var, bg=BG, fg=TEXT, insertbackground=GOLD, relief="flat",
+                     font=self.f_body, width=56)
+        e.grid(row=1, column=0, sticky="we", pady=3, ipady=3)
+        self._button(f, btn_text, cmd).grid(row=1, column=1, padx=(6, 0))
+        if browse_file:
+            self._button(f, "Browse", lambda: self._browse_file(var, "Claude Code CLI")).grid(row=1, column=2, padx=(6, 0))
+        status = tk.Label(f, text=hint, bg=PANEL, fg=DIM, font=self.f_small, anchor="w", justify="left",
+                          wraplength=560)
+        status.grid(row=2, column=0, columnspan=3, sticky="w")
+        f.columnconfigure(0, weight=1)
+        return status
+
+    def _clear_placeholder(self, _e=None):
+        if self.notes.get("1.0", "end").strip() == PLACEHOLDER.strip():
+            self.notes.delete("1.0", "end")
+            self.notes.configure(fg=TEXT)
+
+    def _browse_file(self, var, title):
+        p = filedialog.askopenfilename(parent=self.win, title=title)
+        if p:
+            var.set(p)
+            self.refresh_status()
+
+    def browse_pob(self):
+        p = filedialog.askdirectory(parent=self.win, title="Path of Building 2 'Builds' folder")
+        if p:
+            self.pob_var.set(p)
+            self.refresh_status()
+
+    def browse_engine(self):
+        p = filedialog.askdirectory(parent=self.win, title="Path of Building 2's program folder (has Launch.lua)")
+        if p:
+            self.engine_var.set(p)
+            self.refresh_status()
+
+    def browse_log(self):
+        p = filedialog.askopenfilename(parent=self.win, title="PoE2 Client.txt (in the game's logs folder)",
+                                       filetypes=[("Client.txt", "Client.txt"), ("All files", "*")])
+        if p:
+            self.log_var.set(p)
+            self.refresh_status()
+
+    def _open(self, path: Path):
+        try:
+            import visr_platform as plat
+            plat.open_path(path)
+        except Exception:
+            pass
+
+    def _set(self, label, text, good=None):
+        label.configure(text=text, fg=DIM if good is None else (OK if good else BAD))
+
+    def _current_cfg(self) -> dict:
+        cfg = dict(self.cfg)
+        cfg["claude_path"] = self.claude_var.get().strip()
+        cfg["pob_build_dir"] = self.pob_var.get().strip()
+        cfg["client_log_path"] = self.log_var.get().strip()
+        cfg["pob_install_dir"] = self.engine_var.get().strip()
+        return cfg
+
+    # ------------------------------------------------------------------ status
+    def refresh_status(self):
+        cfg = self._current_cfg()
+        exe = core.find_claude(cfg)
+        if exe:
+            self._set(self.claude_status, f"Found: {exe}. Press Check to test your login.")
+        else:
+            self._set(self.claude_status, "Not found. Install Claude Code (https://docs.claude.com/en/docs/"
+                                          "claude-code), sign in once with `claude`, or browse to it.", False)
+        build = core.find_pob_build(cfg)
+        pob = core.load_pob_build(build) if build else None
+        if pob:
+            self._set(self.pob_status, f"Newest build: {pob['name']} ({core.pob_short(pob)}).", True)
+        else:
+            self._set(self.pob_status, "No PoB2 build found. In PoB2: Import/Export Build > import your character, "
+                                       "then Ctrl+S. VISR also works without it (gear from your notes only).", False)
+        good, text = engine_status(cfg, getattr(self.app, "engine", None))
+        self._set(self.engine_status, text, good)
+        log = core.find_client_log(cfg)
+        if log:
+            self._set(self.log_status, f"Found: {log}", True)
+        else:
+            self._set(self.log_status, "Not found yet (it appears after you start the game once). Optional: "
+                                       "it tells VISR your act and level.", None)
+
+    # ------------------------------------------------------------------ running claude
+    def _start(self, args, prompt, kind):
+        if self.proc is not None:
+            return
+
+        def worker():
+            try:
+                import visr_platform as plat
+                proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, cwd=str(core.APP_DIR),
+                                        creationflags=plat.subprocess_flags(), text=True, encoding="utf-8")
+                self.proc = proc
+                proc.stdin.write(prompt)
+                proc.stdin.close()
+                final = None
+                for line in proc.stdout:
+                    ev = core.parse_stream_line(line)
+                    if ev and ev[0] in ("delta", "assistant", "final", "error"):
+                        if ev[0] == "final":
+                            final = ev[1]
+                        self.q.put((kind, ev[0], ev[1]))
+                proc.wait(timeout=10)
+                err = proc.stderr.read().strip()
+                self.q.put((kind, "done", final, proc.returncode, err))
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                self.q.put((kind, "done", None, -1, str(exc)))
+            finally:
+                self.proc = None
+        threading.Thread(target=worker, daemon=True).start()
+
+    def check_claude(self):
+        exe = core.find_claude(self._current_cfg())
+        if not exe:
+            self.refresh_status()
+            return
+        self._set(self.claude_status, "Checking your Claude login...")
+        self._start(core.check_claude_args(exe), "", "check")
+
+    def create_profile(self):
+        exe = core.find_claude(self._current_cfg())
+        text = self.notes.get("1.0", "end").strip()
+        if text == PLACEHOLDER.strip():
+            text = ""
+        if not exe:
+            self._set(self.profile_status, "Set up the Claude CLI first (step 1).", False)
+            return
+        if not text:
+            self._set(self.profile_status, "Paste at least one guide link or a few lines about your build.", False)
+            return
+        cfg = self._current_cfg()
+        build = core.find_pob_build(cfg)
+        pob = core.load_pob_build(build) if build else None
+        log = core.find_client_log(cfg)
+        area = core.read_area_state(log) if log else None
+        self.cfg["profile_sources"] = text
+        self.profile_text = ""
+        self._show_preview("")
+        self.make_btn.configure(state="disabled")
+        self.started = time.time()
+        self._set(self.profile_status, "Claude is reading your guides (this can take a minute or two)...")
+        prompt = core.profile_prompt(text, pob, area)
+        try:
+            import visr_gems
+            import visr_tree
+            tree = visr_tree.tree_section(pob, visr_gems.load_pob_data())
+            if tree:
+                prompt += "\n\n" + "\n".join(tree)
+        except Exception:  # noqa: BLE001 - the tree is a nice-to-have here
+            pass
+        self._start(core.build_profile_args(exe, self.cfg), prompt, "profile")
+
+    def _show_preview(self, text):
+        p = self.preview
+        p.configure(state="normal")
+        p.delete("1.0", "end")
+        p.insert("1.0", text)
+        p.see("end")
+        p.configure(state="disabled")
+
+    def _pump(self):
+        try:
+            while True:
+                msg = self.q.get_nowait()
+                self._handle(msg)
+        except queue.Empty:
+            pass
+        if self.win.winfo_exists():
+            self.win.after(100, self._pump)
+
+    def _handle(self, msg):
+        kind, what = msg[0], msg[1]
+        if kind == "check":
+            if what == "done":
+                final, code, err = msg[2], msg[3], msg[4]
+                if final and "VISR OK" in final:
+                    self._set(self.claude_status, "Claude works and you're signed in.", True)
+                else:
+                    detail = (err or final or "no answer").strip().splitlines()[-1:] or ["no answer"]
+                    self._set(self.claude_status, f"Claude didn't answer (exit {code}): {detail[0][:200]}. "
+                                                  "Open a terminal, run `claude` and sign in, then Check again.", False)
+            return
+        # profile
+        if what == "delta":
+            self.profile_text += msg[2]
+            self._show_preview(self.profile_text)
+        elif what == "assistant" and not self.profile_text:
+            self.profile_text = msg[2]
+            self._show_preview(self.profile_text)
+        elif what == "error":
+            self._set(self.profile_status, f"Claude reported an error: {msg[2][:200]}", False)
+        elif what == "done":
+            self.make_btn.configure(state="normal")
+            final, code, err = msg[2], msg[3], msg[4]
+            text = final or self.profile_text
+            if code == 0 and text and "# Build profile" in text:
+                path = core.save_profile(core.clean_profile(text))
+                self.cfg["setup_done"] = True
+                core.save_config(self.cfg)
+                secs = time.time() - getattr(self, "started", time.time())
+                self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Edit it any time.", True)
+                self._show_preview(path.read_text(encoding="utf-8"))
+            else:
+                detail = (err or "").strip().splitlines()[-1:] or [""]
+                self._set(self.profile_status, f"No profile came back (exit {code}). {detail[0][:200]}", False)
+
+    # ------------------------------------------------------------------ closing
+    def save_and_close(self):
+        old_install = self.cfg.get("pob_install_dir") or ""
+        for key, var in (("claude_path", self.claude_var), ("pob_build_dir", self.pob_var),
+                         ("client_log_path", self.log_var), ("pob_install_dir", self.engine_var)):
+            self.cfg[key] = var.get().strip()
+        if (self.cfg.get("pob_install_dir") or "") != old_install and hasattr(self.app, "restart_engine"):
+            self.app.restart_engine()
+        text = self.notes.get("1.0", "end").strip()
+        if text and text != PLACEHOLDER.strip():
+            self.cfg["profile_sources"] = text
+        self.cfg["setup_done"] = True
+        core.save_config(self.cfg)
+        self.close()
+
+    def close(self):
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+        self.app.setup_win = None
+        self.win.destroy()
+        self.app._show_welcome()
