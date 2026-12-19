@@ -61,7 +61,8 @@ powershell -ExecutionPolicy Bypass -File "<path to VISR>\pob2-patch\Use-Patched-
 ```
 
 It points your PoB2 shortcuts (Desktop, Start menu, pinned taskbar) and the "Open in Path of
-Building" web link handler at the patched copy, and renames the installed PoB2's folder to
+Building" web link handler at the patched copy, removes the installed copy's `Launch.lua`
+argument from them (the patched copy finds its own), and renames the installed PoB2's folder to
 `Path of Building Community (PoE2).disabled` so it can't run or update itself. Nothing is
 deleted; your builds and settings stay where they are. Run it again with `-Undo` to put
 everything back. VISR then uses the clone for PoB's own numbers too.

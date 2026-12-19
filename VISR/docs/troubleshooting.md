@@ -8,6 +8,7 @@ Start here: **`visr.log`** in the VISR folder records what VISR did and any erro
 - ["No item copied"](#no-item-copied)
 - [Claude doesn't answer](#claude-doesnt-answer)
 - [No "Path of Building calculation" in answers](#no-path-of-building-calculation-in-answers)
+- [PoB2 opens a blank build named "Download information not found"](#pob2-opens-a-blank-build-named-download-information-not-found)
 - [Windows: VISR is blocked or won't start](#windows-visr-is-blocked-or-wont-start)
 - [Linux problems](#linux-problems)
 - [The HUD is in the wrong place or hidden](#the-hud-is-in-the-wrong-place-or-hidden)
@@ -69,6 +70,9 @@ Open **Setup** and look at row 3:
 **Self-test:** Windows `py VISR.pyw --pob-selftest`; Linux `./start.sh --pob-selftest`. It writes `pob_selftest.txt` listing the PoB folder, the LuaJIT used, the build, and a sample comparison.
 
 When PoB updates itself, VISR notices and restarts its engine automatically.
+
+## PoB2 opens a blank build named "Download information not found"
+This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](../pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
 
 ## Windows: VISR is blocked or won't start
 - **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`); see [Install](install.md#windows). Smart App Control has no per-app exceptions.

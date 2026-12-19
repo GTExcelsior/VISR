@@ -51,7 +51,7 @@ def install_candidates(cfg: dict) -> list[Path]:
             out += [Path(p) for p in sorted(glob.glob(str(home / pattern)))]
     for p in list(out):
         out.append(p / "src")  # a source checkout keeps the Lua files in src/
-    # The patched PoB2 clone from pob2-fork/README.md, used when no installed PoB2 is found.
+    # The patched PoB2 clone from pob2-patch/README.md, used when no installed PoB2 is found.
     out.append(home / "PathOfBuilding-PoE2" / "src")
     return out
 

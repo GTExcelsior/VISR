@@ -73,11 +73,17 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 |---|---|
 | `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller and `VISR-src.zip` |
 | `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
-| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch. On a `visr-v*` tag it also creates a GitHub Release with those files (both builds must pass). |
+| `pob2-patch` | Checks that the optional PoB2 patch still applies to PoB2's dev branch. It doesn't hold back the builds. |
+| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a `visr-v*` tag it also creates a GitHub Release with those files (both builds must pass). |
+
+How the workflows are kept safe:
+- **Least privilege.** The build and test jobs run code from outside this repository (PoB2's dev branch, PyPI packages), so they get a read-only token and leave no credentials on disk. Only `publish`, which runs none of that code, can write.
+- **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update with a build before merging it.
+- **No pull request triggers.** The workflows run on pushes to `main`, tags, a schedule and on demand.
 
 **Making a release:** add the version's notes to `CHANGELOG.md`, then `git tag visr-v1.0.0 && git push origin visr-v1.0.0`.
 
-**Update bundles must install on older builds.** Builds up to 9ddae42 refuse an update containing a file name they don't know, so every bundled file must match the old patterns (a test lists them). Give a new rules or knowledge file a `*_rules.md` name, or put it under `docs/`.
+**Update bundles must install on older builds.** The earliest builds (from before the first public release) refuse an update containing a file name they don't know, so every bundled file must match the old patterns (a test lists them). Give a new rules or knowledge file a `*_rules.md` name, or put it under `docs/`.
 
 The workflows use GitHub-hosted runners, which is how VISR's own builds and price feed run. A private fork can use self-hosted runners instead by setting the repository variables `VISR_RUNS_ON` (Windows build and publish) and `VISR_LINUX_RUNS_ON` (Linux build and price feed) to JSON label lists, e.g. `["self-hosted","Windows","visr"]`. Self-hosted runners and a public repository are a risky mix: read [Going public](#going-public) first.
 

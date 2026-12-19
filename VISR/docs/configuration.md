@@ -63,7 +63,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 
 | Key | Default | What it does |
 |---|---|---|
-| `prices_url` | `""` | URL of your `prices.json` feed (see [Development: price feed](development.md#price-feed)). Empty means no prices. |
+| `prices_url` | `""` | URL of your `prices.json` feed (see [Development: price feed](development.md#price-feed)). It must start with `https://`. Empty means no prices. |
 | `prices_max_age_min` | `60` | Download the feed again after this many minutes (only when you press F2/F3) |
 
 ## Window (`"window": { ... }`)

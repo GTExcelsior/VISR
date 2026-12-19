@@ -45,7 +45,7 @@ Every run also uses:
   - It never records or logs what you type.
 - **Window title of the focused window:** to know whether the game is focused. Titles aren't logged.
 - **Your PoB2 builds folder and PoB2 program folder** (an installed PoB2, or the patched clone at `~/PathOfBuilding-PoE2` if none is installed). VISR runs PoB's own Lua code from your install, inside VISR, with every way to write files or run programs switched off (`io.open` for writing, `os.remove`, `os.rename`, `os.execute`, `io.popen`). Nothing in your PoB folder is changed.
-- **The end of the game's `Client.txt`:** area names and level-ups.
+- **The end of the game's `Client.txt`:** the area you're in, its level and your level-ups. Only lines the game itself wrote are used. The file also records chat; VISR ignores chat lines, so nothing another player types can pass for a game line or reach Claude.
 
 ## What VISR writes
 - **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), and `VISR-previous/` after an update.
