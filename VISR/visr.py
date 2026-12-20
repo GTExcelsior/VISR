@@ -29,6 +29,8 @@ import visr_swaps as swaps_mod
 
 logging.basicConfig(filename=str(core.APP_DIR / "visr.log"), level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s")
+for _handler in logging.getLogger().handlers:  # nothing shaped like a key or token reaches visr.log
+    _handler.setFormatter(core.RedactingFormatter("%(asctime)s %(levelname)s %(message)s"))
 log = logging.getLogger("visr")
 
 # ----------------------------------------------------------------------------- OS layer
@@ -911,6 +913,7 @@ class App:
             msg = error or stderr[-400:] or f"Claude exited with code {proc.returncode} and no answer."
             if timed_out:
                 msg = f"No answer within {self.cfg.get('timeout_s', 90)}s (raise timeout_s in config.json)."
+            msg = core.redact_secrets(msg)  # Claude Code's own error text goes to the HUD and the log
             log.warning("claude failed: %s", msg)
             self.q.put(("error", gen, msg))
         else:

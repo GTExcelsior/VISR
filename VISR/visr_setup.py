@@ -316,7 +316,7 @@ class SetupWindow:
                 if final and "VISR OK" in final:
                     self._set(self.claude_status, "Claude works and you're signed in.", True)
                 else:
-                    detail = (err or final or "no answer").strip().splitlines()[-1:] or ["no answer"]
+                    detail = core.redact_secrets(err or final or "no answer").strip().splitlines()[-1:] or ["no answer"]
                     self._set(self.claude_status, f"Claude didn't answer (exit {code}): {detail[0][:200]}. "
                                                   "Open a terminal, run `claude` and sign in, then Check again.", False)
             return
@@ -328,7 +328,7 @@ class SetupWindow:
             self.profile_text = msg[2]
             self._show_preview(self.profile_text)
         elif what == "error":
-            self._set(self.profile_status, f"Claude reported an error: {msg[2][:200]}", False)
+            self._set(self.profile_status, f"Claude reported an error: {core.redact_secrets(msg[2])[:200]}", False)
         elif what == "done":
             self.make_btn.configure(state="normal")
             final, code, err = msg[2], msg[3], msg[4]
@@ -341,7 +341,7 @@ class SetupWindow:
                 self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Edit it any time.", True)
                 self._show_preview(path.read_text(encoding="utf-8"))
             else:
-                detail = (err or "").strip().splitlines()[-1:] or [""]
+                detail = core.redact_secrets(err or "").strip().splitlines()[-1:] or [""]
                 self._set(self.profile_status, f"No profile came back (exit {code}). {detail[0][:200]}", False)
 
     # ------------------------------------------------------------------ closing

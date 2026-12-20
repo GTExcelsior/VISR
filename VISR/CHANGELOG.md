@@ -2,6 +2,9 @@
 
 Builds are named by commit. The tray tooltip shows which one you're running.
 
+## 2026-12-20
+- **Security: keys and tokens are blanked before anything is written to `visr.log` or shown as an error.** VISR never handles your Claude login, but it records what Claude Code says when a check fails, and `visr.log` is the file you send when asking for help. Anything shaped like an API key, a login token, a GitHub token or a password now appears as `[redacted]`, in log lines, error tracebacks, the HUD and Setup.
+
 ## 2026-12-19
 - **Security: chat can no longer pose as the game's own log lines.** VISR reads your area and level from the game's `Client.txt`, which also records chat. A message from another player that quoted a line like "You have entered …" or "… is now level 100" was taken for the real thing: it could change the area, act and level VISR works from and put the sender's words into what Claude is told. Only lines the game itself wrote count now.
 - **Security hardening before going public:** the build and test jobs only get to read the repository (the publish job alone can write), no job leaves its token on disk, actions are pinned by commit, and the price feed's address is no longer printed in the workflow log. The price feed is fetched over `https` only and refused when it's oversized or not a price table; text from it stays on one line in Claude's input.

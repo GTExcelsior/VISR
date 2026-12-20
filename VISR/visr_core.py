@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -1549,6 +1550,44 @@ def save_profile(text: str, path: Path | None = None) -> Path:
             pass
     path.write_text(text, encoding="utf-8")
     return path
+
+
+# --------------------------------------------------------------------------- keeping secrets out of the log
+# VISR never handles a login itself, but it does record what other programs say when they fail
+# (Claude Code's error output above all), and visr.log is the file people send when asking for
+# help. Anything shaped like a key or token is blanked before it is written or shown.
+REDACTED = "[redacted]"
+_SECRET_RES = [
+    # Anthropic API keys and Claude login tokens (sk-ant-api…, sk-ant-oat…, sk-ant-ort…), other sk- keys
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{4,}"), REDACTED),
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}"), REDACTED),
+    # GitHub tokens (the price feed's gist token, if someone pastes one into a config or command)
+    (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), REDACTED),
+    # JSON web tokens
+    (re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"), REDACTED),
+    # "Authorization: Bearer …" / "Basic …": keep the word, drop the value
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{16,}"), r"\1 " + REDACTED),
+    # name=value / "name": "value" pairs whose name says it's a secret
+    (re.compile(r"""(?ix)\b((?:authorization|x-api-key|api[-_]?key|auth[-_]?token|access[-_]?token|
+                    refresh[-_]?token|session[-_]?key|client[-_]?secret|secret|password|passwd|poesessid)
+                    ["']?\s*[:=]\s*["']?)(?!\[redacted\]|bearer\b|basic\b)[^\s"',;&]{8,}"""), r"\1" + REDACTED),
+    # user:password@ in an address
+    (re.compile(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s/:@]+:)[^\s/@]+@"), r"\1" + REDACTED + "@"),
+]
+
+
+def redact_secrets(text: str) -> str:
+    """The same text with anything that looks like a key, token or password blanked."""
+    for pattern, repl in _SECRET_RES:
+        text = pattern.sub(repl, text)
+    return text
+
+
+class RedactingFormatter(logging.Formatter):
+    """Log formatter that blanks secrets in the finished line, tracebacks included."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return redact_secrets(super().format(record))
 
 
 # --------------------------------------------------------------------------- stream parsing
