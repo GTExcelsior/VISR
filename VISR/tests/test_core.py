@@ -66,6 +66,60 @@ def test_stream_parsing():
     assert core.parse_stream_line("not json") is None
 
 
+def test_secrets_stay_out_of_the_log(tmp_path):
+    import logging
+    # made-up values in the real shapes; none of these is a working credential
+    api_key = "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0" * 3
+    login = "sk-ant-" + "oat01-" + "Zz9Yy8Xx7Ww6Vv5Uu4Tt" * 3
+    gist = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    jwt = "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiJ2aXNyIn0." + "c2lnbmF0dXJlLXBhcnQ"
+    cases = [
+        f"Invalid API key {api_key}. Please run /login",
+        f"request failed: Authorization: Bearer {login}",
+        f'{{"accessToken": "{login}", "refreshToken": "sk-ant-ort01-{"q" * 40}"}}',
+        f"x-api-key: {api_key}",
+        f"ANTHROPIC_API_KEY={api_key}",
+        f"GIST_TOKEN={gist}",
+        f"git push https://x-access-token:{gist}@github.com/someone/VISR.git",
+        f"token expired: {jwt}",
+        "password = hunter2hunter2",
+        "POESESSID=0123456789abcdef0123456789abcdef",
+    ]
+    for line in cases:
+        out = core.redact_secrets(line)
+        assert core.REDACTED in out, line
+        for secret in (api_key, login, gist, jwt, "hunter2hunter2", "0123456789abcdef0123456789abcdef", "q" * 40):
+            assert secret not in out, line
+    # what's around the secret is kept, so the log still says what went wrong
+    assert core.redact_secrets(cases[0]) == "Invalid API key [redacted]. Please run /login"
+    assert core.redact_secrets(cases[1]) == "request failed: Authorization: Bearer [redacted]"
+    # ordinary log lines pass through untouched
+    for plain in ("hotkey check", "PoB engine ready in 1.2s from C:\\Users\\o\\PoB (LuaJIT lua51.dll)",
+                  "claude failed: No answer within 90s (raise timeout_s in config.json).",
+                  "claude failed: Not logged in · Please run /login", "price feed refreshed",
+                  "update ready: VISR-new.zip", "tokens used: 1234", "basic checks passed for the whole build"):
+        assert core.redact_secrets(plain) == plain
+    # the formatter covers the message, its arguments and tracebacks
+    logfile = tmp_path / "visr.log"
+    handler = logging.FileHandler(logfile, encoding="utf-8")
+    handler.setFormatter(core.RedactingFormatter("%(levelname)s %(message)s"))
+    logger = logging.getLogger("visr-test-redaction")
+    logger.addHandler(handler)
+    logger.propagate = False
+    try:
+        logger.warning("claude failed: %s", cases[0])
+        try:
+            raise RuntimeError(f"upstream said: Bearer {login}")
+        except RuntimeError:
+            logger.exception("callback error")
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+    written = logfile.read_text(encoding="utf-8")
+    assert "claude failed: Invalid API key [redacted]" in written and "Traceback" in written
+    assert api_key not in written and login not in written and "sk-ant-" not in written
+
+
 def test_verdict_formatting():
     v, body = core.split_verdict("**VERDICT: CAN'T USE**\nNeeds 41 Int.\n+ a\n- b\n> c")
     assert v == "CAN'T USE" and body.startswith("Needs")
