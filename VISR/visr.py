@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -26,6 +27,7 @@ import visr_items as items
 import visr_tree as tree_mod
 import visr_pob_engine as engine_mod
 import visr_swaps as swaps_mod
+import visr_update as updates
 
 logging.basicConfig(filename=str(core.APP_DIR / "visr.log"), level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s")
@@ -66,6 +68,9 @@ class App:
         self.update_note = update_note  # "updated" / "failed" after a self-update
         self.update_ready: Path | None = None
         self._update_check_at = 0.0
+        self.update_offer: updates.Release | None = None  # a newer release on GitHub, not downloaded
+        self._update_busy = False      # a check or download is running
+        self._online_check_at = 0.0    # no daily check before this time
         self._pob_refresh_asked: dict = {}  # (build path, level) -> when VISR asked PoB to refresh
         self.cfg = core.load_config()
         core.ensure_character_file()
@@ -417,7 +422,7 @@ class App:
 
     def _update_lines(self) -> str:
         if self.update_note == "updated":
-            return f"+ Updated to {core.build_label()}.\n"
+            return f"+ Now running VISR {core.build_label()}.\n"
         if self.update_note == "failed":
             return ("- Couldn't install VISR-new.exe (it was in use). Quit VISR, delete VISR.exe and "
                     "rename VISR-new.exe to VISR.exe.\n")
@@ -449,7 +454,7 @@ class App:
                 tip += f"\n+ Game log: you're in {where} ({stage}, area level {area['area_level']})."
             for warn in self._sync_warnings(area, pob)[:4]:
                 tip += "\n- " + warn
-            self.set_body(tip)
+            self.set_body(tip, self._update_link())
             self.set_status(core.pob_short(pob))
         else:
             self.set_body(self._update_lines() +
@@ -457,7 +462,8 @@ class App:
                           "+ In PoB2: Import/Export Build > import your character, set the resistance "
                           "penalty for your act (Configuration), then Ctrl+S.\n"
                           "+ Until then, keep character.md up to date (Char button).\n"
-                          "> Run the game in Windowed Fullscreen so this window can sit on top.")
+                          "> Run the game in Windowed Fullscreen so this window can sit on top.",
+                          self._update_link())
             self.set_status(f"No PoB save · {self.model_name}")
 
     # ------------------------------------------------------------------ hotkeys
@@ -932,6 +938,8 @@ class App:
                     self._on_game_key(msg[1])
                 elif kind == "tray":
                     self._on_tray(*msg[1:])
+                elif kind == "update":
+                    self._on_update(*msg[1:])
                 elif msg[1] != self.gen:
                     continue  # stale answer from an older check
                 elif kind == "text":
@@ -1053,6 +1061,7 @@ class App:
         if now >= self._update_check_at:
             self._update_check_at = now + 30
             self._check_for_update()
+            self._daily_update_check(now)
             self._engine_preload()
             self._auto_refresh_pob()
         self._follow_focus()
@@ -1145,12 +1154,20 @@ class App:
         items = [
             Item("Show / hide", "toggle", default=True),
             Item("Restart to install update", "update", visible=lambda: self.update_ready is not None),
+            Item("Update available: see what's new", "update_show",
+                 visible=lambda: self.update_offer is not None and self.update_ready is None),
             Item("What next? (gaps and upgrades)", "plan"),
             Item("History", "history"),
             Item("Setup (Claude, PoB, build profile)", "setup"),
             Item("Auto-hide", submenu=[hide_secs(n) for n in (0, 15, 30, 60)]),
             Item(plat.AUTOSTART_LABEL, "autostart", enabled=plat.autostart_supported(core.is_frozen()),
                  checked=plat.autostart_enabled),
+            Item("Updates", submenu=[
+                Item("Check for updates now", "update_check"),
+                Item("Check once a day", "update_daily", checked=lambda: bool(self.cfg.get("update_check"))),
+                Item("Go back to the previous version", "update_back",
+                     visible=lambda: updates.previous_version() is not None),
+            ]),
             Item("Open VISR folder", "folder"),
             SEPARATOR,
             Item("Quit VISR", "quit"),
@@ -1187,6 +1204,15 @@ class App:
                 pass
         elif action == "update":
             self.install_update()
+        elif action == "update_show":
+            self.show_update()
+        elif action == "update_check":
+            self.check_updates_now()
+        elif action == "update_daily":
+            self.set_daily_updates(not self.cfg.get("update_check"))
+            core.save_config(self.cfg)
+        elif action == "update_back":
+            self.show_go_back()
         elif action == "setup":
             self.open_setup()
         elif action == "quit":
@@ -1206,6 +1232,177 @@ class App:
                 log.info("update ready: %s", new)
                 if not self.working:
                     self.set_status("Update ready: tray icon > Restart to install")
+
+    # Finding one online (visr_update): only when you ask, or once a day if you turned that on.
+    # Downloading and installing always takes a click.
+    def set_daily_updates(self, on: bool) -> None:
+        self.cfg["update_check"] = bool(on)
+        self._online_check_at = 0.0
+        if self.tray:
+            self.tray.update_menu()
+
+    def _daily_update_check(self, now: float) -> None:
+        if (not self.cfg.get("update_check") or self._update_busy or now < self._online_check_at
+                or not core.build_info().get("built") or not updates.check_due(updates.load_state(), now)):
+            return
+        self._start_update_check(manual=False)
+
+    def check_updates_now(self) -> None:
+        self.show()
+        self.hide_ask()
+        self.set_header("Updates", f"You're on VISR {core.build_label()}")
+        self.set_verdict("")
+        if not core.build_info().get("built"):
+            self.set_body("- This is a development copy, which VISR doesn't update.\n> Update it with git pull.")
+            return
+        if self._update_busy:
+            self.set_body("Already checking. One moment.")
+            return
+        self.set_body("Asking GitHub for the latest release...")
+        self._start_update_check(manual=True)
+
+    def _start_update_check(self, manual: bool) -> None:
+        self._update_busy = True
+
+        def worker() -> None:
+            try:
+                found = updates.fetch_latest()
+                if found and not updates.is_newer(found, core.build_info()):
+                    found = None
+                self.q.put(("update", "checked", found, manual))
+            except Exception as exc:  # noqa: BLE001 - never let a check take VISR down
+                self.q.put(("update", "check_failed", exc, manual))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_update(self, what: str, arg=None, manual: bool = False) -> None:
+        """Results from the update threads."""
+        if what == "progress":
+            self.set_status(f"Downloading the update: {arg}%")
+            return
+        self._update_busy = False
+        now = time.time()
+        if what == "checked":
+            state = updates.load_state()
+            if arg is None:
+                state["checked"] = now
+                updates.save_state(state)
+            else:  # not saved as checked, so the offer comes back after a restart
+                self._online_check_at = now + updates.CHECK_EVERY_S
+            self.update_offer = arg if manual or not arg or arg.version != state.get("skip") else None
+            if self.tray:
+                self.tray.update_menu()
+            if manual and not self.working:
+                if arg:
+                    self.show_update()
+                else:
+                    self.set_body("+ No newer release. You're up to date.")
+            elif self.update_offer:  # during a check the tray menu and the welcome screen have it
+                log.info("update available: %s", arg.version)
+                if not self.working:
+                    self.set_status(f"VISR {arg.version} is out: see the tray icon")
+        elif what == "check_failed":
+            log.info("update check failed: %s", arg)
+            self._online_check_at = now + updates.RETRY_AFTER_S
+            if manual and not self.working:  # don't write over an answer
+                why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
+                self.set_body(f"- Couldn't check for updates: {why}.\n> Try again later, or look at "
+                              f"{updates.RELEASES_PAGE}")
+        elif what == "downloaded":
+            log.info("update downloaded and verified: %s", arg)
+            self.update_offer = None
+            self.update_ready = arg
+            if self.tray:
+                self.tray.update_menu()
+            if self.working:  # don't cut off an answer you're waiting for
+                self.set_status("Update ready: tray icon > Restart to install")
+            else:
+                self.install_update()
+        elif what == "download_failed":
+            log.warning("update download failed: %s", arg)
+            why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
+            if self.working:
+                self.set_status("Update failed; nothing was changed")
+                return
+            self.set_header("Update not installed", f"You're still on VISR {core.build_label()}")
+            self.set_verdict("")
+            self.set_body(f"- Stopped: {why}.\n+ Nothing was changed, and the download was deleted.",
+                          [("Try again", self.download_update)] if self.update_offer else None)
+
+    def _update_link(self):
+        """A link for the welcome screen, for desktops without a tray icon."""
+        return ("See what's new in the update", self.show_update) if self.update_offer else None
+
+    def show_update(self) -> None:
+        rel = self.update_offer
+        if rel is None:
+            return
+        self.show()
+        self.hide_ask()
+        self.set_header(f"VISR {rel.version} is available", f"Released {rel.published} \u00b7 you're on "
+                        f"{core.build_label()}")
+        self.set_verdict("")
+        # a leading "-" would be coloured like a downside
+        notes = re.sub(r"^(\s*)[-+~>]\s+", "\\1\u2022 ", rel.notes, flags=re.M) or "No release notes."
+        self.set_body(f"{notes}\n\n> VISR downloads it from its GitHub page, checks it against GitHub's checksum and "
+                      "restarts. Your files are kept, and you can go back from the tray menu.",
+                      [(f"Download and install ({rel.size / 1e6:.1f} MB)", self.download_update),
+                       ("Skip this version", self.skip_update)])
+
+    def skip_update(self) -> None:
+        if self.update_offer:
+            state = updates.load_state()
+            state.update(skip=self.update_offer.version, checked=time.time())
+            updates.save_state(state)
+            self.update_offer = None
+            if self.tray:
+                self.tray.update_menu()
+        self._show_welcome()
+
+    def download_update(self) -> None:
+        rel = self.update_offer
+        if rel is None or self._update_busy:
+            return
+        self._update_busy = True
+        self.set_body("Downloading and checking the update...")
+        last = [-1]
+
+        def progress(got: int, size: int) -> None:
+            pct = got * 100 // size
+            if pct >= last[0] + 5:
+                last[0] = pct
+                self.q.put(("update", "progress", pct))
+
+        def worker() -> None:
+            try:
+                self.q.put(("update", "downloaded", updates.download(rel, progress=progress)))
+            except Exception as exc:  # noqa: BLE001 - shown to the player
+                self.q.put(("update", "download_failed", exc))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def show_go_back(self) -> None:
+        name = updates.previous_version()
+        if name is None:
+            return
+        self.show()
+        self.hide_ask()
+        self.set_header("Go back a version", f"You're on VISR {core.build_label()}")
+        self.set_verdict("")
+        self.set_body(f"> VISR restarts as {name}. Your files stay as they are.\n"
+                      "+ The current version is kept, so you can switch back the same way.",
+                      [("Go back and restart", self.go_back), ("Cancel", self._show_welcome)])
+
+    def go_back(self) -> None:
+        staged = updates.stage_previous()
+        if staged is None:
+            self.set_body("- Couldn't read the previous version. Nothing was changed.")
+            return
+        mine = core.build_info().get("version")
+        if mine:  # don't offer the version you just left; the next one will be
+            state = updates.load_state()
+            state["skip"] = mine
+            updates.save_state(state)
+        self.update_ready = staged
+        self.install_update()
 
     def install_update(self) -> None:
         if not self.update_ready:

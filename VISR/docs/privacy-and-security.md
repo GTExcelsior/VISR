@@ -48,7 +48,7 @@ Every run also uses:
 - **The end of the game's `Client.txt`:** the area you're in, its level and your level-ups. Only lines the game itself wrote are used. The file also records chat; VISR ignores chat lines, so nothing another player types can pass for a game line or reach Claude.
 
 ## What VISR writes
-- **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), and `VISR-previous/` after an update.
+- **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), `update_state.json` (when VISR last looked for an update, and a version you skipped), and `VISR-previous/` (packaged builds: `VISR-previous(.exe)`) after an update.
 - **No keys or tokens in the log:** VISR never reads your Claude login. When Claude Code or another program fails, VISR records its error message, and anything in it shaped like an API key, login token or password is replaced with `[redacted]` before it reaches `visr.log`, the HUD or Setup.
 - **One request file next to your PoB build,** when the game log shows the build's character levelled past the save: `<build>.xml.refresh` (one line of text). The patched PoB2 deletes it and refreshes the build; a normal PoB2 ignores it. Turn this off with `"pob_auto_refresh": false`.
 - **The start-at-login entry,** if you turn it on: a per-user registry Run value on Windows, or `~/.config/autostart/visr.desktop` on Linux. Turning it off removes it.
@@ -59,15 +59,34 @@ Every run also uses:
 - **Your guide pages,** fetched by Claude Code during *Create build profile* only.
 - **Your price feed URL,** if set: at most once an hour, only when you press F2/F3.
 - **PyPI (Python package index),** when running from source: on first start, and after updates that change `requirements*.txt`. This installs `keyboard` on Windows, and pynput, python-xlib, pystray and Pillow on Linux.
+- **GitHub, for updates:** only when you click **Check for updates now**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**. See [Updates](#updates).
 
-VISR never phones home, never checks for updates online and never downloads updates itself. It never contacts the game's servers either: with the optional patched PoB2, the character download is PoB2's own, with PoB2's sign-in.
+There's no telemetry, and VISR never contacts the game's servers either: with the optional patched PoB2, the character download is PoB2's own, with PoB2's sign-in.
 
 **At build time** (not on your PC), VISR's CI fetches PoB2's game data from GitHub and the community's public mod-weight sheet from Google Sheets, and bundles both in `pob_data.json`.
 
 ## Updates
-- Updates are files **you** put next to VISR.
+VISR can look for a new version on its [GitHub Releases page](https://github.com/GTExcelsior/VISR/releases), or you can put an update file next to it yourself. This works the same on Windows and Linux.
+
+**When VISR goes online for this**
+- **Never by itself unless you turn it on.** **Check once a day** (tray menu > Updates, or the box in Setup) is off by default. When it's on, it only looks and tells you.
+- **Nothing is downloaded or installed without a click.** You see the version and its release notes first.
+- **What GitHub sees:** a request for VISR's latest release, with your IP address and the program name "VISR". It holds no account, token, ID, version number or anything about your character.
+
+**What VISR checks before it installs a download**
+- **Where it comes from:** `GTExcelsior/VISR` on GitHub, fixed in the code. No setting can change it. Only `https` and GitHub's own download servers are accepted, for redirects too.
+- **The release is immutable:** GitHub has locked its files and tag, so they can't have been swapped after publishing. VISR ignores any other release.
+- **The file is the one GitHub lists:** same size and same SHA-256 checksum.
+- **It's newer than what you have.** VISR never offers an older release as an update.
+- **From source:** the zip also has to be a complete VISR bundle carrying the version the release says.
+
+If any check fails, the download is deleted and VISR stays as it is.
+
+**What this can't protect against:** someone who takes over the GitHub account that publishes VISR could publish a release that passes every check. The builds aren't code-signed.
+
+**Update files you add yourself**
 - A source update (`VISR-new.zip`) is only installed if every file in it is one of VISR's own app files. No paths outside the folder are allowed, and your files can't be overwritten. The previous version is kept in `VISR-previous/`.
-- Each build's files are published with SHA-256 checksums (`*.sha256`). VISR doesn't verify them itself, so get updates only from the VISR repository.
+- VISR can't tell where a file you added came from and doesn't compare it with a checksum, so get update files only from the VISR repository. Each one has a `.sha256` beside it that you can [check yourself](install.md#getting-visr).
 
 ## Game rules
 - One key press sends exactly one keystroke to the game and reads the clipboard once.

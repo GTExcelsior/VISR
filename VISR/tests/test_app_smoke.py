@@ -51,7 +51,7 @@ def body(a):
 def test_welcome_and_gem_check(app):
     app._show_welcome()
     app.root.update()
-    assert "Updated to build" in body(app)
+    assert f"Now running VISR {core.build_label()}" in body(app)
     gem = gems.gem_item(UNCUT, gems.load_pob_data())
     app.start_check(UNCUT, mode="gem", gem=gem)
     mode, prompt = app.prompts[-1]
@@ -76,7 +76,6 @@ def test_normal_check_and_views(app):
     app.toggle()
     app.toggle()
     app.root.update()
-    assert core.build_label().startswith("build ")
 
 
 def test_craft_base_link(app):
@@ -258,3 +257,230 @@ def test_what_next(app, monkeypatch):
     app.show_gear()
     app.root.update()
     assert "What should I do next?" in body(app)
+
+
+# --------------------------------------------------------------------------- updates
+NEW = visr.updates.Release("1.1.0", "visr-v1.1.0", "2026-12-20", "- Better odds\n- Faster start", "VISR-src.zip",
+                           "https://github.com/GTExcelsior/VISR/releases/download/visr-v1.1.0/VISR-src.zip",
+                           2_500_000, "0" * 64)
+
+
+@pytest.fixture
+def upd(app, tmp_path, monkeypatch):
+    """The app running version 1.0.0 in an empty folder, with GitHub and the installer replaced.
+    upd.log lists what VISR did; set upd.latest to a Release, None or an exception."""
+    class U:
+        log, latest, file = [], NEW, tmp_path / "VISR-new.zip"
+
+        def pump(self):
+            app._pump()          # the update threads' results
+            app.root.update()
+
+    u = U()
+    u.log = []
+
+    def answer(what, value):
+        u.log.append(what)
+        if isinstance(value, Exception):
+            raise value
+        return value
+    monkeypatch.setattr(core, "APP_DIR", tmp_path)
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(core, "build_info", lambda: {"commit": "abc1234", "built": "2026-12-01", "version": "1.0.0"})
+    monkeypatch.setattr(visr.updates, "fetch_latest", lambda: answer("check", u.latest))
+    monkeypatch.setattr(visr.updates, "download", lambda rel, progress=None: answer("download", u.file))
+    monkeypatch.setattr(visr.App, "install_update", lambda self: u.log.append(("install", self.update_ready)))
+    app.setup_win, app.working, app._update_busy = None, False, False
+    app.update_offer = app.update_ready = None
+    app._online_check_at = 0.0
+    app.cfg["update_check"] = False
+    yield u
+    app.cfg["update_check"], app.working, app._update_busy = False, False, False
+    app.update_offer = app.update_ready = None
+
+
+def click(a, label):
+    """Click a link in the HUD's text, the way the player does."""
+    a.root.update()
+    at = a.text.search(label, "1.0", "end")
+    assert at, f"no link {label!r} in: {body(a)}"
+    tag = next(t for t in a.text.tag_names(at) if t.startswith("link") and t != "link")
+    a.text.see(at)
+    a.root.update()
+    x, y, w, h = a.text.bbox(at)
+    a.text.event_generate("<Motion>", x=x + w // 2, y=y + h // 2)
+    a.text.event_generate("<Button-1>", x=x + w // 2, y=y + h // 2)
+    a.root.update()
+    return tag
+
+
+def test_daily_check_is_off_until_turned_on(app, upd):
+    import time
+    assert core.DEFAULT_CONFIG["update_check"] is False
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert upd.log == []                                       # off: GitHub is never asked
+    app._on_tray("update_daily")
+    assert app.cfg["update_check"] is True and '"update_check": true' in core.CONFIG_PATH.read_text()
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert upd.log == ["check"]                                # it only looks: no download, no install
+    assert app.update_offer == NEW and "1.1.0 is out" in app.status_lbl.cget("text")
+    app._daily_update_check(time.time() + 3600)
+    assert upd.log == ["check"]                                # and once a day is enough
+    app._show_welcome()
+    click(app, "See what's new in the update")                 # reachable without a tray icon
+    assert "1.1.0 is available" in app.name_lbl.cget("text") and upd.log == ["check"]
+    app._on_tray("update_daily")
+    assert app.cfg["update_check"] is False
+
+
+def test_daily_check_waits_after_a_failure_and_skips_dev_copies(app, upd, monkeypatch):
+    import time
+    app.set_daily_updates(True)
+    upd.latest = visr.updates.UpdateError("couldn't reach GitHub")
+    app._show_welcome()
+    before = body(app)
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert upd.log == ["check"] and body(app) == before        # a failed daily check stays quiet
+    app._daily_update_check(time.time() + 60)
+    assert upd.log == ["check"]
+    app._daily_update_check(time.time() + visr.updates.RETRY_AFTER_S + 60)
+    assert upd.log == ["check", "check"]
+    upd.pump()
+    app._online_check_at = 0.0
+    monkeypatch.setattr(core, "build_info", lambda: {"commit": "dev", "built": ""})
+    app._daily_update_check(time.time())
+    app.check_updates_now()
+    assert upd.log == ["check", "check"] and "git pull" in body(app)
+
+
+def test_check_now_then_download_and_install(app, upd):
+    app._on_tray("update_check")
+    assert "Asking GitHub" in body(app)
+    upd.pump()
+    text = body(app)
+    assert "1.1.0 is available" in app.name_lbl.cget("text") and "1.0.0 (build abc1234)" in app.base_lbl.cget("text")
+    assert "\u2022 Better odds" in text and "Skip this version" in text
+    assert upd.log == ["check"]                                # nothing is downloaded before the click
+    click(app, "Download and install (2.5 MB)")
+    upd.pump()
+    assert upd.log == ["check", "download", ("install", upd.file)]
+
+
+def test_check_now_without_an_update(app, upd):
+    import dataclasses
+    for latest in (None, dataclasses.replace(NEW, version="1.0.0"), dataclasses.replace(NEW, version="0.9.9")):
+        upd.latest = latest                                    # nothing there, this version, an older one
+        app.check_updates_now()
+        upd.pump()
+        assert "up to date" in body(app) and app.update_offer is None
+    assert "checked" in visr.updates.load_state()
+    upd.latest = visr.updates.UpdateError("couldn't reach GitHub")
+    app.check_updates_now()
+    upd.pump()
+    assert "Couldn't check for updates: couldn't reach GitHub." in body(app)
+
+
+def test_refused_download_changes_nothing(app, upd):
+    app.check_updates_now()
+    upd.pump()
+    upd.file = visr.updates.UpdateError("the download doesn't match GitHub's checksum")
+    click(app, "Download and install")
+    upd.pump()
+    assert upd.log == ["check", "download"]                    # not installed
+    assert "doesn't match GitHub's checksum" in body(app) and "Nothing was changed" in body(app)
+    click(app, "Try again")
+    assert upd.log == ["check", "download", "download"]
+
+
+def test_update_results_dont_cover_an_answer(app, upd):
+    app.check_updates_now()
+    app.start_check(RING, mode="check")                        # F2 while GitHub is still answering
+    upd.pump()
+    assert app.working and "Tempest Whorl" in app.name_lbl.cget("text") and "Better odds" not in body(app)
+    assert app.update_offer == NEW                             # still offered afterwards
+    app.download_update()
+    app.set_body("answer so far")
+    upd.pump()
+    assert upd.log == ["check", "download"] and app.update_ready == upd.file   # waits for a click to restart
+    assert "answer so far" in body(app)
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
+
+
+def test_skip_a_version(app, upd):
+    import dataclasses
+    import time
+    app.check_updates_now()
+    upd.pump()
+    click(app, "Skip this version")
+    assert app.update_offer is None and visr.updates.load_state()["skip"] == "1.1.0"
+    app.set_daily_updates(True)
+    tomorrow = time.time() + visr.updates.CHECK_EVERY_S + 60
+    app._daily_update_check(tomorrow)
+    upd.pump()
+    assert upd.log == ["check", "check"] and app.update_offer is None
+    app._online_check_at = 0.0
+    upd.latest = dataclasses.replace(NEW, version="1.2.0")     # the one after it is offered again
+    app._daily_update_check(tomorrow)
+    upd.pump()
+    assert app.update_offer.version == "1.2.0"
+
+
+def test_go_back_asks_first(app, upd, monkeypatch):
+    app._show_welcome()
+    before = body(app)
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: None)
+    app._on_tray("update_back")
+    assert body(app) == before                                 # nothing kept: nothing to do
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: "0.9.0")
+    monkeypatch.setattr(visr.updates, "stage_previous", lambda: upd.log.append("stage") or upd.file)
+    app._on_tray("update_back")
+    assert "restarts as 0.9.0" in body(app) and upd.log == []
+    click(app, "Cancel")
+    assert upd.log == []
+    app._on_tray("update_back")
+    click(app, "Go back and restart")
+    assert upd.log == ["stage", ("install", upd.file)]
+    assert visr.updates.load_state()["skip"] == "1.0.0"        # the version you left isn't offered daily
+    monkeypatch.setattr(visr.updates, "stage_previous", lambda: None)
+    app.go_back()
+    assert "Nothing was changed" in body(app) and len(upd.log) == 2
+
+
+def test_tray_updates_menu(app, upd, monkeypatch):
+    made = []
+    monkeypatch.setattr(visr.plat, "start_tray", lambda title, icon, items, on_action: made.append((title, items)))
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: None)
+    app._start_tray()
+    title, items = made[0]
+    assert title == "VISR 1.0.0 (build abc1234)"
+    menu = {i.label: i for i in next(i for i in items if i.label == "Updates").submenu}
+    offer = next(i for i in items if i.action == "update_show")
+    daily, back = menu["Check once a day"], menu["Go back to the previous version"]
+    assert menu["Check for updates now"].action == "update_check"
+    assert not daily.is_checked() and not back.is_visible() and not offer.is_visible()
+    app.cfg["update_check"], app.update_offer = True, NEW
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: "0.9.0")
+    assert daily.is_checked() and back.is_visible() and offer.is_visible()
+    app.update_ready = upd.file
+    assert not offer.is_visible()                              # "Restart to install update" takes over
+
+
+def test_setup_daily_check_box(app, upd):
+    import json
+    for want in (False, True, False):                          # as it was, ticked, unticked again
+        app.open_setup()
+        sw = app.setup_win
+        if bool(sw.update_var.get()) != want:
+            next(w for w in sw.win.winfo_children()
+                 if w.winfo_class() == "Checkbutton" and "once a day" in w.cget("text")).invoke()
+        sw.save_and_close()
+        app.root.update()
+        assert json.loads(core.CONFIG_PATH.read_text(encoding="utf-8"))["update_check"] is want
+        assert app.cfg["update_check"] is want
+    app.open_setup()
+    app.setup_win.update_var.set(True)
+    app.setup_win.close()                                      # closed without saving
+    assert app.cfg["update_check"] is False and upd.log == []

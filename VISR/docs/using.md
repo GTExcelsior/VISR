@@ -163,10 +163,12 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
 ### Tray menu
 - **Show / hide**
 - **Restart to install update** (when one is waiting)
+- **Update available: see what's new** (when a check found one)
 - **History**
 - **Setup**
 - **Auto-hide**
 - **Start with Windows / Start on login**
+- **Updates**: check now, check once a day (off by default), go back to the previous version. See [Updating](install.md#updating).
 - **Open VISR folder**
 - **Quit VISR**
 

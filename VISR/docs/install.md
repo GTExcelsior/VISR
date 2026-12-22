@@ -18,7 +18,7 @@ Download from the [latest release](https://github.com/GTExcelsior/VISR/releases/
 | File | For |
 |---|---|
 | `VISR-src.zip` | Running from source on Windows or Linux (recommended) |
-| `VISR.exe` | Windows, where Smart App Control is off |
+| `VISR.exe` | Windows, as a single program (no Python needed) |
 | `VISR` | Linux x86-64, glibc 2.38+ |
 
 Each file has a `.sha256` beside it. To check a download, compare it with `Get-FileHash VISR-src.zip` (PowerShell) or `sha256sum VISR-src.zip` (Linux).
@@ -40,13 +40,10 @@ Each file has a `.sha256` beside it. To check a download, compare it with `Get-F
 2. Unzip `VISR-src.zip` into a folder of its own, e.g. `Documents\VISR`. VISR keeps its settings, build profile, history and log in that folder.
 3. Double-click **`VISR.pyw`**. The first start installs the one Python package VISR needs (`keyboard`, pure Python) for your Windows user, which takes a few seconds. There's no console window.
 
-**Why from source?** Windows **Smart App Control** blocks unsigned programs it hasn't seen before, and every new VISR build counts as unseen. Running from source avoids that:
-- Python from python.org is signed.
-- `.py` files aren't programs to Smart App Control.
-- VISR loads no unsigned compiled code: its tray icon is plain Win32, and PoB's numbers come from the LuaJIT that Path of Building itself ships, which Windows already lets run.
+**Why from source?** VISR's builds aren't code-signed, so Windows may block `VISR.exe`. From source, VISR runs on the signed Python from python.org and loads no unsigned programs of its own, so you can leave all of Windows' protection on.
 
 ### Prebuilt `VISR.exe`
-Use this where Smart App Control is off. Put `VISR.exe` in a folder of its own and run it. The first time, Windows SmartScreen may say it's an unrecognised app: choose **More info**, then **Run anyway**. The exe contains everything it needs, so no Python install is required.
+Put `VISR.exe` in a folder of its own and run it. The first time, Windows SmartScreen may say it's an unrecognised app: choose **More info**, then **Run anyway**. The exe contains everything it needs, so no Python install is required. If Windows blocks it with no **Run anyway** option, run VISR from source instead. There's no need to turn off any protection.
 
 ## Linux
 
@@ -117,8 +114,24 @@ To always use one specific build instead of the newest save, set `pob_build_file
 
 ## Updating
 
-Updates are a file you drop next to VISR. VISR never downloads anything by itself.
+VISR can get an update for you, or you can add the file yourself. It works the same on Windows and Linux.
 
+### From VISR
+1. Tray menu: **Updates > Check for updates now**.
+2. If there's a new version, VISR shows its release notes. Press **Download and install**.
+3. VISR downloads it from its GitHub page, checks it, and restarts as the new version. If you're waiting for an answer, it doesn't restart: use the tray's **Restart to install update** when you're ready.
+
+**Skip this version** stops the daily check from offering that version.
+
+**Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version is out, and still downloads nothing until you click.
+
+**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. A new version then appears as a link on VISR's welcome screen.
+
+**Going back:** **Updates > Go back to the previous version** restarts VISR as the version you had before. The current one is kept, so you can switch back the same way.
+
+VISR only installs releases that GitHub has locked against changes, and checks every download first. See [Privacy and security](privacy-and-security.md#updates). A copy you run from a git checkout isn't updated this way: use `git pull`.
+
+### With a file
 - **From source:** put the new `VISR-src.zip` next to `VISR.pyw`, renamed to **`VISR-new.zip`**. Then either restart VISR (it installs the update as it starts), or use the tray menu's **Restart to install update** while it's running. Either way, VISR:
   - checks the zip holds only VISR's code and data files (never programs, libraries or your own files),
   - backs up the current files to `VISR-previous/`,
@@ -126,10 +139,10 @@ Updates are a file you drop next to VISR. VISR never downloads anything by itsel
   - installs any new Python packages,
   - and restarts.
 
-  Your settings, build profile and history are never touched. To roll back, quit VISR and copy the files from `VISR-previous/` back.
+  Your settings, build profile and history are never touched. If VISR no longer starts after an update, copy the files from `VISR-previous/` back.
 - **Prebuilt:** put `VISR-new.exe` next to `VISR.exe` (Linux: `VISR-new` next to `VISR`). VISR swaps it in at start, or from the tray, and keeps `VISR-previous(.exe)`.
 
-The HUD then says *Updated to build …*. The tray tooltip always shows the running build.
+After any update the HUD says *Now running VISR …*. The tray tooltip always shows the running version.
 
 ## Starting with your computer
 Tray menu: **Start with Windows** / **Start on login**. This is a per-user entry with no admin needed: a registry Run key on Windows, `~/.config/autostart/visr.desktop` on Linux. It points at however you run VISR (`pythonw VISR.pyw` or the exe). If you move VISR or switch from the exe to source, untick and tick it again.

@@ -1,6 +1,13 @@
 # Changelog
 
-Builds are named by commit. The tray tooltip shows which one you're running.
+Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
+
+## 2026-12-22
+- **VISR can update itself, when you ask it to.** The tray menu has a new **Updates** entry: **Check for updates now** shows what's new, and **Download and install** gets the update and restarts VISR. **Go back to the previous version** undoes it. It works the same on Windows and Linux.
+- **Optional daily check, off by default.** Turn on **Check once a day** in Setup or the tray menu to hear about new versions. Nothing is downloaded or installed without a click, and you can skip a version.
+- **Every download is checked first.** VISR only accepts releases from its own GitHub repository that GitHub has locked against changes, and compares the file's size and SHA-256 checksum (from source, also the version inside). If anything is off, the download is deleted and nothing changes.
+- **Version numbers:** release builds show their version in the tray tooltip and the HUD.
+- Updating with a file you add yourself (`VISR-new.zip`, `VISR-new.exe` or `VISR-new`) still works.
 
 ## 2026-12-20
 - **Security: keys and tokens are blanked before anything is written to `visr.log` or shown as an error.** VISR never handles your Claude login, but it records what Claude Code says when a check fails, and `visr.log` is the file you send when asking for help. Anything shaped like an API key, a login token, a GitHub token or a password now appears as `[redacted]`, in log lines, error tracebacks, the HUD and Setup.

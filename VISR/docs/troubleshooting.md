@@ -75,7 +75,7 @@ When PoB updates itself, VISR notices and restarts its engine automatically.
 This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](../pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
 
 ## Windows: VISR is blocked or won't start
-- **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`); see [Install](install.md#windows). Smart App Control has no per-app exceptions.
+- **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`), which works with Smart App Control on; see [Install](install.md#windows).
 - **SmartScreen "Windows protected your PC" on `VISR.exe`:** choose **More info**, then **Run anyway**.
 - **Double-clicking `VISR.pyw` opens an editor:** associate `.pyw` files with Python (right-click, *Open with*, *Python*), or install Python from python.org with the py launcher.
 - **Nothing happens at all:** check whether VISR is already running (tray icon). Only one VISR runs at a time.
@@ -104,4 +104,6 @@ Each VISR build re-fetches the sheet, so new measurements arrive with the next u
 
 ## Updates
 - **Nothing happens after dropping in `VISR-new.zip`:** it must be named exactly `VISR-new.zip` and sit next to `VISR.pyw`. VISR checks it's a real VISR bundle and ignores anything else. Restart VISR to install it at start.
-- **Something broke after an update:** quit VISR and copy everything from `VISR-previous/` back into the VISR folder.
+- **"Couldn't check for updates":** VISR couldn't reach GitHub, or GitHub is limiting requests from your network for a while. Try again later, or [update with a file](install.md#with-a-file).
+- **"Update not installed":** the download didn't pass VISR's checks, or was cut off. Nothing was changed. Try again; if it keeps happening, please [report it](../SECURITY.md).
+- **Something broke after an update:** tray menu > **Updates > Go back to the previous version**. If VISR doesn't start, quit it and copy everything from `VISR-previous/` back into the VISR folder. For the packaged builds, rename `VISR-previous(.exe)` to `VISR(.exe)`.

@@ -111,6 +111,12 @@ class SetupWindow:
                                wrap="word", padx=6, pady=6, state="disabled")
         self.preview.pack(fill="both", expand=True, pady=(6, 0))
 
+        self.update_var = tk.BooleanVar(master=w, value=bool(self.cfg.get("update_check")))
+        tk.Checkbutton(w, text="Check GitHub once a day for a new VISR version (you decide whether to install it)",
+                       variable=self.update_var, bg=BG, fg=TEXT, activebackground=BG, activeforeground=GOLD,
+                       selectcolor=PANEL, highlightthickness=0, bd=0, font=self.f_small,
+                       anchor="w").pack(fill="x", padx=12, pady=(4, 0))
+
         foot = tk.Frame(w, bg=BG)
         foot.pack(fill="x", padx=12, pady=10)
         self._button(foot, "Save and close", self.save_and_close).pack(side="right")
@@ -356,6 +362,8 @@ class SetupWindow:
         if text and text != PLACEHOLDER.strip():
             self.cfg["profile_sources"] = text
         self.cfg["setup_done"] = True
+        if bool(self.update_var.get()) != bool(self.cfg.get("update_check")):
+            self.app.set_daily_updates(bool(self.update_var.get()))
         core.save_config(self.cfg)
         self.close()
 

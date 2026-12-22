@@ -98,6 +98,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 - `visr_bootstrap.py` installs `requirements.txt` (Windows) or `requirements-linux.txt` (Linux) once per version of that file.
 - A source bundle (`VISR-src.zip`, made by `tools/make_bundle.py`) holds exactly the files matched by `BUNDLE_PATTERNS` in `visr_core.py`. An update installs only such a bundle, backs up the current files, and restarts through the platform's `spawn_detached`. The new process waits for the old one to exit.
 - Frozen builds (PyInstaller `VISR.exe` / `VISR`) swap their own executable instead.
+- `visr_update.py` finds releases on GitHub, and downloads and verifies one when you ask. It saves the file under the name the installer above looks for only after every check has passed, so both ways of updating share one installer.
 
 ## Module map
 
@@ -110,12 +111,14 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_tree.py` | Passive tree summary from the PoB save |
 | `visr_swaps.py` | "I equipped this": gear marked as worn since the last PoB save |
 | `visr_setup.py` | The Setup window and build-profile creation |
+| `visr_update.py` | Checking GitHub for a new release, downloading and verifying it, going back a version |
 | `visr_pob_engine.py`, `visr_lua.py`, `visr_luapatch.py`, `pob_headless/` | PoB's calculation engine |
 | `visr_win.py`, `visr_linux.py`, `visr_stub.py`, `visr_platform.py`, `visr_tray*.py` | OS layer |
 | `visr_bootstrap.py`, `VISR.pyw`, `start.sh` | Running from source |
 | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md` | Claude's instructions per mode |
 | `playbook_rules.md` | Researched 1.0 game knowledge (benchmarks, crafting routes, economy) |
 | `tools/build_pob_data.py`, `tools/build_weights.py` | Build `pob_data.json`: game tables from PoB2, then the community mod weights |
+| `tools/release.py` | Release steps in CI: checks the tag, takes the notes from the changelog, stamps the version |
 | `pob2-patch/` | The optional PoB2 patch (Refresh Everything, kept configuration, refresh requests) |
 | `playbook_rules.md` | Short researched game knowledge (1.0 resistance penalties and rewards, movement speed tiers, crafting routes and mistakes, economy notes), with its sources. Added to checks, crafting plans and What next? |
 | `pob_data.json` | Game data from PoB2 (built, not hand-edited) |
