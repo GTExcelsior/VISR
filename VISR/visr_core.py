@@ -302,7 +302,8 @@ def pending_source_update(app_dir: Path, now: float | None = None, min_age_s: fl
         st = new.stat()
     except OSError:
         return None
-    if (now or time.time()) - st.st_mtime < min_age_s:
+    # 0 = any age: a file saved a moment ago can look newer than Windows' coarser clock
+    if min_age_s and (now or time.time()) - st.st_mtime < min_age_s:
         return None
     return new if _bundle_names(new) else None
 
