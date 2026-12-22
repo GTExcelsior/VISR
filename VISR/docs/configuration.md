@@ -85,6 +85,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 |---|---|---|
 | `auto_hide_s` | `0` | Hide this many seconds after an answer; 0 = never (also in the tray menu) |
 | `setup_done` | `false` | Set by Setup; `false` opens Setup at start |
+| `update_check` | `false` | `true` looks for a new VISR version on GitHub once a day (also in Setup and the tray menu). It only tells you; downloading and installing always takes a click. See [Updating](install.md#updating). |
 
 ## Files in the VISR folder
 
@@ -98,6 +99,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `visr.log` | What VISR did, and any errors | yes |
 | `prices_cache.json` | Last downloaded price feed | yes |
 | `pob_selftest.txt` | Output of `--pob-selftest` | yes |
+| `update_state.json` | When VISR last looked for an update, and a version you skipped | yes |
 | `VISR-previous/` | The version before the last update | yes |
 | `*.py`, `VISR.pyw`, `*_rules.md`, `playbook_rules.md`, `pob_data.json`, `pob_headless/`, `assets/` | VISR itself. Updates replace these. | no |
 

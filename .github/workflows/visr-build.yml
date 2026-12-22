@@ -22,7 +22,23 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    # Runs first, so a bad tag stops everything before anything is built or published. On a tag it
+    # must be visr-vX.Y.Z, on a commit that is on main, with notes at the top of CHANGELOG.md.
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    outputs:
+      version: ${{ steps.check.outputs.version }}   # empty unless this is a release tag
+      notes: ${{ steps.check.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # all of main's history, to see whether the tag's commit is part of it
+          persist-credentials: false
+      - id: check
+        run: python3 VISR/tools/release.py check
+
   windows:
+    needs: version
     # GitHub-hosted Windows by default. To build on a self-hosted Windows runner instead, set the
     # repository variable VISR_RUNS_ON to a JSON label list, e.g. ["self-hosted","Windows"].
     runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
@@ -62,11 +78,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Warning "Weights refresh failed"; $global:LASTEXITCODE = 0 }
 
       - name: Stamp build info
-        shell: powershell
-        run: |
-          $info = @{ commit = "$env:GITHUB_SHA".Substring(0, 7); built = [DateTime]::UtcNow.ToString("yyyy-MM-dd") }
-          $info | ConvertTo-Json -Compress | Set-Content -Encoding ascii build_info.json
-          Get-Content build_info.json
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python tools/release.py stamp
 
       - name: Test
         env:
@@ -115,6 +129,7 @@ jobs:
           retention-days: 30
 
   linux:
+    needs: version
     runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
     defaults:
       run:
@@ -138,8 +153,10 @@ jobs:
           ldconfig -p 2>/dev/null | grep -q libluajit-5.1 || sudo -n apt-get install -y -qq libluajit-5.1-2 >/dev/null 2>&1 || echo "LuaJIT not available: PoB engine tests will be skipped"
 
       - name: Build (tests + PyInstaller)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          printf '{"commit": "%s", "built": "%s"}\n' "${GITHUB_SHA::7}" "$(date -u +%F)" > build_info.json
+          python3 tools/release.py stamp
           PYTHON=python3 tools/build_linux.sh
 
       - name: End-to-end test under Xvfb
@@ -181,7 +198,7 @@ jobs:
           rm -rf "$pob"
 
   publish:
-    needs: [windows, linux]
+    needs: [version, windows, linux]
     # a release needs both builds; the visr-dist branch can go out without the Linux one
     if: ${{ always() && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
     runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
@@ -226,23 +243,56 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "push to visr-dist failed ($LASTEXITCODE)" }
 
       - name: GitHub Release (tags only)
-        if: ${{ startsWith(github.ref, 'refs/tags/visr-v') }}
+        if: ${{ needs.version.outputs.version != '' }}
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          NOTES: ${{ needs.version.outputs.notes }}
         run: |
           # REST instead of the gh CLI, which self-hosted runners may not have
           $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"  # the progress bar makes uploads crawl
           $h = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json"; "User-Agent" = "VISR-release" }
           $api = "https://api.github.com/repos/$env:REPO"
-          $notes = "Download **VISR-src.zip** to run from source on Windows or Linux (recommended), **VISR.exe** for Windows with Smart App Control off, or **VISR** for Linux x86-64 (glibc 2.38+). Each file has a .sha256 beside it.`n`nWhat changed: see [CHANGELOG.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/CHANGELOG.md). Install steps: [docs/install.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/docs/install.md)."
-          $body = @{ tag_name = $env:TAG; name = "VISR $($env:TAG -replace '^visr-v','')"; body = $notes } | ConvertTo-Json
-          $rel = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $h -Body $body -ContentType "application/json"
-          $up = $rel.upload_url -replace '\{.*\}$', ''
-          foreach ($f in Get-ChildItem (Join-Path $env:RUNNER_TEMP "visr-dist") -File | Where-Object Name -ne "README.md") {
-            Invoke-RestMethod -Method Post -Uri "$($up)?name=$($f.Name)" -Headers $h -InFile $f.FullName -ContentType "application/octet-stream" | Out-Null
-            "uploaded $($f.Name)"
+          $dir = Join-Path $env:RUNNER_TEMP "visr-dist"
+          $files = "VISR-src.zip", "VISR-src.zip.sha256", "VISR.exe", "VISR.exe.sha256", "VISR", "VISR.sha256"
+          foreach ($f in $files) { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f is missing: no release made" } }
+          $tagged = (Invoke-RestMethod -Uri "$api/commits/tags/$env:TAG" -Headers $h).sha
+          if ($tagged -ne $env:GITHUB_SHA) { throw "$env:TAG now points at $tagged, but this run built $env:GITHUB_SHA" }
+
+          # VISR shows the start of these notes in the HUD, so what changed comes first
+          $notes = "$env:NOTES`n`n### Downloads`n**VISR-src.zip** runs from source on Windows or Linux (recommended), **VISR.exe** is for Windows with Smart App Control off, and **VISR** is for Linux x86-64 (glibc 2.38+). Each file has a .sha256 beside it. Install steps: [docs/install.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/docs/install.md). Earlier changes: [CHANGELOG.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/CHANGELOG.md)."
+          $body = @{ tag_name = $env:TAG; name = "VISR $env:VERSION"; body = $notes; draft = $true } | ConvertTo-Json
+          # as UTF-8 bytes: Windows PowerShell would send a string as Latin-1 and garble the notes
+          $rel = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json; charset=utf-8"
+          try {
+            # An immutable release takes no files once it's published, so they all go in while it's a draft.
+            $up = $rel.upload_url -replace '\{.*\}$', ''
+            foreach ($f in $files) {
+              $path = Join-Path $dir $f
+              $a = Invoke-RestMethod -Method Post -Uri "$($up)?name=$f" -Headers $h -InFile $path -ContentType "application/octet-stream"
+              $sha = "sha256:" + (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
+              if ($a.name -ne $f -or $a.size -ne (Get-Item $path).Length) { throw "$f didn't arrive whole" }
+              if ($a.digest -and $a.digest -ne $sha) { throw "$f arrived with another checksum" }
+              "uploaded $f"
+            }
+            $live = Invoke-RestMethod -Method Patch -Uri "$api/releases/$($rel.id)" -Headers $h -Body '{"draft": false}' -ContentType "application/json"
+          } catch {
+            $why = $_
+            # Remove the unfinished draft so the job can be run again. Look first: a published
+            # release must stay, because GitHub never allows its tag name to be used again.
+            try {
+              if ((Invoke-RestMethod -Uri "$api/releases/$($rel.id)" -Headers $h).draft) {
+                Invoke-RestMethod -Method Delete -Uri "$api/releases/$($rel.id)" -Headers $h | Out-Null
+                "The unfinished draft was deleted."
+              }
+            } catch { Write-Warning "Couldn't clean up the draft release: look on the Releases page" }
+            throw $why
           }
-          "Release: $($rel.html_url)"
+          "Release: $($live.html_url)"
+          if (-not $live.immutable) {
+            throw "Published, but not immutable, so VISR won't offer it as an update. Turn on Settings > General > Releases > Enable release immutability, delete this release (keep the tag), then re-run this job."
+          }

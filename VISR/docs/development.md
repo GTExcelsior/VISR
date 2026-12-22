@@ -30,8 +30,10 @@ python -m pytest -q tests
 | `test_items.py`, `test_tree.py` | Item facts and passive tree from `pob_data.json` |
 | `test_pob_engine.py` | Lua rewriter, the ctypes LuaJIT binding, and the real PoB engine. The engine tests need PoB2 code: set `VISR_POB_SRC` to a PoB2 `src` folder (CI clones one) or have PoB2 installed. They skip without it. |
 | `test_source_mode.py` | Source bundles and updates, first-run package install, tray menu; the Win32 tray and process helpers on Windows |
+| `test_update.py` | The online updater: which releases count, and refusing a bad address, redirect, size, checksum, version or bundle; going back a version. Offline: a stand-in answers for GitHub. |
+| `test_release.py` | The release steps in `tools/release.py`: tag names, tags outside `main`, release notes, the version stamp |
 | `test_portable.py` | Paths and self-update of the frozen builds |
-| `test_app_smoke.py` | Builds the real HUD and drives checks with Claude stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
+| `test_app_smoke.py` | Builds the real HUD and drives checks, updates and Setup with Claude and GitHub stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
 | `tests/e2e/linux_e2e.py` | End to end under Xvfb: a fake game window, a fake `claude`, real hotkeys and clipboard. Runs against the source install or a built binary. |
 
 To get PoB2 code for the engine tests:
@@ -71,17 +73,30 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 
 | Job | What it does |
 |---|---|
+| `version` | On a tag, refuses it unless it's `visr-vX.Y.Z`, its commit is on `main` and `CHANGELOG.md` has notes at the top. Every other job that builds or publishes waits for it. |
 | `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller and `VISR-src.zip` |
 | `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
 | `pob2-patch` | Checks that the optional PoB2 patch still applies to PoB2's dev branch. It doesn't hold back the builds. |
-| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a `visr-v*` tag it also creates a GitHub Release with those files (both builds must pass). |
+| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
 
 How the workflows are kept safe:
 - **Least privilege.** The build and test jobs run code from outside this repository (PoB2's dev branch, PyPI packages), so they get a read-only token and leave no credentials on disk. Only `publish`, which runs none of that code, can write.
 - **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update with a build before merging it.
 - **No pull request triggers.** The workflows run on pushes to `main`, tags, a schedule and on demand.
 
-**Making a release:** add the version's notes to `CHANGELOG.md`, then `git tag visr-v1.0.0 && git push origin visr-v1.0.0`.
+**Before the first release:** turn on Settings → General → Releases → **Enable release immutability**. VISR only installs from immutable releases, and the setting doesn't apply to releases made before it. The repository also has to be public: VISR asks GitHub without signing in, so for a private one it finds no release.
+
+**Making a release:**
+1. Add a `## ` section with the version's notes at the top of `CHANGELOG.md`, and merge it to `main`. The section becomes the release notes. VISR's update view shows the first 1,200 characters, so put the most important change first.
+2. Tag that commit on `main`:
+   ```sh
+   git switch main && git pull
+   git tag visr-v1.0.0 && git push origin visr-v1.0.0
+   ```
+
+The build stamps the version from the tag into `build_info.json` on Windows and Linux, and VISR compares that with the latest release. A published release can't be changed: fix a mistake with a new version. If the release step fails before publishing, it deletes its draft, and you can re-run the job.
+
+The tag check lives in the workflow file of the tagged commit, so it stops mistakes, not someone with write access. Limit who can create `visr-v*` tags with a ruleset (see [Going public](#going-public)).
 
 **Update bundles must install on older builds.** The earliest builds (from before the first public release) refuse an update containing a file name they don't know, so every bundled file must match the old patterns (a test lists them). Give a new rules or knowledge file a `*_rules.md` name, or put it under `docs/`.
 
@@ -91,7 +106,7 @@ Local builds:
 - `tools/build_linux.sh`: the Linux binary.
 - `python tools/make_bundle.py VISR-src.zip`: the source bundle.
 
-`build_info.json` (commit and date) is written by CI and shown in the tray tooltip and update messages.
+`build_info.json` (commit, date and, for a release, version) is written by CI (`tools/release.py stamp`) and shown in the tray tooltip and update messages. Without it, VISR counts as a development copy and doesn't look for updates.
 
 ## Going public
 VISR lives in `GTExcelsior/VISR`, private until it's published. To make it public:
@@ -101,9 +116,9 @@ VISR lives in `GTExcelsior/VISR`, private until it's published. To make it publi
    - **Safest: GitHub-hosted runners** (free for public repositories). Delete the variables `VISR_RUNS_ON` and `VISR_LINUX_RUNS_ON` and remove the runners under Settings → Actions → Runners.
    - **If you keep self-hosted runners:** set Settings → Actions → General → *Approval for running fork pull request workflows from contributors* to **Require approval for all external contributors**, and never approve a run without reading what the pull request changes under `.github/`. Run each runner in a throwaway container or virtual machine that can't reach the rest of your network and holds no credentials. Anyone who can push can run code on those machines, so give write access to no one else.
 4. In Settings → Actions → General, set *Workflow permissions* to **Read repository contents** and leave *Allow GitHub Actions to create and approve pull requests* off. The workflows ask for the write access they need themselves (only the publish job has it).
-5. Turn on secret scanning with push protection and Dependabot alerts (Settings → Security), and add a ruleset for `main` and for `visr-v*` tags that blocks force pushes and deletion.
+5. Turn on secret scanning with push protection and Dependabot alerts (Settings → Security), and add a ruleset for `main` and for `visr-v*` tags that blocks force pushes and deletion. For the tags, also restrict who can create them.
 6. Workflow logs from before the switch become public with it. Delete old runs you don't want read (Actions → a run → ⋯ → Delete workflow run).
-7. Tag `visr-v1.0.0` to publish the first release.
+7. Turn on release immutability, then tag `visr-v1.0.0` to publish the first release (see [Builds and releases](#builds-and-releases)).
 
 ## Price feed
 The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) fetches poe.ninja every hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to a secret gist. VISR never calls poe.ninja itself, which is what poe.ninja asks of desktop apps.

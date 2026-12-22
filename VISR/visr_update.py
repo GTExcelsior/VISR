@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import sys
 import time
 import urllib.error
@@ -49,6 +50,8 @@ NOTES_MAX_CHARS = 1200
 STATE_NAME = "update_state.json"
 PART_NAME = "VISR-download.part"
 TAG_RE = re.compile(r"visr-v(\d{1,5})\.(\d{1,5})\.(\d{1,5})")
+# Where Linux distributions keep the system's trusted certificates (Fedora, Arch/SteamOS and Debian, openSUSE).
+LINUX_CA_FILES = ("/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/ca-bundle.pem")
 VERSION_RE = re.compile(r"(\d{1,5})\.(\d{1,5})\.(\d{1,5})")
 
 
@@ -114,10 +117,21 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def _tls() -> ssl.SSLContext:
+    """Certificates are always checked. The packaged Linux build looks for the system's trusted ones
+    where the distribution it was built on keeps them; elsewhere, use the ones this system has."""
+    ctx, paths = ssl.create_default_context(), ssl.get_default_verify_paths()
+    if sys.platform != "win32" and not paths.cafile and not paths.capath:
+        found = next((f for f in LINUX_CA_FILES if os.path.isfile(f)), None)
+        if found:
+            ctx.load_verify_locations(found)
+    return ctx
+
+
 def _open(url: str, hosts: frozenset[str], accept: str, timeout: float = 20):
     _check_url(url, hosts)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    return urllib.request.build_opener(_Redirects(hosts)).open(req, timeout=timeout)
+    return urllib.request.build_opener(_Redirects(hosts), urllib.request.HTTPSHandler(context=_tls())).open(req, timeout=timeout)
 
 
 # --------------------------------------------------------------------------- finding a release

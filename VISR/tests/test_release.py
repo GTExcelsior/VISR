@@ -1,0 +1,103 @@
+"""Tests for tools/release.py, the release steps of the build workflow, and for the order the
+workflow does them in. Skipped in an unpacked source bundle, which has no tools/."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if not (ROOT / "tools" / "release.py").exists():
+    pytest.skip("no tools/ here", allow_module_level=True)
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+import release  # noqa: E402
+import visr_core as core  # noqa: E402
+import visr_update as up  # noqa: E402
+
+
+def test_version_from_ref():
+    assert release.version_from_ref("refs/tags/visr-v1.20.3") == "1.20.3"
+    assert release.version_from_ref("refs/heads/main") == ""
+    for tag in ("v1.2.3", "visr-v1.2", "visr-v1.2.3-rc1", "visr-v01.2.3", "visr-v1.2.3\n", "visr-v1.2.123456"):
+        with pytest.raises(release.ReleaseError):
+            release.version_from_ref("refs/tags/" + tag)
+    # every tag the workflow accepts is one VISR reads as the same version
+    assert up.TAG_RE.fullmatch("visr-v1.20.3") and up.parse_version("1.20.3") == (1, 20, 3)
+
+
+def test_top_changelog():
+    text = "# Changelog\n\nIntro.\n\n## 2026-12-22\n- new\n### Sub\n- more\n\n## 2026-12-20\n- old\n"
+    assert release.top_changelog(text) == "- new\n### Sub\n- more"
+    assert release.top_changelog(text.replace("\n", "\r\n")) == "- new\n### Sub\n- more"
+    for bad in ("# Changelog\n", "## 2026-12-22\n\n## 2026-12-20\n- old\n", "## x\n" + "a" * 30_000):
+        with pytest.raises(release.ReleaseError):
+            release.top_changelog(bad)
+    assert release.top_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+
+
+def test_check_only_passes_tags_on_main(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *args], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "one")
+    first = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "two")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "-b", "side")
+    git("commit", "-q", "--allow-empty", "-m", "three")
+    side = git("rev-parse", "HEAD")
+    assert release.on_main(first, tmp_path) and not release.on_main(side, tmp_path)
+    with pytest.raises(release.ReleaseError):
+        release.on_main("0" * 40, tmp_path)                     # unknown commit: refused, not guessed
+
+    (tmp_path / "CHANGELOG.md").write_text("## New\n- caf\u00e9\nversion<<x\n", encoding="utf-8")
+    out = tmp_path / "out"
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setattr(release, "on_main", lambda c, repo=tmp_path, real=release.on_main: real(c, repo))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/visr-v1.2.0")
+    monkeypatch.setenv("GITHUB_SHA", side)
+    with pytest.raises(release.ReleaseError, match="isn't on main"):
+        release.main(["check"])
+    assert not out.exists()
+    monkeypatch.setenv("GITHUB_SHA", first)
+    assert release.main(["check"]) == 0
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("version<<END-") and lines[1] == "1.2.0" and lines[2] == lines[0].split("<<")[1]
+    assert lines[4:6] == ["- caf\u00e9", "version<<x"]
+    out.unlink()
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/side")         # an ordinary build: no version
+    monkeypatch.setenv("GITHUB_SHA", side)
+    assert release.main(["check"]) == 0 and out.read_text().splitlines()[1] == ""
+
+
+def test_stamp_reaches_the_bundle_visr_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setenv("GITHUB_SHA", "abcdef0123456789")
+    monkeypatch.setenv("VERSION", "1.2.0")
+    assert release.main(["stamp"]) == 0
+    info = json.loads((tmp_path / "build_info.json").read_text())
+    assert info["commit"] == "abcdef0" and info["version"] == "1.2.0" and len(info["built"]) == 10
+    for name in ("visr.py", "VISR.pyw"):
+        (tmp_path / name).write_text("x")
+    core.make_bundle(tmp_path, tmp_path / "out.zip")
+    assert core.bundle_ok(tmp_path / "out.zip") and up._bundle_version(tmp_path / "out.zip") == "1.2.0"
+    monkeypatch.setenv("VERSION", "")                           # not a release: no version at all
+    release.main(["stamp"])
+    assert "version" not in json.loads((tmp_path / "build_info.json").read_text())
+
+
+def test_workflow_publishes_only_a_complete_draft():
+    wf = ROOT.parent / ".github" / "workflows" / "visr-build.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    assert text.count("tools/release.py stamp") == 2            # Windows and Linux
+    assert text.count("needs: version\n") == 2 and "needs: [version, windows, linux]" in text
+    step = text[text.index("- name: GitHub Release"):]
+    order = [step.index(s) for s in ("draft = $true", "-InFile", '{"draft": false}', "$live.immutable")]
+    assert order == sorted(order)
+    for asset in (up.asset_name(False), up.asset_name(True, "win32"), up.asset_name(True, "linux")):
+        assert f'"{asset}"' in step and f'"{asset}.sha256"' in step

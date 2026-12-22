@@ -1291,18 +1291,19 @@ class App:
             self.update_offer = arg if manual or not arg or arg.version != state.get("skip") else None
             if self.tray:
                 self.tray.update_menu()
-            if manual and arg:
-                self.show_update()
-            elif manual:
-                self.set_body("+ No newer release. You're up to date.")
-            elif self.update_offer:
+            if manual and not self.working:
+                if arg:
+                    self.show_update()
+                else:
+                    self.set_body("+ No newer release. You're up to date.")
+            elif self.update_offer:  # during a check the tray menu and the welcome screen have it
                 log.info("update available: %s", arg.version)
                 if not self.working:
                     self.set_status(f"VISR {arg.version} is out: see the tray icon")
         elif what == "check_failed":
             log.info("update check failed: %s", arg)
             self._online_check_at = now + updates.RETRY_AFTER_S
-            if manual:
+            if manual and not self.working:  # don't write over an answer
                 why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
                 self.set_body(f"- Couldn't check for updates: {why}.\n> Try again later, or look at "
                               f"{updates.RELEASES_PAGE}")
@@ -1341,7 +1342,7 @@ class App:
                         f"{core.build_label()}")
         self.set_verdict("")
         # a leading "-" would be coloured like a downside
-        notes = re.sub(r"^(\s*)[-+~>]\s+", r"\1\u2022 ", rel.notes, flags=re.M) or "No release notes."
+        notes = re.sub(r"^(\s*)[-+~>]\s+", "\\1\u2022 ", rel.notes, flags=re.M) or "No release notes."
         self.set_body(f"{notes}\n\n> VISR downloads it from its GitHub page, checks it against GitHub's checksum and "
                       "restarts. Your files are kept, and you can go back from the tray menu.",
                       [(f"Download and install ({rel.size / 1e6:.1f} MB)", self.download_update),

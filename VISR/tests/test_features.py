@@ -48,10 +48,14 @@ def test_swap_script():
     assert base64.b64decode(enc).decode("utf-16-le") == s
 
 
-def test_build_info():
+def test_build_info(monkeypatch):
     info = core.build_info()
-    assert info["commit"]
-    assert core.build_label().startswith("build ")
+    assert info["commit"] and info["commit"] in core.build_label()   # with or without a version: CI tests both
+    for info, label in (({"commit": "abc1234", "built": "2026-12-14"}, "build abc1234 (2026-12-14)"),
+                        ({"commit": "abc1234", "built": "2026-12-14", "version": "1.2.0"}, "1.2.0 (build abc1234)"),
+                        ({"commit": "dev", "built": ""}, "build dev")):
+        monkeypatch.setattr(core, "build_info", lambda info=info: info)
+        assert core.build_label() == label
 
 
 # --------------------------------------------------------------------------- gem item detection
