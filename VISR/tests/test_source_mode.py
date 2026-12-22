@@ -213,3 +213,9 @@ def test_autostart_command_quotes_each_argument_not_the_whole_line():
     # the exe: one path, quoted once when it has a space
     assert core.autostart_command([r"C:\My Games\VISR.exe"]) == r'"C:\My Games\VISR.exe"'
 
+
+def test_update_from_a_moment_ago_is_found_at_start(tmp_path):
+    new = _bundle(tmp_path / "VISR-new.zip", {"visr.py": "x", "VISR.pyw": "x"})
+    ahead = new.stat().st_mtime - 0.01                 # Windows' clock ticks in steps of about 16 ms
+    assert core.pending_source_update(tmp_path, now=ahead, min_age_s=0) == new
+    assert core.pending_source_update(tmp_path, now=ahead) is None      # while running: maybe still copying
