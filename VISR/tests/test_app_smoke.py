@@ -624,6 +624,7 @@ def test_live_prices_switch(app, monkeypatch, tmp_path):
     import json
     import time
     gets, fail = [], []
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
 
     def refresh(cfg):
         gets.append(core.price_feed_url(cfg))
@@ -647,8 +648,8 @@ def test_live_prices_switch(app, monkeypatch, tmp_path):
         app.open_setup()
         sw = app.setup_win
         if tick_it:
-            next(w for w in sw.win.winfo_children()
-                 if w.winfo_class() == "Checkbutton" and "market prices" in w.cget("text")).invoke()
+            assert sw.prices_box.winfo_y() == sw.update_box.winfo_y()   # one line: low screens have no room for two
+            sw.prices_box.invoke()
         sw.save_and_close()
         app.root.update()
         return json.loads(core.CONFIG_PATH.read_text(encoding="utf-8"))["live_prices"]
@@ -681,8 +682,7 @@ def test_setup_daily_check_box(app, upd):
         app.open_setup()
         sw = app.setup_win
         if bool(sw.update_var.get()) != want:
-            next(w for w in sw.win.winfo_children()
-                 if w.winfo_class() == "Checkbutton" and "once a day" in w.cget("text")).invoke()
+            sw.update_box.invoke()
         sw.save_and_close()
         app.root.update()
         assert json.loads(core.CONFIG_PATH.read_text(encoding="utf-8"))["update_check"] is want
