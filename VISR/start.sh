@@ -21,7 +21,7 @@ if [ -n "$missing" ]; then
   echo "  Fedora: sudo dnf install python3-tkinter luajit    Arch: sudo pacman -S tk luajit"
   exit 1
 fi
-if ! ldconfig -p 2>/dev/null | grep -q 'libluajit-5\.1'; then
+if ! PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null | grep -q 'libluajit-5\.1'; then
   echo "Note: LuaJIT isn't installed, so checks won't include Path of Building's exact numbers."
   echo "      Debian/Ubuntu/Mint: sudo apt install libluajit-5.1-2   Fedora/Arch: install 'luajit'"
 fi
