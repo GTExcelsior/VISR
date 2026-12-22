@@ -22,6 +22,12 @@ on:
 permissions:
   contents: read
 
+# A newer build of a branch cancels the one still running: two merges in a row used to build side by
+# side, and the older one could publish last. Release builds are never cancelled.
+concurrency:
+  group: visr-build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   version:
     # Runs first, so a bad tag stops everything before anything is built or published. On a tag it
@@ -218,7 +224,8 @@ jobs:
     needs: [version, windows, linux]
     # Only main and release tags publish: a build started by hand on another branch just tests it.
     # A release needs both builds; the visr-dist branch can go out without the Linux one.
-    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
+    # Not always(): that would publish from a cancelled build too.
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
     runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
     permissions:
       contents: write   # pushes the visr-dist branch and creates the release
