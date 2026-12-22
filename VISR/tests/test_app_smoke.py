@@ -178,6 +178,15 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     sw.claude_var.set(sys.executable if sys.platform == "win32" else str(fake))
     if sys.platform == "win32":  # the stub is a Python script: run it through python.exe
         monkeypatch.setattr(core, "build_profile_args", lambda exe, cfg: [sys.executable, str(fake)])
+    app.root.update()
+    boxes = lambda: [w for w in (sw.notes, sw.preview) if w.winfo_viewable()]  # noqa: E731
+    assert boxes() == [sw.notes]                               # one box, so it's clear where to paste
+    sw.create_profile()                                        # only the example is in it
+    assert "box above" in sw.profile_status.cget("text")
+    screen = sw.win.winfo_screenheight()
+    low = sw.win.winfo_reqheight() + 160 > screen
+    sw.win.geometry(f"+40+{screen - sw.win.winfo_reqheight() - 90}")  # near the bottom, and it's about to grow
+    app.root.update()
     sw._clear_placeholder()
     sw.notes.insert("1.0", "https://example.com/guide\nLeague start, self-found.")
     sw.create_profile()
@@ -187,6 +196,18 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
         app.root.update()
         _t.sleep(0.05)
     assert "Saved" in sw.profile_status.cget("text"), sw.profile_status.cget("text")
+    app.root.update()
+    assert "Falling Thunder" in sw.preview.get("1.0", "end")
+    if low:                                                    # no room for both: the paste box stays
+        assert boxes() == [sw.notes] and "Open profile" in sw.profile_status.cget("text")
+    else:
+        assert boxes() == [sw.notes, sw.preview]
+        assert sw.notes.winfo_height() >= sw.notes.winfo_reqheight() and sw.preview.winfo_height() > 40
+    save = next(b for f in sw.win.winfo_children() for b in f.winfo_children()
+                if b.winfo_class() in ("Button", "Label") and b.cget("text") == "Save and close")
+    assert save.winfo_viewable() and save.winfo_height() > 10
+    if not low:
+        assert save.winfo_rooty() + save.winfo_height() <= screen, "Save and close is below the screen"
     assert (tmp_path / "character.md").read_text(encoding="utf-8").startswith("# Build profile")
     assert (tmp_path / "character.previous.md").exists()
     assert not core.needs_setup(app.cfg)

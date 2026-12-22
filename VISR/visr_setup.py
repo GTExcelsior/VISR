@@ -110,9 +110,12 @@ class SetupWindow:
         tk.Label(box, text="Claude reads the guides and writes your build profile (character.md). "
                            "VISR uses it, with your PoB save, on every check.",
                  bg=PANEL, fg=DIM, font=self.f_small, anchor="w", justify="left", wraplength=560).pack(fill="x")
+        tk.Label(box, text="Paste your guide links and notes here:", bg=PANEL, fg=TEXT, font=self.f_body,
+                 anchor="w").pack(fill="x", pady=(6, 0))
         self.notes = tk.Text(box, height=7, width=72, bg=BG, fg=TEXT, insertbackground=GOLD, relief="flat",
-                             font=self.f_body, wrap="word", padx=6, pady=6)
-        self.notes.pack(fill="both", expand=True, pady=(6, 4))
+                             font=self.f_body, wrap="word", padx=6, pady=6, highlightthickness=1,
+                             highlightbackground=DIM, highlightcolor=GOLD)
+        self.notes.pack(fill="both", expand=True, pady=(2, 4))
         saved = self.cfg.get("profile_sources") or ""
         if saved:
             self.notes.insert("1.0", saved)
@@ -125,20 +128,26 @@ class SetupWindow:
         self.make_btn = self._button(btns, "Create build profile", self.create_profile)
         self.make_btn.pack(side="left")
         self._button(btns, "Open profile", lambda: self._open(core.CHARACTER_PATH)).pack(side="left", padx=6)
-        self.profile_status = tk.Label(btns, text="", bg=PANEL, fg=DIM, font=self.f_small, anchor="w")
+        self.profile_status = tk.Label(btns, text="", bg=PANEL, fg=DIM, font=self.f_small, anchor="w",
+                                       justify="left", wraplength=380)
         self.profile_status.pack(side="left", padx=8)
-        self.preview = tk.Text(box, height=10, width=72, bg=BG, fg=DIM, relief="flat", font=self.f_small,
-                               wrap="word", padx=6, pady=6, state="disabled")
-        self.preview.pack(fill="both", expand=True, pady=(6, 0))
+        # Claude's answer. Hidden until there is one: an empty box here looks like the place to paste.
+        self.result = tk.Frame(box, bg=PANEL)
+        tk.Label(self.result, text="Your build profile, written by Claude (to change it, press Open profile):",
+                 bg=PANEL, fg=TEXT, font=self.f_body, anchor="w").pack(fill="x", pady=(6, 0))
+        self.preview = tk.Text(self.result, height=10, width=72, bg=BG, fg=DIM, relief="flat", font=self.f_small,
+                               wrap="word", padx=6, pady=6, highlightthickness=0, state="disabled")
+        self.preview.pack(fill="both", expand=True, pady=(2, 0))
 
         self.update_var = tk.BooleanVar(master=w, value=bool(self.cfg.get("update_check")))
         tk.Checkbutton(w, text="Check GitHub once a day for a new VISR version (you decide whether to install it)",
                        variable=self.update_var, bg=BG, fg=TEXT, activebackground=BG, activeforeground=GOLD,
                        selectcolor=PANEL, highlightthickness=0, bd=0, font=self.f_small,
-                       anchor="w").pack(fill="x", padx=12, pady=(4, 0))
+                       anchor="w").pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
 
+        # Packed before the boxes: on a low screen those shrink, and Save and close stays visible.
         foot = tk.Frame(w, bg=BG)
-        foot.pack(fill="x", padx=12, pady=10)
+        foot.pack(side="bottom", before=w.pack_slaves()[0], fill="x", padx=12, pady=10)
         self._button(foot, "Save and close", self.save_and_close).pack(side="right")
         tk.Label(foot, text="You can reopen this from the Setup button on the HUD or the tray icon.",
                  bg=BG, fg=DIM, font=self.f_small).pack(side="left")
@@ -297,7 +306,7 @@ class SetupWindow:
             self._set(self.profile_status, "Set up the Claude CLI first (step 1).", False)
             return
         if not text:
-            self._set(self.profile_status, "Paste at least one guide link or a few lines about your build.", False)
+            self._set(self.profile_status, "Paste a guide link into the box above first, or type a few lines.", False)
             return
         cfg = self._current_cfg()
         build = core.find_pob_build(cfg)
@@ -328,6 +337,22 @@ class SetupWindow:
         p.insert("1.0", text)
         p.see("end")
         p.configure(state="disabled")
+        if text and not self.result.winfo_manager():
+            self._show_result()
+
+    def _show_result(self):
+        """Show Claude's profile under the buttons, with Save and close still on the screen. The
+        window moves up or the preview shrinks; on a screen too low for both it stays hidden."""
+        w = self.win
+        w.update_idletasks()
+        room = w.winfo_screenheight() - 80  # 80: title bar and taskbar
+        if w.winfo_reqheight() + 80 > room:
+            return
+        self.result.pack(fill="both", expand=True)
+        w.update_idletasks()
+        height = min(w.winfo_reqheight(), room)
+        if height < w.winfo_reqheight() or w.winfo_y() > room - height:
+            w.geometry(f"{w.winfo_reqwidth()}x{height}+{w.winfo_x()}+{max(0, min(w.winfo_y(), room - height))}")
 
     def _pump(self):
         try:
@@ -372,7 +397,7 @@ class SetupWindow:
                 self.cfg["setup_done"] = True
                 core.save_config(self.cfg)
                 secs = time.time() - getattr(self, "started", time.time())
-                self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Edit it any time.", True)
+                self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Press Open profile to read or edit it.", True)
                 self._show_preview(path.read_text(encoding="utf-8"))
             else:
                 detail = core.redact_secrets(err or "").strip().splitlines()[-1:] or [""]
