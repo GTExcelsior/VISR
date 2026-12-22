@@ -69,9 +69,9 @@ def test_stale_save_warning():
     pob = {"level": 40, "mtime": 1000.0, "res_penalty": -20, "quests": {}}
     state = {"char_level": 40, "log_mtime": 1000.0 + 3 * 3600, "levels": {}, "areas_seen": []}
     assert core.stale_save_hours(state, pob) == 3
-    assert any("played about 3 h" in w for w in core.sync_warnings(state, pob, []))
+    assert any("played since your last PoB save" in w for w in core.sync_warnings(state, pob, []))
     assert core.stale_save_hours(dict(state, log_mtime=1000.0 + 3600), pob) is None
-    assert not any("played about" in w for w in core.sync_warnings(state, dict(pob, swaps=[{}]), []))
+    assert not any("played since" in w for w in core.sync_warnings(state, dict(pob, swaps=[{}]), []))
 
 
 def test_game_title_must_match_exactly():
