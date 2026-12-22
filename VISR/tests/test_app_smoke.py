@@ -200,6 +200,42 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     assert _json.loads((tmp_path / "config.json").read_text())["profile_sources"].startswith("https://example.com")
 
 
+def test_setup_pob_row_follows_the_engine(app, tmp_path, monkeypatch):
+    import types
+    import visr_lua
+    monkeypatch.setattr(visr_lua, "load_library", lambda _c: (None, "lua51.dll"))
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    (tmp_path / "Modules").mkdir()
+    (tmp_path / "Launch.lua").write_text("")
+    (tmp_path / "Modules" / "Calcs.lua").write_text("")
+    monkeypatch.setitem(app.cfg, "pob_install_dir", str(tmp_path))
+    monkeypatch.setitem(app.cfg, "setup_done", True)
+    monkeypatch.setattr(app, "engine", types.SimpleNamespace(state="starting", install=tmp_path, error=""))
+    restarts = []
+    monkeypatch.setattr(app, "restart_engine", lambda: restarts.append(1))
+
+    def row(expected):
+        import time
+        end = time.time() + 5
+        while time.time() < end and expected not in app.setup_win.engine_status.cget("text"):
+            app.root.update()
+            time.sleep(0.02)
+        return app.setup_win.engine_status.cget("text")
+    if app.setup_win:
+        app.setup_win.close()                                  # opened by itself at the first start
+    app.open_setup()
+    assert "Starting..." in row("Starting...")
+    app.engine.state = "ready"                                 # nobody clicks anything
+    assert row("Ready").startswith("Ready")
+    app.setup_win.save_and_close()
+    assert not restarts                                        # already running from this folder
+    app.engine.state, app.engine.install = "failed", None      # VISR started before PoB was installed
+    app.open_setup()
+    assert "Save and close to start it" in row("Save and close")
+    app.setup_win.save_and_close()
+    assert restarts == [1]
+
+
 def test_pob_numbers_in_prompt(app):
     class FakeEngine:
         state, error = "ready", ""

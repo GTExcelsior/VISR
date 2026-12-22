@@ -350,6 +350,42 @@ def test_windows_wait_and_spawn():
     assert time.time() - t0 < 5 and p.poll() is not None
 
 
+def test_setup_says_what_the_pob_engine_is_doing(tmp_path, monkeypatch):
+    import types
+    import visr_lua
+    import visr_setup
+    monkeypatch.setattr(visr_lua, "load_library", lambda _c: (None, "lua51.dll"))
+    dirs = []
+    for n in ("a", "b"):
+        (tmp_path / n / "Modules").mkdir(parents=True)
+        (tmp_path / n / "Launch.lua").write_text("")
+        (tmp_path / n / "Modules" / "Calcs.lua").write_text("")
+        dirs.append(tmp_path / n)
+    cfg = {"pob_install_dir": str(dirs[0])}
+
+    def row(state, install, cfg=cfg):
+        e = types.SimpleNamespace(state=state, install=install, error="boom")
+        good, text = visr_setup.engine_status(cfg, e)
+        return good, text, visr_setup.needs_restart(cfg, e)
+    good, text, restart = row("off", None)              # Setup opens before the engine's first start
+    assert good is None and text.endswith("Starting...") and not restart
+    good, text, restart = row("starting", dirs[0])
+    assert good is None and text.endswith("Starting...") and not restart
+    good, text, restart = row("ready", dirs[0])
+    assert good is True and text.startswith("Ready") and not restart
+    good, text, restart = row("failed", dirs[0])
+    assert good is False and "boom" in text and restart  # Save tries again
+    good, text, restart = row("failed", None)            # PoB was installed after VISR started
+    assert good is None and "Save and close to start it" in text and restart
+    good, text, restart = row("ready", dirs[1])          # another folder was picked
+    assert good is None and "Save and close to start it" in text and restart
+    good, text, restart = row("ready", dirs[0], {"pob_install_dir": str(tmp_path / "gone")})
+    if "Not found" in text:                              # (unless this computer has its own PoB)
+        assert good is False and restart
+    good, text, restart = row("off", None, {**cfg, "pob_engine": False})
+    assert good is None and "Turned off" in text and not restart
+
+
 def test_setup_engine_status(tmp_path):
     import visr_setup
     good, text = visr_setup.engine_status({"pob_install_dir": str(tmp_path / "nope")}, None)
