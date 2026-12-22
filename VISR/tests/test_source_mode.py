@@ -219,3 +219,28 @@ def test_update_from_a_moment_ago_is_found_at_start(tmp_path):
     ahead = new.stat().st_mtime - 0.01                 # Windows' clock ticks in steps of about 16 ms
     assert core.pending_source_update(tmp_path, now=ahead, min_age_s=0) == new
     assert core.pending_source_update(tmp_path, now=ahead) is None      # while running: maybe still copying
+
+
+def test_bundle_made_on_windows_starts_on_linux(tmp_path):
+    """Release zips are packed on Windows, where git checks files out with CRLF line endings. The
+    1.0.0 and 1.0.1 ones kept them, so ./start.sh stopped with "env: 'bash\\r': No such file"."""
+    import subprocess
+    src = tmp_path / "checkout"
+    for n in core.bundle_files(ROOT):
+        data = (ROOT / n).read_bytes()
+        if b"\0" not in data:
+            data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        (src / n).parent.mkdir(parents=True, exist_ok=True)
+        (src / n).write_bytes(data)
+    names = core.make_bundle(src, tmp_path / "b.zip")
+    with zipfile.ZipFile(tmp_path / "b.zip") as z:
+        assert z.read("start.sh").startswith(b"#!/usr/bin/env bash\n")
+        assert [n for n in names if b"\r\n" in z.read(n) and b"\0" not in z.read(n)] == []
+        assert z.read("assets/visr.ico") == (ROOT / "assets" / "visr.ico").read_bytes()   # not text: untouched
+        z.extractall(tmp_path / "app")
+    if sys.platform != "win32":
+        sh = tmp_path / "app" / "start.sh"
+        sh.chmod(0o755)
+        r = subprocess.run([str(sh)], env={"PATH": os.environ["PATH"], "PYTHON": "no-such-python"},
+                           capture_output=True, text=True)
+        assert r.returncode == 1 and "Python 3 not found" in r.stdout              # the script itself runs

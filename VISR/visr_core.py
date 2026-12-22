@@ -266,7 +266,10 @@ def make_bundle(root: Path, out: Path) -> list[str]:
             info.create_system = 3  # "made on Unix", or unzip ignores the permissions below
             info.external_attr = (0o100755 if n.endswith(".sh") else 0o100644) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, (root / n).read_bytes())
+            data = (root / n).read_bytes()
+            if b"\0" not in data:  # text: a Windows checkout has CRLF, and Linux can't run start.sh with it
+                data = data.replace(b"\r\n", b"\n")
+            z.writestr(info, data)
     return names
 
 
