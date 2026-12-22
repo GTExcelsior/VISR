@@ -13,6 +13,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Setup makes it clear where to paste your build.** The paste box has a label and an outline, and the second box, which only shows Claude's finished profile, stays hidden until there is one.
 - **Check again on the start screen.** After you fix something in Path of Building, click it and the notices that no longer apply go away. A new save is also noticed by itself within about 30 seconds, and clicking the **V I S R** title brings the start screen back.
 - **The old-save notice no longer claims hours played.** "You've played about 20 h" was really the clock time since your save, breaks included. It now says how old the save is.
+- **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default) and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version or any other setup. The start screen shows how old they are, and Claude is told when they're too old to trust. If you already use your own `prices_url`, it keeps working; it now also refreshes while you play, not only when you press F2 or F3.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**

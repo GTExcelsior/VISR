@@ -37,7 +37,7 @@ When running from source, these are installed from PyPI and are not part of VISR
 
 ## Services
 - **[Claude Code](https://docs.claude.com/en/docs/claude-code)** by Anthropic, used through each player's own account and subject to Anthropic's terms.
-- **[poe.ninja](https://poe.ninja)** market data, fetched by each user's own optional price feed, not by VISR itself.
+- **[poe.ninja](https://poe.ninja)** market data, collected by VISR's price feed job and published on the `visr-data` branch. The app itself doesn't call poe.ninja.
 
 ## Name
 "VISR" refers to the *Visual Intelligence System, Reconnaissance* in *Halo 3: ODST*. Halo is a trademark of Microsoft. VISR is a fan project, not affiliated with or endorsed by Microsoft.

@@ -139,11 +139,20 @@ class SetupWindow:
                                wrap="word", padx=6, pady=6, highlightthickness=0, state="disabled")
         self.preview.pack(fill="both", expand=True, pady=(2, 0))
 
+        # Side by side: on a low screen a second line would push the paste box out of the window.
+        ticks = tk.Frame(w, bg=BG)
+        ticks.pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
         self.update_var = tk.BooleanVar(master=w, value=bool(self.cfg.get("update_check")))
-        tk.Checkbutton(w, text="Check GitHub once a day for a new VISR version (you decide whether to install it)",
-                       variable=self.update_var, bg=BG, fg=TEXT, activebackground=BG, activeforeground=GOLD,
-                       selectcolor=PANEL, highlightthickness=0, bd=0, font=self.f_small,
-                       anchor="w").pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
+        self.prices_var = tk.BooleanVar(master=w, value=bool(core.price_feed_url(self.cfg)))
+
+        def tick(text, var):
+            c = tk.Checkbutton(ticks, text=text, variable=var, bg=BG, fg=TEXT, activebackground=BG,
+                               activeforeground=GOLD, selectcolor=PANEL, highlightthickness=0, bd=0,
+                               font=self.f_small, anchor="w")
+            c.pack(side="left", padx=(0, 14))
+            return c
+        self.prices_box = tick("Use live market prices (small hourly download)", self.prices_var)
+        self.update_box = tick("Check once a day for a new version (you install it)", self.update_var)
 
         # Packed before the boxes: on a low screen those shrink, and Save and close stays visible.
         foot = tk.Frame(w, bg=BG)
@@ -416,6 +425,8 @@ class SetupWindow:
         self.cfg["setup_done"] = True
         if bool(self.update_var.get()) != bool(self.cfg.get("update_check")):
             self.app.set_daily_updates(bool(self.update_var.get()))
+        if bool(self.prices_var.get()) != bool(core.price_feed_url(self.cfg)):
+            self.app.set_live_prices(bool(self.prices_var.get()))
         core.save_config(self.cfg)
         self.close()
 

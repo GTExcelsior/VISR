@@ -5,6 +5,8 @@ backend: once an hour it fetches PoE2 economy data, compacts it to {name: value}
 writes prices.json, which the workflow publishes for VISR to read.
 
 Usage: python fetch_prices.py out.json [league-name-or-id]
+       python fetch_prices.py --due <published prices.json address> <minutes>
+           prints due=true when the published prices are older than that (or missing)
 """
 from __future__ import annotations
 
@@ -51,7 +53,22 @@ def item_names(core: dict) -> dict[str, str]:
     return out
 
 
+def due(url: str, minutes: float) -> bool:
+    """GitHub skips many scheduled runs, so the job is tried more often than it needs to run."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            updated = float(json.loads(r.read().decode("utf-8"))["updated"])
+    except Exception as exc:  # nothing published yet, or unreadable: make a new one
+        print(f"no published prices to go by: {exc}", file=sys.stderr)
+        return True
+    return time.time() - updated >= 60 * minutes
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["--due"]:
+        print("due=" + ("true" if due(sys.argv[2], float(sys.argv[3])) else "false"))
+        return 0
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out_path = args[0]
     wanted = args[1] if len(args) > 1 and args[1] else None
@@ -110,7 +127,10 @@ def main() -> int:
     print(f"league={feed['league']} unit={feed['unit']} rates={rates} entries={len(prices)}")
     for k in list(prices)[:5]:
         print("  sample:", k, prices[k])
-    return 0 if prices else 1
+    if not any(p["c"] == "Currency" for p in prices.values()):
+        print("no currency prices: not publishing this one, the last good feed stays")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
