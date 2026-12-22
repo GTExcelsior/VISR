@@ -35,6 +35,7 @@ python -m pytest -q tests
 | `test_portable.py` | Paths and self-update of the frozen builds |
 | `test_app_smoke.py` | Builds the real HUD and drives checks, updates and Setup with Claude and GitHub stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
 | `tests/e2e/linux_e2e.py` | End to end under Xvfb: a fake game window, a fake `claude`, real hotkeys and clipboard. Runs against the source install or a built binary. |
+| `tests/e2e/windows_start.py`, `test_windows_start.py` | Starts the built `VISR.exe` in an empty folder: the window must open and it must keep running without errors in `visr.log`. The second file tests that check with stand-in programs. |
 
 To get PoB2 code for the engine tests:
 ```sh
@@ -74,14 +75,14 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 | Job | What it does |
 |---|---|
 | `version` | On a tag, refuses it unless it's `visr-vX.Y.Z`, its commit is on `main` and `CHANGELOG.md` has notes at the top. Every other job that builds or publishes waits for it. |
-| `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller and `VISR-src.zip` |
+| `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller, starts it to see that its window opens and it keeps running, and makes `VISR-src.zip` |
 | `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
 | `pob2-patch` | Applies the optional PoB2 patch to PoB2's dev branch and runs its tests. It doesn't hold back the builds. |
-| `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
+| `publish` | Only on `main` and release tags. Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
 
 How the workflows are kept safe:
 - **Least privilege.** The build and test jobs run code from outside this repository (PoB2's dev branch, PyPI packages), so they get a read-only token and leave no credentials on disk. Only `publish`, which runs none of that code, can write.
-- **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update with a build before merging it.
+- **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update before merging it: Actions → **VISR build** → **Run workflow**, and pick its branch. A build of another branch only tests, it publishes nothing.
 - **No pull request triggers.** The workflows run on pushes to `main`, tags, a schedule and on demand.
 
 **Before the first release:** turn on Settings → General → Releases → **Enable release immutability**. VISR only installs from immutable releases, and the setting doesn't apply to releases made before it. The repository also has to be public: VISR asks GitHub without signing in, so for a private one it finds no release.

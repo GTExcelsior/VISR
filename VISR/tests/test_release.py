@@ -101,3 +101,16 @@ def test_workflow_publishes_only_a_complete_draft():
     assert order == sorted(order)
     for asset in (up.asset_name(False), up.asset_name(True, "win32"), up.asset_name(True, "linux")):
         assert f'"{asset}"' in step and f'"{asset}.sha256"' in step
+
+
+def test_workflow_starts_the_exe_and_publishes_only_from_main_or_a_tag():
+    wf = ROOT.parent / ".github" / "workflows" / "visr-build.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    order = [text.index(s) for s in ("pyinstaller --noconfirm", "tests/e2e/windows_start.py dist/VISR.exe",
+                                     "name: VISR-windows")]
+    assert order == sorted(order)                               # started before it's handed on
+    publish = text[text.index("\n  publish:"):]
+    cond = next(line for line in publish.splitlines() if line.strip().startswith("if:"))
+    assert "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&" in cond
