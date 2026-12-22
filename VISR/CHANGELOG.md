@@ -6,6 +6,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **`visr.log` no longer shows your user name.** Your own folder is written as `~` in file paths, so the log is safer to send when you ask for help.
 - **The first start from source shows what it's doing.** A small window says that VISR is installing its packages, where before nothing happened for up to a minute. Starting VISR again in the meantime waits for that install; it used to run a second one at the same time.
 - **Linux:** `start.sh` repairs its private Python environment when setting it up was cut off, or when a system upgrade replaced Python. Before, you had to delete `.venv` yourself.
+- **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**

@@ -57,6 +57,25 @@ def test_window_starts_fully_on_screen(app):
     assert app.first_right_edge <= app.root.winfo_screenwidth() - margin
 
 
+def test_window_never_takes_focus_on_windows(app):
+    """Setting the opacity made Tk drop these styles, so a click on VISR took the keyboard from the game."""
+    if sys.platform != "win32":
+        pytest.skip("Win32 window styles")
+    import visr_win
+    app.root.update()
+    hwnd = visr_win.user32.GetParent(app.root.winfo_id())
+    wanted = {"NOACTIVATE": 0x08000000, "TOOLWINDOW": 0x80, "TOPMOST": 0x8, "LAYERED (opacity)": 0x80000}
+
+    def missing():
+        style = visr_win._get_long(hwnd, -20)
+        return [name for name, bit in wanted.items() if not style & bit]
+    assert not missing()
+    app.hide()
+    app.show()
+    app.root.update()
+    assert not missing()                         # and it stays that way
+
+
 def test_welcome_and_gem_check(app):
     app._show_welcome()
     app.root.update()

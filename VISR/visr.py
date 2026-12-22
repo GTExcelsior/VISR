@@ -110,6 +110,7 @@ class App:
         else:
             self.root.bind("<Configure>", self._reclip)
         self._apply_opacity()
+        make_overlay_window(self.root)  # again: on Windows, setting the opacity makes Tk drop these styles
         self.root.update_idletasks()  # only now is the real width known; placing it earlier ran off screen
         self._place()
         self._register_hotkeys()
