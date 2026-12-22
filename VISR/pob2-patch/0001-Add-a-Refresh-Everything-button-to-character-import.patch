@@ -1,6 +1,6 @@
-From dc9e5006461df0d64eacdf5b6b872b7d6da0485f Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 18 Dec 2026 00:54:00 +0000
+Date: Tue, 22 Dec 2026 20:46:42 +0000
 Subject: [PATCH] Add a Refresh Everything button to character import
 
 One click downloads the selected character once, imports the passive tree,
@@ -8,27 +8,27 @@ jewels, items and skills from that single response, then saves the build
 once it has recalculated. The code lives in Modules/ImportRefreshAll.lua
 with a one-line hook in Classes/ImportTab.lua.
 
-Importing the passive tree also overwrote Configuration settings made by
-hand: the quest rewards (taken from the API's quest stats, which leave
-most of them out) and the resistance penalty (estimated from passive
-points). The module now keeps hand-set quest rewards and the penalty
-through every passive tree import, from this button and PoB's own ones.
+Importing the passive tree also dropped quest rewards allocated by hand
+on the tree when the import didn't include them, and overwrote the
+resistance penalty set in Configuration (estimated from passive points).
+The module now keeps both through every passive tree import, from this
+button and PoB's own ones.
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
- spec/System/TestImportRefreshAll_spec.lua | 371 ++++++++++++++++++++++
+ spec/System/TestImportRefreshAll_spec.lua | 400 ++++++++++++++++++++++
  src/Classes/ImportTab.lua                 |   2 +
- src/Modules/ImportRefreshAll.lua          | 203 ++++++++++++
- 3 files changed, 576 insertions(+)
+ src/Modules/ImportRefreshAll.lua          | 217 ++++++++++++
+ 3 files changed, 619 insertions(+)
  create mode 100644 spec/System/TestImportRefreshAll_spec.lua
  create mode 100644 src/Modules/ImportRefreshAll.lua
 
 diff --git a/spec/System/TestImportRefreshAll_spec.lua b/spec/System/TestImportRefreshAll_spec.lua
 new file mode 100644
-index 0000000..2697724
+index 0000000..83c8ec6
 --- /dev/null
 +++ b/spec/System/TestImportRefreshAll_spec.lua
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,400 @@
 +describe("ImportTab Refresh Everything", function()
 +	local dkjson = require("dkjson")
 +	local originalDownloadCharacter
@@ -63,7 +63,7 @@ index 0000000..2697724
 +		return importTab
 +	end
 +
-+	local function characterBody(name, passiveHashes)
++	local function characterBody(name, passiveHashes, skillOverrides)
 +		return dkjson.encode({ character = {
 +			name = name,
 +			class = "Monk3",
@@ -77,7 +77,7 @@ index 0000000..2697724
 +			passives = {
 +				hashes = passiveHashes or { },
 +				specialisations = { },
-+				skill_overrides = { },
++				skill_overrides = skillOverrides or { },
 +				jewel_data = { },
 +				quest_stats = { },
 +			},
@@ -196,29 +196,35 @@ index 0000000..2697724
 +		closePopups()
 +	end)
 +
-+	-- One quest reward of each kind that Configuration offers: a tick box and a list of options.
-+	local function questVars()
-+		local tick, choice
-+		for _, quest in ipairs(data.questRewards) do
-+			if quest.useConfig == true then
-+				local var = "quest" .. quest.Description .. quest.Area .. quest.Info
-+				if quest.Stat and not tick then
-+					tick = var
-+				elseif quest.Options and not choice then
-+					choice = { var = var, option = quest.Options[1] }
-+				end
++	-- One quest reward node of each kind: a plain one, and one with a choice of options.
++	local function questNodes()
++		local plain, choice
++		for id, node in pairs(build.spec.nodes) do
++			if node.isQuestReward and node.isMultipleChoiceVariant then
++				choice = choice or id
++			elseif node.isQuestReward then
++				plain = plain or id
 +			end
 +		end
-+		return tick, choice
++		return plain, choice
++	end
++
++	-- The second option, so that PoB's default (the first) can't pass by luck.
++	local function allocateRewards()
++		local plain, choice = questNodes()
++		assert.is_not_nil(plain)
++		assert.is_not_nil(choice)
++		local spec = build.spec
++		spec:AllocNode(spec.nodes[plain])
++		local effectId = spec.tree.nodes[choice].options[2].effectId
++		assert.True(spec:SwitchVariantNode(choice, effectId))
++		spec:AllocNode(spec.nodes[choice])
++		return plain, choice, effectId
 +	end
 +
 +	it("keeps quest rewards and the resistance penalty set by hand", function()
-+		local tick, choice = questVars()
-+		assert.is_not_nil(tick)
-+		assert.is_not_nil(choice)
++		local plain, choice, effectId = allocateRewards()
 +		local configTab = build.configTab
-+		configTab.input[tick] = true
-+		configTab.input[choice.var] = choice.option
 +		configTab.input.resistancePenalty = -40
 +		local importTab = selectCharacter("RefreshTest")
 +		main.api.DownloadCharacter = function(_, _realm, name, callback)
@@ -228,17 +234,18 @@ index 0000000..2697724
 +		importTab.controls.charImportRefreshAll.onClick()
 +		runCallback("OnFrame")
 +
-+		assert.True(configTab.input[tick])
-+		assert.are.equals(choice.option, configTab.input[choice.var])
++		assert.True(build.spec.nodes[plain].alloc)
++		assert.True(build.spec.nodes[choice].alloc)
++		assert.is_not_nil(build.spec.allocNodes[choice])
++		assert.are.equals(effectId, build.spec.hashOverrides[choice].variantEffectId)
 +		assert.are.equals(-40, configTab.input.resistancePenalty)
 +		assert.are.equals(-40, configTab.varControls.resistancePenalty:GetSelValueByKey("val"))
 +		closePopups()
 +	end)
 +
 +	it("keeps them through PoB's own passive tree import too", function()
-+		local tick = questVars()
++		local plain, choice = allocateRewards()
 +		local configTab = build.configTab
-+		configTab.input[tick] = true
 +		configTab.input.resistancePenalty = -30
 +		local importTab = selectCharacter("RefreshTest")
 +		main.api.DownloadCharacter = function(_, _realm, name, callback)
@@ -248,15 +255,31 @@ index 0000000..2697724
 +		importTab:DownloadPassiveTree()
 +		runCallback("OnFrame")
 +
-+		assert.True(configTab.input[tick])
++		assert.True(build.spec.nodes[plain].alloc)
++		assert.True(build.spec.nodes[choice].alloc)
 +		assert.are.equals(-30, configTab.input.resistancePenalty)
 +		closePopups()
 +	end)
 +
++	it("takes the import's option for a reward it includes", function()
++		local _, choice = allocateRewards()
++		local first = build.spec.tree.nodes[choice].options[1]
++		local importTab = selectCharacter("RefreshTest")
++		main.api.DownloadCharacter = function(_, _realm, name, callback)
++			callback(characterBody(name, { choice }, { [tostring(choice)] = { name = first.dn } }))
++		end
++
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++
++		assert.True(build.spec.nodes[choice].alloc)
++		assert.are.equals(first.effectId, build.spec.hashOverrides[choice].variantEffectId)
++		closePopups()
++	end)
++
 +	it("still takes the import's values where nothing was set by hand", function()
-+		local tick = questVars()
++		local plain, choice = questNodes()
 +		local configTab = build.configTab
-+		configTab.input[tick] = nil
 +		configTab.input.resistancePenalty = nil
 +		local importTab = selectCharacter("RefreshTest")
 +		main.api.DownloadCharacter = function(_, _realm, name, callback)
@@ -266,10 +289,16 @@ index 0000000..2697724
 +		importTab.controls.charImportRefreshAll.onClick()
 +		runCallback("OnFrame")
 +
-+		assert.False(configTab.input[tick])
-+		-- PoB's own estimate of the penalty stays in place.
-+		assert.is_nil(configTab.input.resistancePenalty)
-+		assert.is_not_nil(configTab.varControls.resistancePenalty:GetSelValueByKey("val"))
++		assert.is_nil(build.spec.allocNodes[plain])
++		assert.is_nil(build.spec.allocNodes[choice])
++		-- PoB's own estimate of the penalty stays in place, and the next import can change it.
++		assert.are.equals(0, configTab.input.resistancePenalty)
++		local estimate = build.EstimatePlayerProgress
++		build.EstimatePlayerProgress = function(self) self.Act = 3 end
++		importTab.controls.charImportRefreshAll.onClick()
++		runCallback("OnFrame")
++		build.EstimatePlayerProgress = estimate
++		assert.are.equals(-20, configTab.input.resistancePenalty)
 +		closePopups()
 +	end)
 +
@@ -401,7 +430,7 @@ index 0000000..2697724
 +	end)
 +end)
 diff --git a/src/Classes/ImportTab.lua b/src/Classes/ImportTab.lua
-index 3cc77af..8974ff9 100644
+index 631cc47..c3c63c4 100644
 --- a/src/Classes/ImportTab.lua
 +++ b/src/Classes/ImportTab.lua
 @@ -128,6 +128,8 @@ function ImportTabClass:ImportTab(build)
@@ -415,17 +444,17 @@ index 3cc77af..8974ff9 100644
  	self.controls.sectionBuild = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionCharImport, "BOTTOMLEFT", true }, { 0, 18, 650, 182 }, "Build Sharing")
 diff --git a/src/Modules/ImportRefreshAll.lua b/src/Modules/ImportRefreshAll.lua
 new file mode 100644
-index 0000000..9c653fd
+index 0000000..0e96c46
 --- /dev/null
 +++ b/src/Modules/ImportRefreshAll.lua
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,217 @@
 +-- Path of Building
 +--
 +-- Module: Import Refresh All
 +-- Adds a "Refresh Everything" button to the Character Import section of the Import/Export tab.
 +-- One click downloads the selected character once, imports the passive tree, jewels, items
 +-- and skills from that single response, then saves the build. Every passive tree import also
-+-- keeps the quest rewards and resistance penalty set by hand in Configuration. VISR, a companion
++-- keeps the quest rewards allocated on the tree and the resistance penalty set by hand. VISR, a companion
 +-- overlay, can ask for the same refresh when the game log shows the character has levelled.
 +--
 +-- Fork-only code: kept in its own file, with a one-line hook in Classes/ImportTab.lua, so it
@@ -467,41 +496,48 @@ index 0000000..9c653fd
 +	end
 +end
 +
-+-- A character import also rewrites two kinds of Configuration settings, losing what was set by hand:
-+-- the quest rewards (from the API's quest stats, which leave most of them out) and the elemental
-+-- resistance penalty (estimated from passive points). Keep the hand-set values through every import
-+-- of the passive tree, from this button and from PoB's own ones.
-+local function keptConfig(configTab)
-+	local kept = { }
-+	for var, value in pairs(configTab.input) do
-+		if var == "resistancePenalty" or var:match("^quest") then
-+			kept[var] = value
++-- Importing the passive tree clears it first, losing quest rewards allocated by hand that the import
++-- doesn't include, and sets the elemental resistance penalty from an estimate. Keep both through every
++-- import of the passive tree, from this button and from PoB's own ones.
++local function allocatedRewards(spec)
++	local rewards = { }
++	for id, node in pairs(spec.allocNodes) do
++		if node.isQuestReward then
++			-- Only the override knows which option was chosen.
++			local override = spec.hashOverrides[id]
++			rewards[id] = override and override.variantEffectId or false
 +		end
 +	end
-+	return kept
++	return rewards
 +end
 +
-+local function restoreConfig(build, kept)
-+	local configTab = build.configTab
++local function restoreRewards(build, rewards)
++	local spec = build.spec
 +	local changed = false
-+	for var, value in pairs(kept) do
-+		local now = configTab.input[var]
-+		local restore
-+		if var == "resistancePenalty" then
-+			restore = now ~= value
-+		elseif value == true then
-+			-- A reward ticked by hand stays ticked; the import may still tick more.
-+			restore = now ~= true
-+		elseif type(value) == "string" and value ~= "None" then
-+			-- A chosen reward option stays chosen unless the import found one itself.
-+			restore = now == nil or now == "None" or now == configTab:GetDefaultState(var)
-+		end
-+		if restore then
-+			configTab.input[var] = value
++	for id, effectId in pairs(rewards) do
++		local node = spec.nodes[id]
++		-- A reward the import has itself stays as imported, with the option it chose.
++		if node and node.isQuestReward and not node.alloc then
++			if effectId then
++				spec:SwitchVariantNode(id, effectId)
++			end
++			node.alloc = true
++			node.allocMode = 0
++			spec.allocNodes[id] = node
 +			changed = true
 +		end
 +	end
 +	if changed then
++		spec:BuildAllDependsAndPaths()
++		spec:AddUndoState()
++		build.buildFlag = true
++	end
++end
++
++local function restorePenalty(build, penalty)
++	local configTab = build.configTab
++	if penalty ~= nil and configTab.input.resistancePenalty ~= penalty then
++		configTab.input.resistancePenalty = penalty
 +		configTab:BuildModList()
 +		configTab:UpdateControls()
 +		configTab.modFlag = true
@@ -511,9 +547,16 @@ index 0000000..9c653fd
 +
 +local importPassiveTreeAndJewels = importTab.ImportPassiveTreeAndJewels
 +function importTab:ImportPassiveTreeAndJewels(charData)
-+	local kept = keptConfig(self.build.configTab)
++	local rewards = allocatedRewards(self.build.spec)
++	-- The import saves its estimate like a hand-set value. Let a later import update its own estimate.
++	local penalty = self.build.configTab.input.resistancePenalty
++	if penalty == self.estimatedPenalty then
++		penalty = nil
++	end
 +	importPassiveTreeAndJewels(self, charData)
-+	restoreConfig(self.build, kept)
++	restoreRewards(self.build, rewards)
++	self.estimatedPenalty = penalty == nil and self.build.configTab.input.resistancePenalty or nil
++	restorePenalty(self.build, penalty)
 +end
 +
 +-- VISR asks for a refresh by writing "<build file>.refresh" next to this build when the game log

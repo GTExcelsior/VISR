@@ -17,11 +17,11 @@ PoB2 and apply the patch to it.
   - Overwrites the passive tree without the confirmation the tree button shows, and saves the
     build file without asking (a build with no file yet gets the usual Save As popup).
   - Respects the "Delete" checkboxes and "Ignore weapon swap" under the import buttons.
-- **Your Configuration survives imports.** PoB2's own tree import ticks quest rewards from the
-  character's quest stats (which the API mostly leaves out) and guesses the resistance penalty
-  from your passive points. With the patch, quest rewards you ticked and the penalty you picked
-  stay, for the new button and for PoB2's own "Passive Tree and Jewels" button. Change the
-  penalty by hand when you reach a new act.
+- **Quest rewards and the resistance penalty survive imports.** PoB2's own tree import clears the
+  tree first, including quest rewards you allocated that the import doesn't include, and replaces
+  the resistance penalty with an estimate. With the patch, both stay as you set them, for the new
+  button and for PoB2's own "Passive Tree and Jewels" button. Change a penalty you picked by hand
+  when you reach a new act.
 - **Automatic refresh when VISR asks.** VISR reads level-ups from the game log. When the build's
   own character has levelled past the save, VISR writes a small request file next to the save
   (`MyBuild.xml.refresh` for `MyBuild.xml`). While that build is open, PoB2 checks for the file
@@ -88,9 +88,18 @@ This brings in PoB2's changes and puts the patch back on top. The patch is one n
 (`src/Modules/ImportRefreshAll.lua`) plus two lines in `src/Classes/ImportTab.lua`, so a
 conflict is rare; `git rebase --abort` undoes a failed one.
 
+When VISR's changelog mentions a **new patch file**, replace the old patch instead. This also
+throws away any other changes you made to PoB2's code (builds and settings stay):
+
+```sh
+git fetch origin dev
+git reset --hard origin/dev
+git -c user.name=me -c user.email=me@localhost am "<path to VISR>/pob2-patch/0001-Add-a-Refresh-Everything-button-to-character-import.patch"
+```
+
 ## Tests
 
 `spec/System/TestImportRefreshAll_spec.lua` (in the patch) covers the button, the kept
-configuration and refresh requests, with PoB2's own test runner. VISR's build workflow also
+rewards and penalty and refresh requests, with PoB2's own test runner. VISR's build workflow also
 checks on every build, and weekly, that the patch still applies to PoB2's dev branch (the
 `pob2-patch` job); when it fails, rebase the patch onto the new dev and replace the file here.

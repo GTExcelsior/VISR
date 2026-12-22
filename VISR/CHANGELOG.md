@@ -4,6 +4,9 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## 1.0.1 (2026-12-22)
 - **The Linux program starts again on Ubuntu 24.04 and other systems with glibc 2.38 to 2.41.** The 1.0.0 one stopped with a `GLIBC_2.42 not found` error. If you have it, download `VISR` once more by hand, because it can't start to update itself. Windows and running from source weren't affected.
+- **Quest rewards work with Path of Building 2 0.27.** PoB2 moved them from Configuration to nodes on the passive tree, so VISR would have warned about rewards you already had. It now reads them from the tree, and still understands older saves. If a save has no quest rewards at all, you get one line instead of one per reward.
+- **Patched PoB2:** keeps the quest rewards you allocated on the tree through imports, and a new act's estimated resistance penalty no longer gets stuck on the first estimate. Copy the new patch file if you use it; `pob2-patch/README.md` has the steps.
+- **Newer game data** from PoB2 (20 December). Builds had been keeping the 14 December data because of the same change.
 
 ## 1.0.0 (2026-12-22)
 **The first release of VISR.** Hover an item in Path of Exile 2, press F2, and Claude tells you whether it's an upgrade for your character, using Path of Building 2's own numbers. It also plans crafts (F3), picks gems and tells you what to upgrade next. It runs on Windows and Linux.

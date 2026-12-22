@@ -67,7 +67,7 @@ jobs:
           git -C $pob sparse-checkout set --no-cone '/src/*' '!/src/TreeData/*/*' '/src/TreeData/*/tree.lua' /runtime/lua/ /runtime/lua51.dll /runtime/vcruntime140.dll /runtime/vcruntime140_1.dll  # all of PoB's code (for the engine tests) but only tree.lua from the tree assets
           python tools/build_pob_data.py $pob pob_data.new.json
           if ($LASTEXITCODE -eq 0) { Move-Item -Force pob_data.new.json pob_data.json }
-          else { Write-Warning "PoB data refresh failed; keeping the committed pob_data.json"; $global:LASTEXITCODE = 0 }
+          else { Write-Host "::warning::PoB data refresh failed; keeping the committed pob_data.json"; $global:LASTEXITCODE = 0 }
 
       - name: Refresh mod weights into pob_data.json (Krakenbul's recombinator sheet, Prohibited Library)
         shell: powershell
@@ -75,7 +75,7 @@ jobs:
           python -m pip install -q openpyxl certifi
           # If the sheet can't be fetched, keep the weights committed last.
           python tools/build_weights.py 1QSAu0A-ZKcHFlQ5QCcUJSMb0ebXq1nxpGRUVgHXVjW8 pob_data.json --into --fallback git:HEAD:VISR/pob_data.json
-          if ($LASTEXITCODE -ne 0) { Write-Warning "Weights refresh failed"; $global:LASTEXITCODE = 0 }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Weights refresh failed"; $global:LASTEXITCODE = 0 }
 
       - name: Stamp build info
         env:

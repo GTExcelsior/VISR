@@ -97,13 +97,13 @@ VISR's advice is only as current as your PoB save. After level-ups, gear swaps o
 2. Click **both** import buttons: *Import Passive Tree & Jewels* **and** *Import Items & Skills*. They're separate. Doing only the first updates your level and tree but leaves your old gear.
 3. Check the **Items** tab shows what you're wearing now.
 4. In **Configuration**:
-   - Set **Elemental Resistance penalty** to your current act. The import resets it to Endgame (−60%).
-   - Tick the **Quest Rewards** you've earned (e.g. Clearfell +10% cold, Spires of Deshar +10% lightning). VISR warns about rewards from areas you've cleared that PoB is missing.
-5. **Save** (the Save button, or Ctrl+S while PoB has focus). The title bar no longer shows unsaved changes.
+   - Set **Elemental Resistance penalty** to your current act. The import only estimates it.
+5. In the **Tree** tab, check that the **quest rewards** you've earned are allocated (e.g. *Head of the Winter Wolf*, +10% cold). They're separate nodes, not connected to the rest of the tree. VISR warns about rewards from areas you've cleared that PoB is missing. In PoB2 before 0.27 they're tick boxes in **Configuration** instead.
+6. **Save** (the Save button, or Ctrl+S while PoB has focus). The title bar no longer shows unsaved changes.
 
 You don't need to restart VISR. It re-reads the save on every F2.
 
-**Less clicking (optional):** the [patched PoB2](../pob2-patch/README.md) adds a **Refresh Everything** button that does steps 1–3 and 5 in one click, keeps the penalty and quest rewards you set through imports, and refreshes the open build by itself when VISR sees you level. If you use it, point VISR at the folder that PoB saves to (Setup, or `pob_build_dir`).
+**Less clicking (optional):** the [patched PoB2](../pob2-patch/README.md) adds a **Refresh Everything** button that imports and saves in one click, keeps the penalty and quest rewards you set through imports, and refreshes the open build by itself when VISR sees you level. If you use it, point VISR at the folder that PoB saves to (Setup, or `pob_build_dir`).
 
 To always use one specific build instead of the newest save, set `pob_build_file` in `config.json`.
 

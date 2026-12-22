@@ -1024,22 +1024,39 @@ def quest_reward_text(q: dict) -> str:
     return q.get("stat") or "one of: " + " / ".join(q.get("options") or [])
 
 
+def _quest_nodes_used(pob: dict, quests: list[dict]) -> set[str]:
+    """The quest reward nodes allocated in the save's passive tree (PoB2 0.27+)."""
+    return {q["node"] for q in quests if q.get("node")} & set((pob.get("tree") or {}).get("nodes") or [])
+
+
+def _no_quest_rewards_saved(pob: dict, quests: list[dict]) -> bool:
+    """Neither the tree nor Configuration holds any quest reward. A PoB2 before 0.27 with nothing
+    chosen looks the same as a newer one whose tree wasn't imported again, so nothing can be said
+    about single rewards."""
+    return not pob.get("quests") and not _quest_nodes_used(pob, quests)
+
+
 def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dict]) -> list[dict]:
     """Quest rewards PoB doesn't count although you're past them (earlier act, or you've been
-    in the area). PoB saves only changed settings: a missing yes/no means "taken" (its default),
-    a missing choice means "nothing chosen"."""
+    in the area). Since 0.27 PoB2 keeps them as nodes on the passive tree. Older saves have them in
+    Configuration, where PoB saves only changed settings: a missing yes/no means "taken" (its
+    default), a missing choice means "nothing chosen"."""
     if not state or not pob or not quests:
         return []
     act, endgame = state.get("act") or 0, bool(state.get("endgame"))
     seen = {a.lower() for a in state.get("areas_seen") or []}
     have = pob.get("quests") or {}
+    on_tree = _quest_nodes_used(pob, quests)
     out = []
     for q in quests:
         past = endgame or (q.get("act") or 99) < act or (q.get("area") or "").lower() in seen
         if not past:
             continue
         val = have.get(q.get("key"))
-        missing = (val in (None, "None")) if q.get("options") else (val is False)
+        if on_tree:
+            missing = q.get("node") not in on_tree
+        else:
+            missing = (val in (None, "None")) if q.get("options") else (val is False)
         if missing:
             out.append(q)
     return out
@@ -1066,9 +1083,14 @@ def sync_warnings(state: dict | None, pob: dict | None, quests: list[dict] | Non
     pen = penalty_mismatch(state, pob)
     if pen:
         out.append(pen)
-    for q in missing_quest_rewards(state, pob, quests or []):
-        out.append(f"PoB lacks the {q['area']} reward ({quest_reward_text(q)}). If you took it, tick it "
-                   "in PoB's Configuration.")
+    lacking = missing_quest_rewards(state, pob, quests or [])
+    if lacking and _no_quest_rewards_saved(pob, quests or []):
+        out.append("Your PoB save has no quest rewards set. Update PoB, re-import Passive Tree and Jewels, "
+                   "check the reward nodes on the tree and save.")
+        lacking = []
+    fix = "allocate it on PoB's passive tree" if _quest_nodes_used(pob, quests or []) else "set it in PoB's Configuration"
+    for q in lacking:
+        out.append(f"PoB lacks the {q['area']} reward ({quest_reward_text(q)}). If you took it, {fix}.")
     stale = stale_save_hours(state, pob)
     if stale and not (lvl and pob_lvl and lvl > pob_lvl) and not pob.get("swaps"):
         out.append(f"You've played about {stale} h since your last PoB save. If your gear changed, "
@@ -1097,7 +1119,12 @@ def sync_section(state: dict | None, pob: dict | None, quests: list[dict] | None
     if lvl and pob_lvl and lvl != pob_lvl:
         lines.append(f"- The game log says the character is level {lvl}; the PoB save is level {pob_lvl}, "
                      "so PoB's stats and gear may be out of date.")
-    for q in missing_quest_rewards(state, pob, quests or []):
+    lacking = missing_quest_rewards(state, pob, quests or [])
+    if lacking and _no_quest_rewards_saved(pob, quests or []):
+        lines.append("- The PoB save has no quest rewards set, so its stats may leave out rewards the player took "
+                     "(resistances, Spirit, Life, charm slot).")
+        lacking = []
+    for q in lacking:
         lines.append(f"- PoB doesn't count the {q['area']} quest reward ({quest_reward_text(q)}); if the "
                      "player took it, their real stats include it.")
     return (["## PoB save vs the game"] + lines) if lines else []

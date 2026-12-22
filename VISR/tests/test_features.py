@@ -280,6 +280,31 @@ def test_pob_skills_and_quests(tmp_path):
     assert pob["quests"]["questAct 3Venom CryptsVenom Draught"].startswith("25%")
 
 
+def test_quest_rewards_on_the_passive_tree():
+    """PoB2 0.27 moved quest rewards from Configuration to nodes on the passive tree."""
+    quests = DATA["quests"]
+    assert len({q["node"] for q in quests}) == len(quests) and all(q["node"] in DATA["tree"]["nodes"] for q in quests)
+    node = {q["info"]: q["node"] for q in quests}
+    st = {"act": 3, "areas_seen": ["Azak Bog"]}
+    base = {"level": 40, "path": "x", "res_penalty": -20, "quests": {}}
+    every = [q["node"] for q in quests]
+
+    def rewards(pob):
+        return [w for w in core.sync_warnings(st, pob, quests) if "reward" in w]
+    assert rewards(dict(base, tree={"nodes": every})) == []
+    some = dict(base, tree={"nodes": [n for n in every if n not in (node["Beira"], node["Medallion"], node["Lythara"])]})
+    warns = rewards(some)
+    assert len(warns) == 2 and "Clearfell" in warns[0] and "Valley of the Titans" in warns[1]   # not the interlude's
+    assert all("allocate it on PoB's passive tree" in w for w in warns)
+    # settings left over from an older PoB2 don't count once the tree has reward nodes
+    assert len(rewards(dict(some, quests={node_q["key"]: True for node_q in quests}))) == 2
+    # nothing saved either way: one line, not one per reward
+    for tree in (None, {"nodes": []}):
+        assert len(rewards(dict(base, tree=tree))) == 1
+        assert sum("quest reward" in x for x in core.sync_section(st, dict(base, tree=tree), quests)) == 1
+    assert core.sync_warnings({"act": 1}, dict(base, res_penalty=0), quests) == []
+
+
 def test_level_and_sync(tmp_path):
     log = tmp_path / "Client.txt"
     log.write_text(LEVEL_LOG, encoding="utf-8")
@@ -444,23 +469,52 @@ skills["SupportBarPlayerTwo"] = {
 \tignoreMinionTypes = true,
 }
 ''', encoding="utf-8")
-    (root / "src" / "Data" / "QuestRewards.lua").write_text('''return {
-\t{
-\t\t["Act"] = 1,
-\t\t["Description"] = "Act 1",
-\t\t["Area"] = "Clearfell",
-\t\t["Info"] = "Beira",
-\t\t["Stat"] = "+10% to Cold Resistance",
-\t\t["useConfig"] = true
-\t},
-\t{
-\t\t["Act"] = 1,
-\t\t["Description"] = "Act 1",
-\t\t["Area"] = "Hunting Grounds",
-\t\t["Info"] = "Crowbell",
-\t\t["Stat"] = "+2 Weapon Set Passive Skill Points",
-\t\t["useConfig"] = false
-\t},
+    (root / "src" / "TreeData" / "1_0").mkdir(parents=True)
+    (root / "src" / "TreeData" / "1_0" / "tree.lua").write_text('''return {
+	nodes={
+		[34570]={
+			isQuestReward=true,
+			name="Head of the Winter Wolf",
+			stats={
+				[1]="+10% to Cold Resistance"
+			},
+			stringId="QuestFlagRewardPassiveCroneDropUsed"
+		},
+		[52660]={
+			isMultipleChoiceVariant=true,
+			isQuestReward=true,
+			name="Venom Draught",
+			options={
+				[1]={
+					effectId=51539,
+					name="Venom Draught of Stone",
+					stats={
+						[1]="25% increased Stun Threshold"
+					}
+				},
+				[2]={
+					effectId=23584,
+					name="Venom Draught of Clarity",
+					stats={
+						[1]="25% increased Mana Regeneration Rate"
+					}
+				}
+			},
+			stats={
+			},
+			stringId="QuestFlagRewardPassiveSnakeLadyPotion_"
+		},
+		[7753]={
+			isQuestReward=true,
+			name="Somewhere New",
+			stats={
+				[1]="+10 to Spirit"
+			},
+			stringId="QuestFlagRewardPassiveNotKnownYet"
+		},
+	},
+	spriteCoords={
+	},
 }
 ''', encoding="utf-8")
     out = tmp_path / "out.json"
@@ -472,8 +526,10 @@ skills["SupportBarPlayerTwo"] = {
     assert bar["req"] == ["Attack", "Melee", "AND"] and bar["excl"] == ["Spell"] and bar["ignore_minion"]
     assert bar["desc"] == 'Supports "Attacks".'
     assert gems.support_fits(bar, set(foo["types"]))
-    assert [q["area"] for q in data["quests"]] == ["Clearfell"]
-    assert data["quests"][0]["key"] == "questAct 1ClearfellBeira"
+    wolf, venom = data["quests"]                    # the reward whose area isn't known is left out
+    assert (wolf["area"], wolf["node"], wolf["stat"]) == ("Clearfell", "34570", "+10% to Cold Resistance")
+    assert wolf["key"] == "questAct 1ClearfellBeira" and wolf["options"] is None
+    assert venom["act"] == 3 and venom["options"] == ["25% increased Stun Threshold", "25% increased Mana Regeneration Rate"]
 
 
 def test_notes_only_skills():
