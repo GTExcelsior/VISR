@@ -47,7 +47,14 @@ VISR never reads game memory or the screen, never changes the game, and sends ex
 
 **You need:** Path of Exile 2 in *Windowed Fullscreen*, [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in to your Claude account, and (strongly recommended) [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) with your character imported.
 
-Download **`VISR-src.zip`** from the [latest release](https://github.com/GTExcelsior/VISR/releases/latest).
+There are two ways to run VISR. Both do the same things, and both come from the [latest release](https://github.com/GTExcelsior/VISR/releases/latest):
+
+| | Download | Good to know |
+|---|---|---|
+| **With Python** (recommended) | `VISR-src.zip`, for Windows and Linux | Works with all of Windows' protection left on. |
+| **Standalone** (no Python needed) | `VISR.exe` for Windows, `VISR` for Linux | Not code-signed, so Windows may warn about it or block it. |
+
+### With Python
 
 **Windows**
 1. Install [Python 3.10+](https://www.python.org/downloads/) (or `winget install Python.Python.3.12`).
@@ -60,7 +67,13 @@ sudo apt install python3-tk python3-venv libluajit-5.1-2   # Fedora: python3-tki
 unzip VISR-src.zip -d VISR && cd VISR && ./start.sh
 ```
 
-On the first start, **Setup** opens. It finds Claude Code, your PoB2 builds and the game log, and turns your build guide links into a build profile. Then hover an item in game and press **F2**.
+### Standalone
+
+Put the file in a folder of its own and run it. On Linux, run `chmod +x VISR` first; it needs x86-64 and glibc 2.38 or newer.
+
+### First start
+
+**Setup** opens. It finds Claude Code, your PoB2 builds and the game log, and turns your build guide links into a build profile. Then hover an item in game and press **F2**.
 
 Full guide: **[Install and setup](VISR/docs/install.md)**.
 
