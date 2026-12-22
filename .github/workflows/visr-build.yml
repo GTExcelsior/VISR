@@ -12,6 +12,7 @@ on:
     - cron: "17 11 * * 3"  # weekly (Wed ~3am Pacific): rebuild against the latest Path of Building 2 data and test the engine on it
 
 # Builds VISR.exe (Windows) and VISR (Linux), then publishes both to the visr-dist branch.
+# Started by hand on another branch, it builds and tests without publishing.
 # Runners: GitHub-hosted by default. For self-hosted ones set the repository variables
 #   VISR_RUNS_ON        e.g. ["self-hosted","Windows","visr"]   (Windows build + publish)
 #   VISR_LINUX_RUNS_ON  e.g. ["self-hosted","Linux"]            (Linux build; needs Python 3 with Tk)
@@ -108,7 +109,12 @@ jobs:
           --add-data "character.example.md;."
           visr.py
 
-      - name: Smoke-check the exe exists
+      - name: Start the exe (it must open its window and keep running)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python tests/e2e/windows_start.py dist/VISR.exe $env:VERSION
+
+      - name: Checksum
         shell: powershell
         run: |
           $exe = Get-Item dist/VISR.exe
@@ -210,8 +216,9 @@ jobs:
 
   publish:
     needs: [version, windows, linux]
-    # a release needs both builds; the visr-dist branch can go out without the Linux one
-    if: ${{ always() && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
+    # Only main and release tags publish: a build started by hand on another branch just tests it.
+    # A release needs both builds; the visr-dist branch can go out without the Linux one.
+    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.windows.result == 'success' && (!startsWith(github.ref, 'refs/tags/') || needs.linux.result == 'success') }}
     runs-on: ${{ fromJSON(vars.VISR_RUNS_ON || '"windows-latest"') }}
     permissions:
       contents: write   # pushes the visr-dist branch and creates the release
