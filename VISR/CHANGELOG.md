@@ -9,6 +9,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works.
 - **The window really opens fully on screen.** On Windows its right edge was still cut off for about half a second at every start, and wide letters in the line at the bottom could push the ✕ button off the screen.
 - **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
+- **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**

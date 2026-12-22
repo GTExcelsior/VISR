@@ -74,7 +74,7 @@ x86-64, glibc 2.38+ (Arch, SteamOS, Bazzite, Fedora 39+, Ubuntu 24.04+). Put it 
 
 ## First run: Setup
 
-Setup opens on its own the first time. You can reopen it any time from the HUD's **Setup** button or the tray menu. Each row shows in green when it's found, or in red with what to do.
+Setup opens on its own the first time. You can reopen it any time from the HUD's **Setup** button or the tray menu. Each row says what VISR found: green is ready, red needs something from you and says what, and grey is optional or still waiting (for example, until you press **Check** or PoB's engine has started).
 
 1. **Claude Code CLI**: VISR finds `claude`, and **Check** confirms you're signed in.
 2. **Path of Building 2 builds folder**: found automatically. VISR reads your most recently saved build from it.

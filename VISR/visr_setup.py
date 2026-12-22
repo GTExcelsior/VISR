@@ -39,12 +39,32 @@ def engine_status(cfg: dict, engine) -> tuple[bool | None, str]:
         _, lib = visr_lua.load_library(visr_lua.library_candidates(install, cfg.get("luajit_path")))
     except visr_lua.LuaError as exc:
         return False, f"Found PoB at {install}, but {exc}"
+    found = f"Found: {install} (LuaJIT {Path(lib).name})."
+    if cfg.get("pob_engine") is False:
+        return None, f"{found} Turned off in config.json (pob_engine)."
     state = getattr(engine, "state", "off")
-    if state == "ready" and str(getattr(engine, "install", "")) == str(install):
+    if engine is None or needs_restart(cfg, engine) and state != "failed":
+        return None, f"{found} Press Save and close to start it."
+    if state == "failed":
+        if str(getattr(engine, "install", None)) == str(install):
+            return False, f"PoB found but couldn't start: {engine.error}"
+        return None, f"{found} Press Save and close to start it."
+    if state == "ready":
         return True, f"Ready: every check gets PoB's own numbers ({install})."
-    if state == "failed" and str(getattr(engine, "install", "")) == str(install):
-        return False, f"PoB found but couldn't start: {engine.error}"
-    return None, f"Found: {install} (LuaJIT {Path(lib).name}). Starts in the background after Save."
+    return None, f"{found} Starting..."
+
+
+def needs_restart(cfg: dict, engine) -> bool:
+    """Would saving this config need a new engine: another PoB folder than the one it runs from (it
+    may also have been installed since), or another try after it couldn't start?"""
+    import visr_pob_engine as pe
+    install = pe.find_pob_install(cfg)
+    if cfg.get("pob_engine") is False or engine is None or engine.state == "off":
+        return False  # "off": it hasn't started yet and will use this config when it does
+    running = getattr(engine, "install", None)
+    if not install:
+        return running is not None  # stop using the old folder
+    return engine.state == "failed" or str(running) != str(install)
 
 
 class SetupWindow:
@@ -201,6 +221,12 @@ class SetupWindow:
         return cfg
 
     # ------------------------------------------------------------------ status
+    def _refresh_engine(self):
+        engine = getattr(self.app, "engine", None)
+        self._engine_seen = (engine, getattr(engine, "state", None))
+        good, text = engine_status(self._current_cfg(), engine)
+        self._set(self.engine_status, text, good)
+
     def refresh_status(self):
         cfg = self._current_cfg()
         exe = core.find_claude(cfg)
@@ -216,8 +242,7 @@ class SetupWindow:
         else:
             self._set(self.pob_status, "No PoB2 build found. In PoB2: Import/Export Build > import your character, "
                                        "then Ctrl+S. VISR also works without it (gear from your notes only).", False)
-        good, text = engine_status(cfg, getattr(self.app, "engine", None))
-        self._set(self.engine_status, text, good)
+        self._refresh_engine()
         log = core.find_client_log(cfg)
         if log:
             self._set(self.log_status, f"Found: {log}", True)
@@ -312,6 +337,9 @@ class SetupWindow:
         except queue.Empty:
             pass
         if self.win.winfo_exists():
+            engine = getattr(self.app, "engine", None)  # it starts in the background: keep its row true
+            if (engine, getattr(engine, "state", None)) != self._engine_seen:
+                self._refresh_engine()
             self.win.after(100, self._pump)
 
     def _handle(self, msg):
@@ -352,11 +380,10 @@ class SetupWindow:
 
     # ------------------------------------------------------------------ closing
     def save_and_close(self):
-        old_install = self.cfg.get("pob_install_dir") or ""
         for key, var in (("claude_path", self.claude_var), ("pob_build_dir", self.pob_var),
                          ("client_log_path", self.log_var), ("pob_install_dir", self.engine_var)):
             self.cfg[key] = var.get().strip()
-        if (self.cfg.get("pob_install_dir") or "") != old_install and hasattr(self.app, "restart_engine"):
+        if needs_restart(self.cfg, getattr(self.app, "engine", None)) and hasattr(self.app, "restart_engine"):
             self.app.restart_engine()
         text = self.notes.get("1.0", "end").strip()
         if text and text != PLACEHOLDER.strip():
