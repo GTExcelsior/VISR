@@ -51,7 +51,7 @@ def body(a):
 def test_welcome_and_gem_check(app):
     app._show_welcome()
     app.root.update()
-    assert "Updated to build" in body(app)
+    assert "Now running VISR build" in body(app)
     gem = gems.gem_item(UNCUT, gems.load_pob_data())
     app.start_check(UNCUT, mode="gem", gem=gem)
     mode, prompt = app.prompts[-1]

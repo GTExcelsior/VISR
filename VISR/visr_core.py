@@ -82,6 +82,7 @@ DEFAULT_CONFIG: dict = {
     "auto_hide_s": 0,
     "inventory_key": "i",
     "setup_done": False,
+    "update_check": False,
     "isolate_claude": True,
     "window": {"y": 140, "width": 430, "max_body_lines": 22, "corner_radius": 10, "opacity": 0.93,
                "right_margin": 12, "inventory_gap": 10, "inventory_width_ratio": 0.612},
@@ -138,7 +139,8 @@ def ensure_character_file() -> None:
 
 # --------------------------------------------------------------------------- build info & updates
 def build_info() -> dict:
-    """{"commit": "abc1234", "built": "2026-12-14"}; CI writes build_info.json into the exe."""
+    """{"commit": "abc1234", "built": "2026-12-14"}, plus "version": "1.2.0" in a build made from a
+    version tag. CI writes it to build_info.json."""
     try:
         info = json.loads(_resource("build_info.json").read_text(encoding="utf-8"))
         if isinstance(info, dict) and info.get("commit"):
@@ -150,6 +152,8 @@ def build_info() -> dict:
 
 def build_label() -> str:
     info = build_info()
+    if info.get("version"):  # built from a version tag
+        return f"{info['version']} (build {info['commit']})"
     return f"build {info['commit']}" + (f" ({info['built']})" if info.get("built") else "")
 
 
@@ -198,7 +202,7 @@ ACCEPT_PATTERNS = BUNDLE_PATTERNS + ("*.py", "*.md", "*.json", "*.txt", "*.png",
 # The player's own files, which an update must never contain (it would overwrite them).
 USER_FILE_PATTERNS = ("config.json", "character.md", "character.previous.md", "gear.json", "history.json",
                       "swaps.json", "prices_cache.json", "pob_data.new.json", "pob_selftest.txt", "*.log",
-                      "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
+                      "update_state.json", "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
 
 
 def is_game_title(title: str, configured: str = "Path of Exile 2") -> bool:
@@ -285,6 +289,11 @@ def _bundle_names(zip_path: Path) -> list[str] | None:
         if not any(fnmatch.fnmatchcase(n, pat) for pat in ACCEPT_PATTERNS):
             return None
     return names if "visr.py" in names and ENTRY_SCRIPT in names else None
+
+
+def bundle_ok(zip_path: Path) -> bool:
+    """Is this a complete VISR bundle holding nothing but VISR's own kinds of files?"""
+    return bool(_bundle_names(zip_path))
 
 
 def pending_source_update(app_dir: Path, now: float | None = None, min_age_s: float = 5.0) -> Path | None:

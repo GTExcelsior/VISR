@@ -19,6 +19,8 @@ dist/
 .venv/
 pob_selftest.txt
 VISR-new.zip
+VISR-download.part
+update_state.json
 VISR-previous/
 .deps-*
 *.visr-tmp
