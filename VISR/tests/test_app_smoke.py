@@ -34,10 +34,21 @@ def app():
                    lambda self, gen, prompt, mode="check", followup=False: prompts.append((mode, prompt)))
         mp.setattr(visr.threading, "Thread",
                    lambda target, args=(), daemon=None: type("T", (), {"start": lambda s: target(*args)})())
+        shown_at = []  # right edge of the window when it can first be seen
+        overlay = visr.make_overlay_window
+
+        def seen(root):
+            overlay(root)
+            root.update_idletasks()
+            shown_at.append(root.winfo_x() + root.winfo_width())
+        mp.setattr(visr, "make_overlay_window", seen)
+        reposition = visr.App.reposition
+        mp.setattr(visr.App, "reposition", lambda self: None)
         a = visr.App(update_note="updated")
+        a.root.update()  # as the main loop does; what moves the window later is switched off
+        a.right_edges = [*shown_at, a.root.winfo_x() + a.root.winfo_width()]
+        mp.setattr(visr.App, "reposition", reposition)
         a.prompts = prompts
-        a.root.update_idletasks()  # where it first appears, before anything moves it again
-        a.first_right_edge = a.root.winfo_x() + a.root.winfo_width()
         deadline = time.time() + 1.0  # let the delayed welcome screen draw before the tests start
         while time.time() < deadline:
             a.root.update()
@@ -51,10 +62,25 @@ def body(a):
 
 
 def test_window_starts_fully_on_screen(app):
-    """It used to be placed before its real width was known, so its right edge could be cut off
-    until something moved it again."""
+    """It used to be placed before its real width was known, and on Windows the correction got lost,
+    so its right edge was cut off for the first half second."""
     margin = int(app.cfg["window"].get("right_margin", 12))
-    assert app.first_right_edge <= app.root.winfo_screenwidth() - margin
+    edge = app.root.winfo_screenwidth() - margin
+    assert len(app.right_edges) == 3 and max(app.right_edges) <= edge, (app.right_edges, edge)
+    assert app.right_edges[-1] == edge
+
+
+def test_status_line_never_widens_the_window(app):
+    old, width = app.status_lbl.cget("text"), app.root.winfo_width()
+    for text in ("W" * 44, "W" * 400, "Update ready: tray icon > Restart to install",
+                 "Sonnet \u00b7 8.4s \u00b7 PoB Lv 44, 25 min ago"):
+        app.set_status(text)
+        app.root.update()
+        assert app.root.winfo_width() == width, text
+        shown = app.status_lbl.cget("text")
+        assert len(shown) > 8 and (shown == text or shown.endswith("\u2026"))
+        assert shown == text or "WW" in text     # ordinary ones are never cut
+    app.set_status(old)
 
 
 def test_window_never_takes_focus_on_windows(app):

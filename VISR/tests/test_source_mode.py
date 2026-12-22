@@ -290,6 +290,33 @@ def test_tray_items():
     assert SEPARATOR.separator and not items[0].separator
 
 
+def test_no_system_tray_is_one_plain_log_line(tmp_path):
+    """Without a tray, pystray put two full error reports in visr.log at every start."""
+    import pytest
+    import subprocess
+    if not sys.platform.startswith("linux") or not os.environ.get("DISPLAY"):
+        pytest.skip("pystray on X11")
+    pytest.importorskip("pystray")
+    code = """if 1:
+        import logging, sys, time
+        from pathlib import Path
+        logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(message)s")
+        import visr_tray
+        icon = visr_tray.start_pystray("VISR", Path("none"), [visr_tray.Item("Quit", "quit")], print)
+        time.sleep(1)
+        icon._assert_docked = lambda: (_ for _ in ()).throw(ValueError("a real problem"))
+        try:
+            icon._assert_docked()
+        except ValueError:
+            icon._log.error("Failed to dock icon", exc_info=True)
+    """
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYSTRAY_BACKEND": "xorg"}
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("INFO no system tray here") == 1 and "AssertionError" not in r.stdout + r.stderr, r.stdout
+    assert "ValueError: a real problem" in r.stdout          # anything else is still logged in full
+
+
 def test_windows_tray_window(tmp_path):
     import pytest
     if sys.platform != "win32":
