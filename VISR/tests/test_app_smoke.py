@@ -70,6 +70,19 @@ def test_window_starts_fully_on_screen(app):
     assert app.right_edges[-1] == edge
 
 
+def test_start_gives_the_keyboard_back(app, monkeypatch):
+    """Only if VISR's own window took it, and only when it's known who had it."""
+    given = []
+    monkeypatch.setattr(visr, "win_release_focus", lambda root, prev: given.append(prev))
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: False)
+    app._give_back_focus(7)                                    # the player already clicked something else
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: True)
+    app._give_back_focus(0)
+    assert given == []
+    app._give_back_focus(7)
+    assert given == [7]
+
+
 def test_status_line_never_widens_the_window(app):
     old, width = app.status_lbl.cget("text"), app.root.winfo_width()
     for text in ("W" * 44, "W" * 400, "Update ready: tray icon > Restart to install",

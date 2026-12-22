@@ -52,8 +52,7 @@ class Desktop:
         u.GetForegroundWindow.restype = wintypes.HWND
         u.FindWindowW.restype = wintypes.HWND
         u.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-        for name in ("IsWindowVisible",):
-            getattr(u, name).argtypes = [wintypes.HWND]
+        u.IsWindowVisible.argtypes = [wintypes.HWND]
         u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 
@@ -168,7 +167,8 @@ def main(argv: list) -> int:
         if not check(wait_for(lambda: READY in log(), 90), "VISR started"):
             return 1
         time.sleep(1.5)
-        check(d.front() == GAME, "opening VISR leaves the game in front")
+        if not check(d.front() == GAME, "opening VISR leaves the keyboard with the game"):
+            to_game()  # so the checks below still test what they say
 
         d.press("f2")
         entry = wait_for(lambda: json.loads(hist.read_text(encoding="utf-8"))[0] if hist.exists() else None, 20)
@@ -194,11 +194,11 @@ def main(argv: list) -> int:
             check(wait_for(lambda: d.front() == GAME, 3), "after Enter the game has the keyboard again")
 
         # Alt+Tab goes to the window used before this one: make that the other program.
-        left, top, _r, _b = d.rect(d.find(OTHER))
         d.vw.user32.SetForegroundWindow(d.find(OTHER))
         wait_for(lambda: d.front() == OTHER, 3)
         to_game()
         check(wait_for(lambda: d.visible("VISR"), 5), "VISR shows with the game")
+        time.sleep(1)  # VISR looks at what's in front four times a second
         d.press("alt", "tab")
         check(wait_for(lambda: d.front() == OTHER, 5), "Alt+Tab skips VISR")
         check(wait_for(lambda: not d.visible("VISR"), 5), "VISR hides while another program is in front")

@@ -95,6 +95,7 @@ class App:
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
         self.chat_open = False
 
+        front = plat.foreground_window()
         self.root = tk.Tk()
         self.root.title("VISR")
         self.root.report_callback_exception = (
@@ -116,6 +117,10 @@ class App:
         self._place()
         # Apply it now: on Windows an event still waiting with the old position would undo it.
         self.root.update_idletasks()
+        # Windows makes a program's first window the active one, before it can be told not to. When VISR
+        # starts during the game (after an update, say) the game must keep the keyboard.
+        self._give_back_focus(front)
+        self.root.after(150, self._give_back_focus, front)
         self._register_hotkeys()
         self._start_tray()
         # Size the text box only once the window is mapped, or it wraps at a tiny width.
@@ -127,6 +132,10 @@ class App:
         self.engine = engine_mod.PobEngine(self.cfg)
         self.root.after(1500, self.engine.start)
         self._engine_preloaded = None
+
+    def _give_back_focus(self, front: int) -> None:
+        if front and plat.foreground_is_own():
+            win_release_focus(self.root, front)
 
     def _reclip(self, event) -> None:
         """Re-clip the rounded corners when the window itself resizes. A <Configure> bound on the
