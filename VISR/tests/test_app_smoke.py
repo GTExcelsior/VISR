@@ -36,6 +36,8 @@ def app():
                    lambda target, args=(), daemon=None: type("T", (), {"start": lambda s: target(*args)})())
         a = visr.App(update_note="updated")
         a.prompts = prompts
+        a.root.update_idletasks()  # where it first appears, before anything moves it again
+        a.first_right_edge = a.root.winfo_x() + a.root.winfo_width()
         deadline = time.time() + 1.0  # let the delayed welcome screen draw before the tests start
         while time.time() < deadline:
             a.root.update()
@@ -46,6 +48,13 @@ def app():
 
 def body(a):
     return a.text.get("1.0", "end")
+
+
+def test_window_starts_fully_on_screen(app):
+    """It used to be placed before its real width was known, so its right edge could be cut off
+    until something moved it again."""
+    margin = int(app.cfg["window"].get("right_margin", 12))
+    assert app.first_right_edge <= app.root.winfo_screenwidth() - margin
 
 
 def test_welcome_and_gem_check(app):

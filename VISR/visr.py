@@ -110,6 +110,8 @@ class App:
         else:
             self.root.bind("<Configure>", self._reclip)
         self._apply_opacity()
+        self.root.update_idletasks()  # only now is the real width known; placing it earlier ran off screen
+        self._place()
         self._register_hotkeys()
         self._start_tray()
         # Size the text box only once the window is mapped, or it wraps at a tiny width.
@@ -241,7 +243,11 @@ class App:
         self.text.tag_configure("dim", foreground=DIM)
         self.text.configure(state="disabled")
 
-        r.geometry(f"+{self._dock_pos()[0]}+{self._dock_pos()[1]}")
+        self._place()
+
+    def _place(self) -> None:
+        x, y = self._dock_pos()
+        self.root.geometry(f"+{x}+{y}")
 
     def _dock_pos(self) -> tuple[int, int]:
         """Right edge of the screen, or just left of the inventory panel while it's open."""
