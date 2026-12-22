@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_core as core  # noqa: E402
 import visr_gems as gems  # noqa: E402
@@ -97,6 +99,28 @@ def test_crafting_prices_slot_materials():
     assert core.craft_slot("Daggers") == "weapon" and core.craft_slot("Rings") == "jewellery"
     assert core.craft_slot("Jewels") == "jewel" and core.craft_slot("Life Flasks") is None
     assert core.craft_slot("Foci") == "armour" and core.crafting_prices_section(feed, "Item Class: Charms") == []
+
+
+def test_renamed_materials_are_priced_under_either_name():
+    """1.0.0c renamed the upgrading Forgemarks; a price feed can list the new or the old name."""
+    item = "Item Class: Stackable Currency\nRarity: Currency\nSanguar Thread\n--------\nStack Size: 1/10"
+    for listed in ("Sanguar Thread", "Crimson Leather"):
+        feed = {"unit": "exalted", "prices": {listed: {"v": 2, "c": "Forgemarks"}}}
+        text = "\n".join(core.crafting_prices_section(feed, "Item Class: Helmets"))
+        assert "Sanguar Thread 2" in text and "Crimson" not in text
+        assert core.lookup_price(feed, item)["value"] == 2
+
+
+def test_material_names_match_path_of_building():
+    """The game renames currencies now and then. PoB2's list comes from the game files."""
+    import os
+    names = Path(os.environ.get("VISR_POB_SRC", "")) / "Data" / "CurrencyNames.lua"
+    if not os.environ.get("VISR_POB_SRC") or not names.exists():
+        pytest.skip("needs VISR_POB_SRC")
+    text = names.read_text(encoding="utf-8")
+    forgemarks = {n for group in core.SLOT_MATERIALS.values() for n in group}
+    missing = sorted(n for n in forgemarks | set(core.CRAFT_ORBS) if f'"{n}"' not in text)
+    assert not missing, f"renamed or removed in the game: {missing}"
 
 
 def test_playbook_section():

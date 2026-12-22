@@ -1189,7 +1189,7 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
             "Stackable Currency", "Omen", "Socketable"):
         return None  # random rares can't be priced from an index
     prices = feed.get("prices") or {}
-    keys = [h["name"], h["base"]]
+    keys = [h["name"], h["base"], OLD_NAMES.get(h["name"], "")]
     lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
     if h["name"].startswith("Uncut ") and "(Level" not in h["name"] and lm:
         keys.insert(0, f"{h['name']} (Level {lm.group(1)})")  # poe.ninja lists uncut gems by level
@@ -1231,18 +1231,20 @@ CRAFT_OMEN_WORDS = ("Exaltation", "Annulment", "Erasure", "Whittling", "Coronati
                     "Omen of Light", "Crystallisation", "Catalysing", "Homogenising")
 CONTEXT_CATEGORIES = ("Essences", "Runes", "SoulCores", "Idols")
 # Abyss bones and Conquerors of Wraeclast reforging materials, by the slot they work on (poe2db / 1.0 tooltips).
-# Gnawed bones and basic Forgemarks (Iron/Hide/Gold) stop at item level 64, Crimson upgrading ones at 35.
+# Gnawed bones and basic Forgemarks (Iron/Hide/Gold) stop at item level 64, the upgrading ones (Sanguar) at 35.
 SLOT_MATERIALS = {
-    "weapon": ("Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone", "Crimson Copper", "Crimson Iron",
+    "weapon": ("Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone", "Sanguar Resin", "Crimson Iron",
                "Sanguine Iron", "Sovereign Iron", "Bloodvial of Komaki"),
-    "armour": ("Gnawed Rib", "Preserved Rib", "Ancient Rib", "Crimson Leather", "Scarlet Hide",
+    "armour": ("Gnawed Rib", "Preserved Rib", "Ancient Rib", "Sanguar Thread", "Scarlet Hide",
                "Incurable Hide", "Undying Hide", "Bloodvial of Eldra"),
-    "belt": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Crimson Leather", "Scarlet Hide",
+    "belt": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Sanguar Thread", "Scarlet Hide",
              "Incurable Hide", "Undying Hide", "Bloodvial of Sevira"),
-    "jewellery": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Crimson Silver",
+    "jewellery": ("Gnawed Collarbone", "Preserved Collarbone", "Ancient Collarbone", "Sanguar Oil",
                   "Vermilion Gold", "Auric Gold", "Eternal Gold", "Bloodvial of Rithva", "Bloodvial of Sevira"),
     "jewel": ("Preserved Cranium", "Raw Bloodstone"),
 }
+# Renamed in patch 1.0.0c (2026-12-17): new name -> the name a price feed may still list it under.
+OLD_NAMES = {"Sanguar Resin": "Crimson Copper", "Sanguar Thread": "Crimson Leather", "Sanguar Oil": "Crimson Silver"}
 _ARMOUR_CLASSES = ("helmet", "glove", "boot", "body armour", "shield", "buckler", "foci", "focus")
 
 
@@ -1289,7 +1291,7 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
     if not prices:
         return []
     def ex_of(name: str) -> float | None:
-        p = prices.get(name)
+        p = prices.get(name) or prices.get(OLD_NAMES.get(name, ""))
         return _ex(float(p["v"]), feed) if p else None
 
     def listed(names) -> list[str]:

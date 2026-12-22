@@ -1,7 +1,7 @@
 # VISR playbook: Path of Exile 2 1.0 (Conquerors of Wraeclast)
 
 Short game knowledge that VISR adds to item checks, crafting plans and What next?. Checked against
-1.0 sources on 2026-12-15 (listed at the end). Prices are not here: VISR sends live poe.ninja
+1.0 sources on 2026-12-15 and patch notes up to 1.0.0c Hotfix 5 on 2026-12-22 (listed at the end). Prices are not here: VISR sends live poe.ninja
 prices separately. Keep this file short; every line costs tokens on every question.
 
 ## Benchmarks
@@ -15,7 +15,7 @@ prices separately. Keep this file short; every line costs tokens on every questi
 - White base: Transmutation, then Augmentation; Regal only when both mods are good (a Regal on a one-mod Magic item gives a weak Rare). Then Exalted Orbs into open slots, steered by Sinistral/Dextral Exaltation omens when the side matters.
 - Essences on a Magic item with one good mod give a guaranteed second. An item holds only one crafted mod, and an essence's mod counts, so start with a Regal Orb if a Perfect Essence is planned later.
 - Example (early league): 30% movement speed boots with resistances cost about 15-35 Exalted Orbs to craft: Magic boots with movement speed and one resistance, a Greater Essence for a second resistance, Sinistral Exaltation omen plus Exalt for a life prefix, more Exalts for the rest, socket and rune last.
-- Reforging: put Forgemarks on the worst mods, never the best; an Upgrading Forgemark (Crimson Copper/Leather/Silver, item level 35 or lower) goes on the best mod instead. One reforge per item.
+- Reforging: put Forgemarks on the worst mods, never the best; an Upgrading Forgemark (Sanguar Resin/Thread/Oil, item level 35 or lower) goes on the best mod instead. One reforge per item.
 - Desecration: a bone on a full item first removes a random mod, so desecrate before the last slot is filled. Gnawed bones stop at item level 64.
 - Don't: spam Chaos Orbs in the campaign (they can remove the best mod), Alchemy a good Magic item (it deletes its mods), use Greater/Perfect orbs on low item level bases, exalt a weak early weapon a better base will replace soon, or corrupt before sockets and quality.
 
@@ -26,4 +26,5 @@ prices separately. Keep this file short; every line costs tokens on every questi
 
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
+- pathofexile2.com patch notes, read at vaal.tools/patch-notes: 1.0.0c, 2026-12-17 (Crimson Copper, Leather and Silver renamed Sanguar Resin, Thread and Oil).
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.
