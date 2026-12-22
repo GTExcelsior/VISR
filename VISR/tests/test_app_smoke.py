@@ -642,7 +642,7 @@ def test_live_prices_switch(app, monkeypatch, tmp_path):
         app._tick()
 
     def setup(tick_it):
-        if app.setup_win is not None:
+        if getattr(app, "setup_win", None) is not None:
             app.setup_win.close()
         app.open_setup()
         sw = app.setup_win
