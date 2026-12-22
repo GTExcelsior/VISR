@@ -446,6 +446,46 @@ def test_daily_check_is_off_until_turned_on(app, upd):
     assert app.cfg["update_check"] is False
 
 
+def test_home_screen_checks_again(app, tmp_path, monkeypatch):
+    save = tmp_path / "Mine.xml"
+
+    def write(level, mtime):
+        save.write_text(f'<PathOfBuilding2><Build level="{level}" className="Monk"/></PathOfBuilding2>')
+        os.utime(save, (mtime, mtime))
+    write(40, 1000)
+    monkeypatch.setitem(app.cfg, "pob_build_file", str(save))
+    monkeypatch.setattr(app, "working", False)
+    monkeypatch.setattr(app, "_update_busy", False)
+    monkeypatch.setattr(app, "_read_area", lambda: {
+        "area_id": "G1_1", "area_name": "Clearfell", "area_level": 40, "act": 1, "endgame": False,
+        "char_name": "Me", "char_class": "Monk", "char_level": 41, "levels": {"Me": 41}, "areas_seen": [],
+        "log_mtime": 1000, "expected_penalty": None})
+    app._show_welcome()
+    assert "PoB is Lv 40 but you're Lv 41" in body(app)
+    click(app, "Check again")                                  # nothing fixed yet: it says so
+    assert "PoB is Lv 40" in body(app) and "1 notice left" in app.status_lbl.cget("text")
+    write(41, 2000)
+    click(app, "Check again")
+    assert "PoB is Lv" not in body(app) and "nothing to fix" in app.status_lbl.cget("text")
+    write(40, 3000)
+    app._follow_save()                                         # a new save is noticed without a click
+    assert "PoB is Lv 40" in body(app)
+    app.set_header("Some ring", "")                            # but never over an answer
+    app.set_body("an answer")
+    write(41, 4000)
+    app._follow_save()
+    assert body(app).strip() == "an answer"
+    title = next(w for w in app.title_bar.winfo_children() if "V I S R" in w.cget("text"))
+    monkeypatch.setattr(app, "working", True)
+    title.event_generate("<Button-1>")
+    app.root.update()
+    assert body(app).strip() == "an answer"                    # nor during a check
+    monkeypatch.setattr(app, "working", False)
+    title.event_generate("<Button-1>")
+    app.root.update()
+    assert "Check again" in body(app) and app.name_lbl.cget("text") == "Ready"
+
+
 def test_daily_check_waits_after_a_failure_and_skips_dev_copies(app, upd, monkeypatch):
     import time
     app.set_daily_updates(True)

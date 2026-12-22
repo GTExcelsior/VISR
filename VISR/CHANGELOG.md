@@ -11,6 +11,8 @@ Releases have a version number; builds between releases are named by commit. The
 - **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
 - **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
 - **Setup makes it clear where to paste your build.** The paste box has a label and an outline, and the second box, which only shows Claude's finished profile, stays hidden until there is one.
+- **Check again on the start screen.** After you fix something in Path of Building, click it and the notices that no longer apply go away. A new save is also noticed by itself within about 30 seconds, and clicking the **V I S R** title brings the start screen back.
+- **The old-save notice no longer claims hours played.** "You've played about 20 h" was really the clock time since your save, breaks included. It now says how old the save is.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**

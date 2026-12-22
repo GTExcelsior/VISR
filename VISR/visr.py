@@ -70,6 +70,7 @@ class App:
         self._update_check_at = 0.0
         self.update_offer: updates.Release | None = None  # a newer release on GitHub, not downloaded
         self._update_busy = False      # a check or download is running
+        self.home, self.home_save, self.home_notices = False, None, 0  # is the start screen up, and what it showed
         self._online_check_at = 0.0    # no daily check before this time
         self._pob_refresh_asked: dict = {}  # (build path, level) -> when VISR asked PoB to refresh
         self.cfg = core.load_config()
@@ -186,6 +187,8 @@ class App:
         title = tk.Label(tb, text="◆  V I S R  ◆", bg=TITLE_BG, fg=GOLD,
                          font=(self.serif, 10, "bold"))
         title.pack(side="left", padx=10, pady=5)
+        title.configure(cursor="hand2")
+        title.bind("<Button-1>", lambda _e: self.go_home())
         self.buttons = {}
         for key, text, cmd in (("quit", "✕", self.quit), ("hide", "–", self.hide),
                                ("clear", "Clear", self.clear), ("setup", "Setup", self.open_setup),
@@ -361,6 +364,7 @@ class App:
             self.hide_job = self.root.after(int(secs * 1000), self.hide)
 
     def set_header(self, name: str, base: str, colour: str = GOLD) -> None:
+        self.home = False
         self._expand()
         self.name_lbl.config(text=name, fg=colour)
         self.base_lbl.config(text=base)
@@ -378,6 +382,7 @@ class App:
             if w.winfo_manager():
                 w.pack_forget()
         self.compact = True
+        self.home = False
         self.name_lbl.config(text=f"Hover an item and press {self.cfg['hotkey_check'].upper()}", fg=DIM)
         self.name_lbl.pack_configure(pady=(6, 6))
         self.set_status("")
@@ -451,7 +456,11 @@ class App:
         self.set_header("Ready", "Hover an item or gem in game and press "
                         f"{self.cfg['hotkey_check'].upper()}", GOLD)
         self.set_verdict("")
+        self.home = True
+        links = [("Check again", self.recheck_home)] + ([self._update_link()] if self.update_offer else [])
+        self.home_notices = 0
         pob = self._load_pob()
+        self.home_save = self._save_key(pob)
         if pob:
             pen = core.RES_PENALTY_LABELS.get(pob["res_penalty"], f"{pob['res_penalty']}%")
             tip = self._update_lines() + (f"+ Using your Path of Building save \"{pob['name']}\" "
@@ -470,9 +479,11 @@ class App:
                 where = area["area_name"] or area["area_id"]
                 stage = "endgame" if area["endgame"] else f"Act {area['act']}"
                 tip += f"\n+ Game log: you're in {where} ({stage}, area level {area['area_level']})."
-            for warn in self._sync_warnings(area, pob)[:4]:
+            warnings = self._sync_warnings(area, pob)[:4]
+            self.home_notices = len(warnings)
+            for warn in warnings:
                 tip += "\n- " + warn
-            self.set_body(tip, self._update_link())
+            self.set_body(tip, links)
             self.set_status(core.pob_short(pob))
         else:
             self.set_body(self._update_lines() +
@@ -480,9 +491,32 @@ class App:
                           "+ In PoB2: Import/Export Build > import your character, set the resistance "
                           "penalty for your act (Configuration), then Ctrl+S.\n"
                           "+ Until then, keep character.md up to date (Char button).\n"
-                          "> Run the game in Windowed Fullscreen so this window can sit on top.",
-                          self._update_link())
+                          "> Run the game in Windowed Fullscreen so this window can sit on top.", links)
             self.set_status(f"No PoB save · {self.model_name}")
+
+    @staticmethod
+    def _save_key(pob: dict | None):
+        return (pob["path"], pob.get("mtime")) if pob else None
+
+    def go_home(self) -> None:
+        """Back to the start screen (click on the title). A running check is left alone."""
+        if not self.working and not self._update_busy:
+            self._show_welcome()
+
+    def recheck_home(self) -> None:
+        """Read the PoB save, your notes and the game log again, and say that it happened: the
+        notices may be the same as before."""
+        self._show_welcome()
+        n = self.home_notices
+        left = ("no PoB save found" if self.home_save is None else
+                "nothing to fix" if not n else f"{n} notice{'s' if n > 1 else ''} left")
+        self.set_status(f"Checked at {time.strftime('%H:%M')} · {left}")
+
+    def _follow_save(self) -> None:
+        """A new PoB save while the start screen is up: check it without being asked."""
+        if self.home and not self.working and not self._update_busy \
+                and self._save_key(self._load_pob_raw()) != self.home_save:
+            self.recheck_home()
 
     # ------------------------------------------------------------------ hotkeys
     def _register_hotkeys(self) -> None:
@@ -1082,6 +1116,7 @@ class App:
             self._daily_update_check(now)
             self._engine_preload()
             self._auto_refresh_pob()
+            self._follow_save()
         self._follow_focus()
         if self.working:
             secs = time.time() - self.started_at
