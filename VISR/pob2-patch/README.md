@@ -100,6 +100,7 @@ git -c user.name=me -c user.email=me@localhost am "<path to VISR>/pob2-patch/000
 ## Tests
 
 `spec/System/TestImportRefreshAll_spec.lua` (in the patch) covers the button, the kept
-rewards and penalty and refresh requests, with PoB2's own test runner. VISR's build workflow also
-checks on every build, and weekly, that the patch still applies to PoB2's dev branch (the
-`pob2-patch` job); when it fails, rebase the patch onto the new dev and replace the file here.
+rewards and penalty and refresh requests, with PoB2's own test runner. VISR's build workflow
+applies the patch to PoB2's dev branch and runs these tests on every build, and weekly (the
+`pob2-patch` job); when it fails, update the patch for the new dev and replace the file here. To
+run them yourself on Linux: `tools/test_pob_patch.sh <PoB2 checkout>`.
