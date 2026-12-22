@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## 1.0.2 (2026-12-22)
+- **Crafting advice uses the new names from game patch 1.0.0c.** The upgrading Forgemarks are now called Sanguar Resin, Sanguar Thread and Sanguar Oil (they were Crimson Copper, Crimson Leather and Crimson Silver). VISR suggested the old names, which you can no longer find in the game. Prices work under either name.
+
 ## 1.0.1 (2026-12-22)
 - **The Linux program starts again on Ubuntu 24.04 and other systems with glibc 2.38 to 2.41.** The 1.0.0 one stopped with a `GLIBC_2.42 not found` error. If you have it, download `VISR` once more by hand, because it can't start to update itself. Windows and running from source weren't affected.
 - **Quest rewards work with Path of Building 2 0.27.** PoB2 moved them from Configuration to nodes on the passive tree, so VISR would have warned about rewards you already had. It now reads them from the tree, and still understands older saves. If a save has no quest rewards at all, you get one line instead of one per reward.

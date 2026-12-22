@@ -133,6 +133,6 @@ The User-Agent poe.ninja sees includes `github.com/<repository owner>` as a cont
 
 ## Changing Claude's behaviour
 - **Answer format and judgement:** the rules files (`rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md`).
-- **Game knowledge:** `playbook_rules.md`. Keep it short (a test caps it at 800 words) and list a source for anything added. Re-check it against patch notes each league. A new file read through `_resource()` must also be added to `tools/build_linux.sh`, the workflow's Windows build and `VISR.spec`; a test checks this. Keep the output format lines intact: the HUD parses `VERDICT:` / `PLAN:` and the `+ - ~ >` prefixes.
+- **Game knowledge:** `playbook_rules.md`. Keep it short (a test caps it at 800 words) and list a source for anything added. Re-check it against patch notes each league. `test_plan.py` compares the crafting materials VISR prices with PoB2's currency list, so a renamed one fails the build (rename it in `SLOT_MATERIALS` and the rules files). A new file read through `_resource()` must also be added to `tools/build_linux.sh`, the workflow's Windows build and `VISR.spec`; a test checks this. Keep the output format lines intact: the HUD parses `VERDICT:` / `PLAN:` and the `+ - ~ >` prefixes.
 - **What Claude knows:** the prompt sections built in `visr_core.py`, `visr_items.py`, `visr_gems.py`, `visr_tree.py` and `visr_pob_engine.py`. Add facts there rather than instructions in the rules.
 - `test_app_smoke.py` and `tests/e2e/fake_claude.py` show the stream format VISR expects from the CLI.
