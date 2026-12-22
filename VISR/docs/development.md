@@ -80,6 +80,8 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 | `pob2-patch` | Applies the optional PoB2 patch to PoB2's dev branch and runs its tests. It doesn't hold back the builds. |
 | `publish` | Only on `main` and release tags. Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
 
+A newer build of the same branch cancels the one still running, so `visr-dist` always ends up with the newest. Release builds are never cancelled.
+
 How the workflows are kept safe:
 - **Least privilege.** The build and test jobs run code from outside this repository (PoB2's dev branch, PyPI packages), so they get a read-only token and leave no credentials on disk. Only `publish`, which runs none of that code, can write.
 - **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update before merging it: Actions → **VISR build** → **Run workflow**, and pick its branch. A build of another branch only tests, it publishes nothing.

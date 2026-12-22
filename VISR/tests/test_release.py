@@ -114,3 +114,16 @@ def test_workflow_starts_the_exe_and_publishes_only_from_main_or_a_tag():
     publish = text[text.index("\n  publish:"):]
     cond = next(line for line in publish.splitlines() if line.strip().startswith("if:"))
     assert "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&" in cond
+
+
+def test_workflow_lets_the_newest_build_publish_last():
+    wf = ROOT.parent / ".github" / "workflows" / "visr-build.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    top = text[text.index("\nconcurrency:"):text.index("\njobs:")]
+    assert "group: visr-build-${{ github.ref }}" in top
+    assert "cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}" in top   # never a release
+    publish = text[text.index("\n  publish:"):]
+    cond = next(line for line in publish.splitlines() if line.strip().startswith("if:"))
+    assert "!cancelled()" in cond and "always()" not in cond    # always() also runs once cancelled
