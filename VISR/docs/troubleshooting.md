@@ -30,8 +30,8 @@ VISR uses **your PoB save**, not the game, for your equipped gear. If the answer
 There's no need to restart VISR after saving. It reads the save again on every F2. The **Gear** button shows what VISR currently thinks you're wearing.
 
 ## Resistances or numbers look wrong
-- **Resistance penalty:** importing into PoB resets *Elemental Resistance penalty* to Endgame (−60%). Set it to your act in PoB's **Configuration** tab and save. VISR warns about this, and Claude corrects for it where it can.
-- **Quest rewards:** tick the ones you've earned in PoB's Configuration (e.g. Clearfell +10% cold resistance). VISR warns about rewards from areas you've cleared that PoB is missing.
+- **Resistance penalty:** importing into PoB replaces *Elemental Resistance penalty* with an estimate. Set it to your act in PoB's **Configuration** tab and save. VISR warns about this, and Claude corrects for it where it can.
+- **Quest rewards:** allocate the ones you've earned on PoB's passive tree (e.g. *Head of the Winter Wolf*, +10% cold resistance). They're separate nodes since PoB2 0.27; older versions have tick boxes in Configuration. VISR warns about rewards from areas you've cleared that PoB is missing.
 - **Level:** if the game says you've levelled past your PoB save, re-import and save. With the [patched PoB2](../pob2-patch/README.md) this happens by itself; if it doesn't:
   - **Is PoB open on that build?** The request (`<build>.xml.refresh` next to the save) waits until the build is open.
   - **Is it the folder PoB saves to?** If PoB's Options set a build path, VISR's `pob_build_dir` must be the same folder. Otherwise VISR reads an old copy and asks for a refresh next to it.

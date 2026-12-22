@@ -8,7 +8,8 @@ at build time:
 
   gems:   every gem by name: type, tier, colour, tags, family, support description and the
           skill types used to work out which supports can go on which skills
-  quests: the quest rewards PoB has options for (to spot rewards missing from a PoB save)
+  quests: the quest reward nodes on the passive tree and where they're earned (to spot rewards
+          missing from a PoB save)
   mods:   every item affix that can roll randomly: prefix/suffix, name, text, required item
           level, mod group and the base tags it can roll on (PoB has no real roll weights)
   bases:  every base item: class, defence/weapon numbers, requirements, tags, implicit
@@ -289,33 +290,47 @@ def parse_tree(tree_lua: Path) -> dict:
     return nodes
 
 
-def parse_quests(quests_lua: Path) -> list[dict]:
-    src = quests_lua.read_text(encoding="utf-8")
+# Where each quest reward node on the passive tree is earned: act, label, area, area level, and its name
+# in PoB2 before 0.27, which kept rewards in Configuration (old saves still have those settings). The
+# tree itself doesn't say. From PoB2's former Data/QuestRewards.lua.
+QUEST_AREAS = {
+    "CroneDropUsed": (1, "Act 1", "Clearfell", 2, "Beira"),
+    "SpiritDraught1Used": (1, "Act 1", "Freythorn", 11, "King In The Mists"),
+    "ManorGargoyleUsed": (1, "Act 1", "Ogham Manor", 15, "Candlemass"),
+    "Medallion": (2, "Act 2", "Valley of the Titans", 26, "Medallion"),
+    "KinarhaShrineActivated": (2, "Act 2", "Spires of Deshar", 30, "Sisters of Garukhan Shrine"),
+    "SpiritDraught2Used": (3, "Act 3", "Azak Bog", 36, "Ignagduk"),
+    "SnakeLadyPotion": (3, "Act 3", "Venom Crypts", 35, "Venom Draught"),
+    "SoulCoreConsumableUsed": (3, "Act 3", "Jiquani's Machinarium", 37, "Blackjaw"),
+    "NavaliCorpseActivated": (4, "Act 4", "Eye of Hinekora", 51, "Silent Hall"),
+    "Act4Totem": (4, "Act 4", "Eye of Hinekora", 51, "Tribal Medicine"),
+    "Tattoo1": (4, "Act 4", "Halls Of The Dead", 52, "Tawhoa's Test"),
+    "Tattoo2": (4, "Act 4", "Halls Of The Dead", 52, "Tasalio's Test"),
+    "Tattoo3": (4, "Act 4", "Halls Of The Dead", 52, "Ngamahu's Test"),
+    "JusticeScaleActive": (4, "Act 4", "Abandoned Prison", 51, "Goddess of Justice"),
+    "WaterWheelVial-TitansHeadUsed": (5, "Interlude 2", "Khari Crossing", 61, "Molten Shrine"),
+    "GemcrustSkullUsed": (5, "Interlude 3", "Kriar Village", 61, "Lythara"),
+}
+
+
+def parse_quests(tree_lua: Path, nodes: dict) -> list[dict]:
+    """The quest reward nodes of the tree with where they're earned. Rewards whose area isn't known
+    are left out: VISR couldn't tell whether you're past them."""
     quests = []
-    for block in re.findall(r"^\t\{\n(.*?)^\t\},?$", src, re.S | re.M):
-        def field(key: str):
-            m = re.search(rf'^\t\t\["{key}"\] = (?:"((?:[^"\\]|\\.)*)"|(-?\d+)|(true|false)),?\s*$', block, re.M)
-            if not m:
-                return None
-            if m.group(1) is not None:
-                return m.group(1).replace("\\n", "\n").replace("\\t", "")
-            if m.group(2) is not None:
-                return int(m.group(2))
-            return m.group(3) == "true"
-        if field("useConfig") is not True:
+    for nid, body in TREE_NODE_RE.findall(tree_lua.read_text(encoding="utf-8")):
+        if "isQuestReward=true" not in body or nid not in nodes:
             continue
-        options = None
-        m = re.search(r'\["Options"\] = \{(.*?)\n\t\t\},', block, re.S)
-        if m:
-            options = [o.replace("\\n", "; ").replace("\\t", "").strip()
-                       for o in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))]
-        quests.append({
-            "act": field("Act"), "label": field("Description"), "area": field("Area"),
-            "info": field("Info"), "stat": (field("Stat") or "").replace("\n", "; ") or None,
-            "options": options, "area_level": field("AreaLevel"),
-            "key": f"quest{field('Description')}{field('Area')}{field('Info')}",
-        })
-    return quests
+        sid = re.search(r'^\t\t\tstringId="QuestFlagRewardPassive([^"]*)"', body, re.M)
+        where = QUEST_AREAS.get(sid.group(1).rstrip("_")) if sid else None
+        if not where:
+            print(f"quest reward left out, area unknown: {nodes[nid][0]} ({'; '.join(nodes[nid][2])})")
+            continue
+        act, label, area, level, info = where
+        options = ["; ".join(o[1]) for o in nodes[nid][4].values()] if len(nodes[nid]) > 4 else None
+        quests.append({"act": act, "label": label, "area": area, "info": info,
+                       "stat": "; ".join(nodes[nid][2]) or None, "options": options, "area_level": level,
+                       "node": nid, "key": f"quest{label}{area}{info}"})
+    return sorted(quests, key=lambda q: (q["act"], q["area_level"], q["key"]))
 
 
 def main(argv: list[str]) -> int:
@@ -325,12 +340,13 @@ def main(argv: list[str]) -> int:
     root, out = Path(argv[1]), Path(argv[2])
     skills = parse_skills(root / "src" / "Data" / "Skills")
     gems = parse_gems(root / "src" / "Data" / "Gems.lua", skills)
-    quests = parse_quests(root / "src" / "Data" / "QuestRewards.lua")
     data_dir = root / "src" / "Data"
     tree: dict = {}
+    quests: list[dict] = []
     tdir = latest_tree_dir(root / "src" / "TreeData")
     if tdir:
         tree = {"version": tdir.name, "nodes": parse_tree(tdir / "tree.lua")}
+        quests = parse_quests(tdir / "tree.lua", tree["nodes"])
     items: dict = {}
     if (data_dir / "ModItem.lua").exists() and (data_dir / "Bases").is_dir():
         mods = parse_mods(data_dir / "ModItem.lua")
