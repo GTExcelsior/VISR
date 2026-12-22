@@ -130,7 +130,8 @@ jobs:
 
   linux:
     needs: version
-    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    # the oldest supported system: the program bundles this system's libraries and needs its glibc or newer
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: VISR

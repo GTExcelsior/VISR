@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## 1.0.1 (2026-12-22)
+- **The Linux program starts again on Ubuntu 24.04 and other systems with glibc 2.38 to 2.41.** The 1.0.0 one stopped with a `GLIBC_2.42 not found` error. If you have it, download `VISR` once more by hand, because it can't start to update itself. Windows and running from source weren't affected.
+
 ## 1.0.0 (2026-12-22)
 **The first release of VISR.** Hover an item in Path of Exile 2, press F2, and Claude tells you whether it's an upgrade for your character, using Path of Building 2's own numbers. It also plans crafts (F3), picks gems and tells you what to upgrade next. It runs on Windows and Linux.
 
