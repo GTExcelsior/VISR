@@ -100,6 +100,11 @@ def foreground_title() -> str:
     user32.GetWindowTextW(hwnd, buf, n + 1)
     return buf.value
 
+def foreground_window() -> int:
+    """The window that has the keyboard now, to give it back later with win_release_focus."""
+    return int(user32.GetForegroundWindow() or 0)
+
+
 def foreground_is_own() -> bool:
     """Is the focused window one of VISR's (the HUD while you type a follow-up, Setup, a dialog)?"""
     pid = wintypes.DWORD()

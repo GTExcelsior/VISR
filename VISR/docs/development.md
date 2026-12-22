@@ -35,6 +35,7 @@ python -m pytest -q tests
 | `test_portable.py` | Paths and self-update of the frozen builds |
 | `test_app_smoke.py` | Builds the real HUD and drives checks, updates and Setup with Claude and GitHub stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
 | `tests/e2e/linux_e2e.py` | End to end under Xvfb: a fake game window, a fake `claude`, real hotkeys and clipboard. Runs against the source install or a built binary. |
+| `tests/e2e/windows_e2e.py` | The same idea on Windows, with real mouse and keyboard input against the built `VISR.exe`: F2, clicks on VISR, a typed follow-up, Alt+Tab, F4, and who has the keyboard after each. Every build runs it. It needs an unlocked desktop and moves the mouse, so don't use the computer while it runs. |
 | `tests/e2e/windows_start.py`, `test_windows_start.py` | Starts the built `VISR.exe` in an empty folder: the window must open and it must keep running without errors in `visr.log`. The second file tests that check with stand-in programs. |
 
 To get PoB2 code for the engine tests:

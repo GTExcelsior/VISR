@@ -119,6 +119,10 @@ def foreground_title() -> str:
         return ""
 
 
+def foreground_window() -> int:
+    return 0  # an override-redirect window doesn't take the focus when it opens: nothing to give back
+
+
 def foreground_is_own() -> bool:
     """Is the focused window one of VISR's (the HUD while you type a follow-up, Setup, a dialog)?"""
     d = _x()

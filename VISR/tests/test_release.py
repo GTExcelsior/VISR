@@ -109,6 +109,7 @@ def test_workflow_starts_the_exe_and_publishes_only_from_main_or_a_tag():
         pytest.skip("no workflow here")
     text = wf.read_text(encoding="utf-8")
     order = [text.index(s) for s in ("pyinstaller --noconfirm", "tests/e2e/windows_start.py dist/VISR.exe",
+                                     "tests/e2e/windows_e2e.py dist/VISR.exe",
                                      "name: VISR-windows")]
     assert order == sorted(order)                               # started before it's handed on
     publish = text[text.index("\n  publish:"):]
