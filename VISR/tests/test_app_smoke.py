@@ -197,8 +197,7 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     sw.create_profile()                                        # only the example is in it
     assert "box above" in sw.profile_status.cget("text")
     screen = sw.win.winfo_screenheight()
-    low = sw.win.winfo_reqheight() + 160 > screen
-    sw.win.geometry(f"+40+{screen - sw.win.winfo_reqheight() - 90}")  # near the bottom, and it's about to grow
+    sw.win.geometry(f"+40+{max(0, screen - sw.win.winfo_reqheight() - 90)}")  # near the bottom, and it's about to grow
     app.root.update()
     sw._clear_placeholder()
     sw.notes.insert("1.0", "https://example.com/guide\nLeague start, self-found.")
@@ -211,16 +210,14 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     assert "Saved" in sw.profile_status.cget("text"), sw.profile_status.cget("text")
     app.root.update()
     assert "Falling Thunder" in sw.preview.get("1.0", "end")
-    if low:                                                    # no room for both: the paste box stays
-        assert boxes() == [sw.notes] and "Open profile" in sw.profile_status.cget("text")
-    else:
-        assert boxes() == [sw.notes, sw.preview]
-        assert sw.notes.winfo_height() >= sw.notes.winfo_reqheight() and sw.preview.winfo_height() > 40
+    assert boxes() == [sw.notes, sw.preview]
+    assert sw.notes.winfo_height() >= sw.notes.winfo_reqheight() and sw.preview.winfo_height() > 40
+    in_view = sw.preview.winfo_rooty() + sw.preview.winfo_height() - sw.canvas.winfo_rooty()
+    assert in_view <= sw.canvas.winfo_height() + 20, "Claude's profile isn't scrolled into view"
     save = next(b for f in sw.win.winfo_children() for b in f.winfo_children()
                 if b.winfo_class() in ("Button", "Label") and b.cget("text") == "Save and close")
     assert save.winfo_viewable() and save.winfo_height() > 10
-    if not low:
-        assert save.winfo_rooty() + save.winfo_height() <= screen, "Save and close is below the screen"
+    assert save.winfo_rooty() + save.winfo_height() <= screen, "Save and close is below the screen"
     assert (tmp_path / "character.md").read_text(encoding="utf-8").startswith("# Build profile")
     assert (tmp_path / "character.previous.md").exists()
     assert not core.needs_setup(app.cfg)
@@ -232,6 +229,52 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     app.root.update()
     assert app.setup_win is None
     assert _json.loads((tmp_path / "config.json").read_text())["profile_sources"].startswith("https://example.com")
+
+
+def test_setup_scrolls_on_a_low_screen(app, tmp_path, monkeypatch):
+    """The boxes scroll, by wheel and by Tab, and Save and close stays visible."""
+    import types
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(visr.tk.Toplevel, "winfo_screenheight", lambda self: 640)
+    if getattr(app, "setup_win", None) is not None:
+        app.setup_win.close()
+    app.open_setup()
+    sw = app.setup_win
+    app.root.update()
+    assert sw.win.winfo_height() <= 560 and sw.bar.winfo_ismapped()
+    save = next(b for f in sw.win.winfo_children() for b in f.winfo_children()
+                if b.winfo_class() in ("Button", "Label") and b.cget("text") == "Save and close")
+    assert save.winfo_rooty() + save.winfo_height() <= sw.win.winfo_rooty() + sw.win.winfo_height()
+
+    def in_view(w):
+        top = w.winfo_rooty() - sw.canvas.winfo_rooty()
+        return 0 <= top and top + w.winfo_height() <= sw.canvas.winfo_height()
+    assert in_view(sw.claude_status) and not in_view(sw.make_btn)
+    for _ in range(40):                                        # the wheel reaches the last box
+        sw._wheel(types.SimpleNamespace(widget=sw.claude_status, num=5, delta=0))
+    app.root.update()
+    assert in_view(sw.make_btn) and not in_view(sw.claude_status)
+    at = sw.canvas.yview()
+    sw._wheel(types.SimpleNamespace(widget=sw.notes, num="??", delta=120))
+    assert sw.canvas.yview() == at                             # the paste box scrolls its own text
+    first = sw.claude_status.master.grid_slaves(row=1, column=0)[0]
+    sw._show_focused(types.SimpleNamespace(widget=first))      # Tab back to the first field
+    app.root.update()
+    assert in_view(first)
+    sw._set(sw.log_status, "A long message. " * 30, False)     # it grows while it's open
+    sw._pump()
+    app.root.update()
+    assert sw.win.winfo_height() <= 560 and save.winfo_viewable()
+
+    monkeypatch.undo()                                         # a tall enough screen: no scroll bar
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(visr.tk.Toplevel, "winfo_screenheight", lambda self: 4000)
+    sw.log_status.configure(text="")
+    sw._fit()
+    app.root.update()
+    if app.root.winfo_screenheight() > sw.win.winfo_reqheight() + 80:  # Windows never opens one taller than the screen
+        assert not sw.bar.winfo_ismapped() and in_view(sw.claude_status) and in_view(sw.make_btn)
+    sw.close()
 
 
 def test_setup_pob_row_follows_the_engine(app, tmp_path, monkeypatch):
