@@ -120,6 +120,33 @@ def test_secrets_stay_out_of_the_log(tmp_path):
     assert api_key not in written and login not in written and "sk-ant-" not in written
 
 
+def test_log_does_not_name_the_user():
+    """visr.log is sent to others for help; the user's folder is usually their name or login."""
+    import logging
+
+    def line(home, text):
+        rec = logging.LogRecord("visr", logging.INFO, "f", 1, "%s", (text,), None)
+        return core.RedactingFormatter("%(message)s", home=home).format(rec)
+    win = r"C:\Users\Sam Rivers"
+    for said, logged in (
+            (r"PoB at C:\Users\Sam Rivers\AppData\Roaming\PoB (LuaJIT)", r"PoB at ~\AppData\Roaming\PoB (LuaJIT)"),
+            ("No such file: 'c:\\\\users\\\\sam rivers\\\\x.txt'", "No such file: '~\\\\x.txt'"),   # as in error messages
+            ("C:/Users/Sam Rivers/x and C:/Users/Sam Rivers", "~/x and ~"),
+            ("in C:/Users/Sam Rivers.", "in ~."),
+            (r"C:\Users\Sam Riverside\x", r"C:\Users\Sam Riverside\x"), (r"D:\Games\PoB", r"D:\Games\PoB")):
+        assert line(win, said) == logged
+    for said, logged in (
+            ('File "/home/sam/VISR/visr.py", line 3', 'File "~/VISR/visr.py", line 3'),
+            ("file:///home/sam/x", "file:~/x"),
+            ("/home/samantha/x /mnt/home/sam/x /home/sam.old/x", "/home/samantha/x /mnt/home/sam/x /home/sam.old/x"),
+            ("/HOME/SAM/x", "/HOME/SAM/x")):
+        assert line("/home/sam", said) == logged
+    for root in ("/", "C:\\"):
+        assert line(root, r"C:\x /etc/x") == r"C:\x /etc/x"
+    here = str(Path.home() / "VISR" / "visr.py")                                  # this computer's own folder
+    assert line(None, here) == "~" + here[len(str(Path.home())):]
+
+
 def test_verdict_formatting():
     v, body = core.split_verdict("**VERDICT: CAN'T USE**\nNeeds 41 Int.\n+ a\n- b\n> c")
     assert v == "CAN'T USE" and body.startswith("Needs")

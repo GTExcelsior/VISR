@@ -1625,11 +1625,33 @@ def redact_secrets(text: str) -> str:
     return text
 
 
+def home_pattern(home: str) -> re.Pattern | None:
+    """Matches the user's own folder at the start of a path, however it's written: / or \\, or
+    \\\\ as in error messages. None when there's nothing personal in it (a root folder)."""
+    parts = [p for p in re.split(r"[\\/]+", home) if p]
+    if not parts or (len(parts) == 1 and parts[0].endswith(":")):
+        return None
+    lead = r"[\\/]+" if home[0] in "\\/" else ""
+    body = r"[\\/]+".join(re.escape(p) for p in parts)
+    # not in the middle of a longer path or name: /home/sam is not /home/samantha or /mnt/home/sam
+    return re.compile(r"(?<![\w.\-])" + lead + body + r"(?![\w\-]|\.\w)",
+                      re.IGNORECASE if ":" in parts[0] else 0)
+
+
 class RedactingFormatter(logging.Formatter):
-    """Log formatter that blanks secrets in the finished line, tracebacks included."""
+    """Log formatter that blanks secrets in the finished line, tracebacks included, and writes
+    the user's own folder as ~ (its name is usually their real name or login)."""
+
+    def __init__(self, *args, home: str | None = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        try:
+            self._home = home_pattern(home or str(Path.home()))
+        except RuntimeError:  # no home folder known
+            self._home = None
 
     def format(self, record: logging.LogRecord) -> str:
-        return redact_secrets(super().format(record))
+        text = redact_secrets(super().format(record))
+        return self._home.sub("~", text) if self._home else text
 
 
 # --------------------------------------------------------------------------- stream parsing
