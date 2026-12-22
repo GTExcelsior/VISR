@@ -289,7 +289,7 @@ jobs:
           if ($tagged -ne $env:GITHUB_SHA) { throw "$env:TAG now points at $tagged, but this run built $env:GITHUB_SHA" }
 
           # VISR shows the start of these notes in the HUD, so what changed comes first
-          $notes = "$env:NOTES`n`n### Downloads`n**VISR-src.zip** runs from source on Windows or Linux (recommended), **VISR.exe** is a single Windows program that needs no Python, and **VISR** is for Linux x86-64 (glibc 2.38+). Each file has a .sha256 beside it. Install steps: [docs/install.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/docs/install.md). Earlier changes: [CHANGELOG.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/CHANGELOG.md)."
+          $notes = "$env:NOTES`n`n### Downloads`n**VISR-src.zip** runs from source on Windows or Linux (recommended), **VISR.exe** is a single Windows program that needs no Python, and **VISR** is for Linux x86-64 (glibc 2.38+). Each file has a .sha256 beside it. **Windows may warn about VISR.exe** because it isn't code-signed: choose **More info**, then **Run anyway**. If there's no such button, use VISR-src.zip instead. Install steps: [docs/install.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/docs/install.md). Earlier changes: [CHANGELOG.md](https://github.com/$env:REPO/blob/$env:TAG/VISR/CHANGELOG.md)."
           $body = @{ tag_name = $env:TAG; name = "VISR $env:VERSION"; body = $notes; draft = $true } | ConvertTo-Json
           # as UTF-8 bytes: Windows PowerShell would send a string as Latin-1 and garble the notes
           $rel = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json; charset=utf-8"
