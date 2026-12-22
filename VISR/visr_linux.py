@@ -296,10 +296,15 @@ def key_name(key) -> str:
     return f"vk{vk}" if vk is not None else ""
 
 
-def hotkeys_available() -> str | None:
+def display_problem() -> str | None:
+    """Why no window can open (None = it can)."""
     if not os.environ.get("DISPLAY"):
         return ("No X11 display found. VISR needs X11, or XWayland on a Wayland desktop "
                 "(PoE2 under Proton runs there).")
+    return None
+
+
+def hotkeys_available() -> str | None:
     try:
         import pynput  # noqa: F401
         import Xlib  # noqa: F401

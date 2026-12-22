@@ -24,6 +24,10 @@ def win_hide(root) -> None: root.withdraw()
 def win_show_at(root, x: int, y: int) -> None: root.geometry(f"+{x}+{y}"); root.deiconify()
 def round_window(root, radius, border_hex) -> bool: return False
 def clip_rounded(root, radius) -> None: ...
+def display_problem() -> str | None:
+    return None
+
+
 def hotkeys_available() -> str | None: return "Global hotkeys aren't supported on this system."
 def start_hotkeys(on_key, combos) -> None: ...
 def stop_hotkeys() -> None: ...

@@ -10,14 +10,16 @@ PY="${PYTHON:-python3}"
 if ! command -v "$PY" >/dev/null; then
   echo "Python 3 not found. Install python3 (3.10 or newer) first."; exit 1
 fi
-if ! "$PY" -c "import tkinter" 2>/dev/null; then
-  echo "Your Python has no Tk. Install it first:"
+missing=""
+"$PY" -c "import tkinter" 2>/dev/null || missing="Your Python has no Tk."
+if [ ! -x .venv/bin/python ] && ! "$PY" -c "import venv, ensurepip" 2>/dev/null; then
+  missing="${missing:+$missing }Your Python can't make a virtual environment."
+fi
+if [ -n "$missing" ]; then
+  echo "$missing Install what VISR needs first:"
   echo "  Debian/Ubuntu/Mint: sudo apt install python3-tk python3-venv libluajit-5.1-2"
   echo "  Fedora: sudo dnf install python3-tkinter luajit    Arch: sudo pacman -S tk luajit"
   exit 1
-fi
-if [ ! -x .venv/bin/python ] && ! "$PY" -c "import venv, ensurepip" 2>/dev/null; then
-  echo "Your Python can't make a virtual environment. Debian/Ubuntu/Mint: sudo apt install python3-venv"; exit 1
 fi
 if ! ldconfig -p 2>/dev/null | grep -q 'libluajit-5\.1'; then
   echo "Note: LuaJIT isn't installed, so checks won't include Path of Building's exact numbers."
