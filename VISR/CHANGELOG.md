@@ -7,6 +7,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **The first start from source shows what it's doing.** A small window says that VISR is installing its packages, where before nothing happened for up to a minute. Starting VISR again in the meantime waits for that install; it used to run a second one at the same time.
 - **Linux:** `start.sh` repairs its private Python environment when setting it up was cut off, or when a system upgrade replaced Python. Before, you had to delete `.venv` yourself.
 - **The window really opens fully on screen.** On Windows its right edge was still cut off for about half a second at every start, and wide letters in the line at the bottom could push the ✕ button off the screen.
+- **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**
