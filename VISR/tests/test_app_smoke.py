@@ -66,7 +66,7 @@ def test_window_starts_fully_on_screen(app):
     so its right edge was cut off for the first half second."""
     margin = int(app.cfg["window"].get("right_margin", 12))
     edge = app.root.winfo_screenwidth() - margin
-    assert len(app.right_edges) == 2 and max(app.right_edges) <= edge, (app.right_edges, edge)
+    assert len(app.right_edges) == 3 and max(app.right_edges) <= edge, (app.right_edges, edge)
     assert app.right_edges[-1] == edge
 
 
@@ -81,6 +81,25 @@ def test_status_line_never_widens_the_window(app):
         assert len(shown) > 8 and (shown == text or shown.endswith("\u2026"))
         assert shown == text or "WW" in text     # ordinary ones are never cut
     app.set_status(old)
+
+
+def test_window_never_takes_focus_on_windows(app):
+    """Setting the opacity made Tk drop these styles, so a click on VISR took the keyboard from the game."""
+    if sys.platform != "win32":
+        pytest.skip("Win32 window styles")
+    import visr_win
+    app.root.update()
+    hwnd = visr_win.user32.GetParent(app.root.winfo_id())
+    wanted = {"NOACTIVATE": 0x08000000, "TOOLWINDOW": 0x80, "TOPMOST": 0x8, "LAYERED (opacity)": 0x80000}
+
+    def missing():
+        style = visr_win._get_long(hwnd, -20)
+        return [name for name, bit in wanted.items() if not style & bit]
+    assert not missing()
+    app.hide()
+    app.show()
+    app.root.update()
+    assert not missing()                         # and it stays that way
 
 
 def test_welcome_and_gem_check(app):

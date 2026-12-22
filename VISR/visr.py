@@ -110,6 +110,7 @@ class App:
         else:
             self.root.bind("<Configure>", self._reclip)
         self._apply_opacity()
+        make_overlay_window(self.root)  # again: on Windows, setting the opacity makes Tk drop these styles
         self.root.update_idletasks()  # the border may just have changed the width
         self._place()
         # Apply it now: on Windows an event still waiting with the old position would undo it.
