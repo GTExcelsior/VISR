@@ -83,7 +83,7 @@ Setup opens on its own the first time. You can reopen it any time from the HUD's
    - Linux: the same path inside your Wine/Proton prefix.
    - The row says **Ready** once PoB's engine is running.
 4. **PoE2 game log** (`Client.txt` in the game folder; Steam libraries are searched automatically). Optional. It tells VISR your act and level.
-5. **Your build**: paste your build guide links (Mobalytics, Maxroll, poe.ninja, forum posts, pobb.in, YouTube) and a few lines about how you play, then press **Create build profile**.
+5. **Your build**: paste your build guide links (Mobalytics, Maxroll, poe.ninja, forum posts, pobb.in, YouTube) and a few lines about how you play into the outlined box, then press **Create build profile**. The finished profile appears below it; **Open profile** opens the file if you want to change it.
    - Claude reads the guides (web reading is the only tool it gets for this) and writes `character.md`: your skills and supports, gear and stat priorities, defence targets, what to do next and what to avoid.
    - Every check uses it. Edit it any time with the **Char** button, or recreate it when you change builds.
 

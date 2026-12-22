@@ -10,6 +10,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **The window really opens fully on screen.** On Windows its right edge was still cut off for about half a second at every start, and wide letters in the line at the bottom could push the ✕ button off the screen.
 - **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
 - **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
+- **Setup makes it clear where to paste your build.** The paste box has a label and an outline, and the second box, which only shows Claude's finished profile, stays hidden until there is one.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**
