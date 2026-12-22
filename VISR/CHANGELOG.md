@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Next version
+- **`visr.log` no longer shows your user name.** Your own folder is written as `~` in file paths, so the log is safer to send when you ask for help.
+
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**
   - **Windows:** on a newly installed Python, the first start stopped with `The 'keyboard' package is missing`, and only the second one worked.

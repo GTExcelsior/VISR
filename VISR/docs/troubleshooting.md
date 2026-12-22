@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start here: **`visr.log`** in the VISR folder records what VISR did and any errors. The HUD's footer and welcome screen also show warnings. If you ask someone for help, send them `visr.log`. It contains no item text or window titles, and anything shaped like a key or token is replaced with `[redacted]` before it is written, but it does include file paths, which show your user name.
+Start here: **`visr.log`** in the VISR folder records what VISR did and any errors. The HUD's footer and welcome screen also show warnings. If you ask someone for help, send them `visr.log`. It contains no item text or window titles, and anything shaped like a key or token is replaced with `[redacted]` before it is written. Your own folder is written as `~`, so its paths don't show your user name.
 
 - [VISR compares against gear I'm not wearing](#visr-compares-against-gear-im-not-wearing)
 - [Resistances or numbers look wrong](#resistances-or-numbers-look-wrong)

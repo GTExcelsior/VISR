@@ -50,6 +50,7 @@ Every run also uses:
 ## What VISR writes
 - **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), `update_state.json` (when VISR last looked for an update, and a version you skipped), and `VISR-previous/` (packaged builds: `VISR-previous(.exe)`) after an update.
 - **No keys or tokens in the log:** VISR never reads your Claude login. When Claude Code or another program fails, VISR records its error message, and anything in it shaped like an API key, login token or password is replaced with `[redacted]` before it reaches `visr.log`, the HUD or Setup.
+- **No user name from paths in the log:** your own folder (`C:\Users\you` or `/home/you`) is written as `~`.
 - **One request file next to your PoB build,** when the game log shows the build's character levelled past the save: `<build>.xml.refresh` (one line of text). The patched PoB2 deletes it and refreshes the build; a normal PoB2 ignores it. Turn this off with `"pob_auto_refresh": false`.
 - **The start-at-login entry,** if you turn it on: a per-user registry Run value on Windows, or `~/.config/autostart/visr.desktop` on Linux. Turning it off removes it.
 - **The game:** one keystroke per F2/F3 press, the item copy, sent to the focused game window. Nothing else.
