@@ -1469,6 +1469,11 @@ def main(argv: list[str]) -> None:
             plat.wait_for_exit(int(argv[argv.index("--after-pid") + 1]), 20)
         except (IndexError, ValueError):
             pass
+    problem = plat.display_problem()
+    if problem:  # before any window: there's nowhere to show a message box
+        log.error("%s", problem)
+        print(problem, file=sys.stderr)
+        sys.exit(1)
     if not plat.single_instance():
         log.info("another VISR is already running; exiting")
         return

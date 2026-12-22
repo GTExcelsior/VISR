@@ -244,6 +244,10 @@ def init(root: tk.Tk) -> None:
 
 
 # ----------------------------------------------------------------------------- hotkeys
+def display_problem() -> str | None:
+    return None
+
+
 def hotkeys_available() -> str | None:
     """None when global hotkeys work, else what's missing."""
     return None if keyboard is not None else "The 'keyboard' package is missing."

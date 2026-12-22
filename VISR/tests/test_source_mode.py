@@ -143,6 +143,63 @@ def test_bootstrap_installs_once_per_requirements(tmp_path, monkeypatch):
     assert boot.needs_install(app)                               # tries again next start
 
 
+def test_packages_installed_on_the_first_start_can_be_imported(tmp_path):
+    """On a new Python the per-user packages folder doesn't exist yet when VISR starts, and Python
+    only looks there if it did. The first start then stopped with "The 'keyboard' package is missing"."""
+    import subprocess
+    code = """if 1:
+        import sys, types
+        from pathlib import Path
+        import site
+        folder = Path(site.getusersitepackages())
+        assert not folder.exists() and str(folder) not in sys.path
+        sys.prefix = sys.base_prefix                     # as for a player: no virtual environment
+        import visr_bootstrap as boot
+        def pip(cmd, **kw):
+            assert "--user" in cmd
+            folder.mkdir(parents=True)
+            (folder / "just_installed.py").write_text("ok = True")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        boot.subprocess.run = pip
+        app = Path(sys.argv[1])
+        boot.requirements_file(app).write_text("just-installed==1.0")
+        assert boot.ensure_deps(app) is None
+        import just_installed
+        assert just_installed.ok
+    """
+    env = {**os.environ, "PYTHONUSERBASE": str(tmp_path / "user"), "PYTHONPATH": str(ROOT)}
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_requirements_name_everything_because_pip_adds_nothing():
+    """VISR installs with --no-deps, so a package that starts needing another one must be noticed."""
+    from importlib import metadata
+    from packaging.requirements import Requirement
+    assert "--no-deps" in boot.pip_command(ROOT)
+    lines = boot.requirements_file(ROOT).read_text().split()
+    listed = {Requirement(x).name.lower(): Requirement(x) for x in lines}
+    not_used = {"evdev"}                                        # needs a compiler; VISR uses pynput's X11 side
+    for name in listed:
+        for dep in map(Requirement, metadata.requires(name) or []):
+            if (dep.marker is None or dep.marker.evaluate({"extra": ""})) and dep.name.lower() not in not_used:
+                assert dep.name.lower() in listed, f"{name} needs {dep.name}: add it to the requirements file"
+
+
+def test_no_display_is_said_plainly(tmp_path):
+    import subprocess
+    if not sys.platform.startswith("linux"):
+        import visr_platform
+        assert visr_platform.display_problem() is None
+        return
+    for n in core.bundle_files(ROOT):
+        (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / n).write_bytes((ROOT / n).read_bytes())
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    r = subprocess.run([sys.executable, "visr.py"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "No X11 display found" in r.stderr and "Traceback" not in r.stderr
+
+
 def test_windows_requirements_are_pure_python():
     # Smart App Control: nothing on Windows may need compiled (unsigned) packages
     reqs = (ROOT / "requirements.txt").read_text().split()
