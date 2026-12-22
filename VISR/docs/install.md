@@ -18,7 +18,7 @@ Download from the [latest release](https://github.com/GTExcelsior/VISR/releases/
 | File | For |
 |---|---|
 | `VISR-src.zip` | Running from source on Windows or Linux (recommended) |
-| `VISR.exe` | Windows, where Smart App Control is off |
+| `VISR.exe` | Windows, as a single program (no Python needed) |
 | `VISR` | Linux x86-64, glibc 2.38+ |
 
 Each file has a `.sha256` beside it. To check a download, compare it with `Get-FileHash VISR-src.zip` (PowerShell) or `sha256sum VISR-src.zip` (Linux).
@@ -40,13 +40,10 @@ Each file has a `.sha256` beside it. To check a download, compare it with `Get-F
 2. Unzip `VISR-src.zip` into a folder of its own, e.g. `Documents\VISR`. VISR keeps its settings, build profile, history and log in that folder.
 3. Double-click **`VISR.pyw`**. The first start installs the one Python package VISR needs (`keyboard`, pure Python) for your Windows user, which takes a few seconds. There's no console window.
 
-**Why from source?** Windows **Smart App Control** blocks unsigned programs it hasn't seen before, and every new VISR build counts as unseen. Running from source avoids that:
-- Python from python.org is signed.
-- `.py` files aren't programs to Smart App Control.
-- VISR loads no unsigned compiled code: its tray icon is plain Win32, and PoB's numbers come from the LuaJIT that Path of Building itself ships, which Windows already lets run.
+**Why from source?** VISR's builds aren't code-signed, so Windows may block `VISR.exe`. From source, VISR runs on the signed Python from python.org and loads no unsigned programs of its own, so you can leave all of Windows' protection on.
 
 ### Prebuilt `VISR.exe`
-Use this where Smart App Control is off. Put `VISR.exe` in a folder of its own and run it. The first time, Windows SmartScreen may say it's an unrecognised app: choose **More info**, then **Run anyway**. The exe contains everything it needs, so no Python install is required.
+Put `VISR.exe` in a folder of its own and run it. The first time, Windows SmartScreen may say it's an unrecognised app: choose **More info**, then **Run anyway**. The exe contains everything it needs, so no Python install is required. If Windows blocks it with no **Run anyway** option, run VISR from source instead. There's no need to turn off any protection.
 
 ## Linux
 

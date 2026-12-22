@@ -75,7 +75,7 @@ When PoB updates itself, VISR notices and restarts its engine automatically.
 This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](../pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
 
 ## Windows: VISR is blocked or won't start
-- **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`); see [Install](install.md#windows). Smart App Control has no per-app exceptions.
+- **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`), which works with Smart App Control on; see [Install](install.md#windows).
 - **SmartScreen "Windows protected your PC" on `VISR.exe`:** choose **More info**, then **Run anyway**.
 - **Double-clicking `VISR.pyw` opens an editor:** associate `.pyw` files with Python (right-click, *Open with*, *Python*), or install Python from python.org with the py launcher.
 - **Nothing happens at all:** check whether VISR is already running (tray icon). Only one VISR runs at a time.
