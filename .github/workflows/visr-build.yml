@@ -120,6 +120,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: python tests/e2e/windows_start.py dist/VISR.exe $env:VERSION
 
+      - name: Play with the exe (real mouse and keyboard; needs an unlocked desktop)
+        run: python tests/e2e/windows_e2e.py dist/VISR.exe
+
       - name: Checksum
         shell: powershell
         run: |
