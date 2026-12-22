@@ -38,7 +38,7 @@ Each file has a `.sha256` beside it. To check a download, compare it with `Get-F
 ### From source (recommended)
 1. Install Python 3.10 or newer from [python.org](https://www.python.org/downloads/), or run `winget install Python.Python.3.12`. Leave **py launcher** ticked.
 2. Unzip `VISR-src.zip` into a folder of its own, e.g. `Documents\VISR`. VISR keeps its settings, build profile, history and log in that folder.
-3. Double-click **`VISR.pyw`**. The first start installs the one Python package VISR needs (`keyboard`, pure Python) for your Windows user, which takes a few seconds. There's no console window.
+3. Double-click **`VISR.pyw`**. The first start installs the one Python package VISR needs (`keyboard`, pure Python) for your Windows user, which takes a few seconds; a small window tells you while it does. There's no console window.
 
 **Why from source?** VISR's builds aren't code-signed, so Windows may block `VISR.exe`. From source, VISR runs on the signed Python from python.org and loads no unsigned programs of its own, so you can leave all of Windows' protection on.
 

@@ -172,6 +172,79 @@ def test_packages_installed_on_the_first_start_can_be_imported(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
+def test_second_start_waits_for_the_first_install(tmp_path):
+    """Double-clicking again while the packages install must not start a second pip."""
+    import subprocess
+    import time
+    code = """if 1:
+        import sys, time, types
+        from pathlib import Path
+        import visr_bootstrap as boot
+        app = Path(sys.argv[1])
+        def pip(cmd, **kw):
+            with open(app / "pip.log", "a") as f:
+                f.write("x")
+            time.sleep(1.5)
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        boot.subprocess.run = pip
+        assert boot.ensure_deps(app) is None
+        assert not boot.needs_install(app)
+    """
+    boot.requirements_file(tmp_path).write_text("somepackage==1.0")
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    cmd = [sys.executable, "-c", code, str(tmp_path)]
+    first = subprocess.Popen(cmd, env=env, stderr=subprocess.PIPE, text=True)
+    end = time.time() + 20
+    while not (tmp_path / "pip.log").exists() and time.time() < end:
+        time.sleep(0.05)
+    second = subprocess.Popen(cmd, env=env, stderr=subprocess.PIPE, text=True)
+    for p in (first, second):
+        err = p.communicate(timeout=60)[1]
+        assert p.returncode == 0 and "Installing the Python packages" in err, err
+    assert (tmp_path / "pip.log").read_text() == "x"
+
+
+def test_crashed_install_does_not_block_the_next_start(tmp_path):
+    import subprocess
+    import time
+    code = ("import sys, os\nfrom pathlib import Path\nimport visr_bootstrap as b\n"
+            "with b.install_lock(Path(sys.argv[1])):\n    os._exit(3)")
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path)], env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert r.returncode == 3 and (tmp_path / boot.LOCK_NAME).exists()
+    t0 = time.monotonic()
+    with boot.install_lock(tmp_path, timeout=20):
+        assert time.monotonic() - t0 < 10
+
+
+def test_unexpected_install_error_is_shown(tmp_path, monkeypatch):
+    boot.requirements_file(tmp_path).write_text("somepackage==1.0")
+
+    def broken(app):
+        raise PermissionError("no access")
+    monkeypatch.setattr(boot, "_install", broken)
+    assert boot.ensure_deps(tmp_path) == "PermissionError: no access"
+
+
+def test_start_sh_repairs_a_half_made_environment(tmp_path):
+    """Stopped during the very first start, .venv has a Python but no pip, and every later start failed."""
+    import pytest
+    import subprocess
+    if not sys.platform.startswith("linux"):
+        pytest.skip("start.sh is for Linux")
+    (tmp_path / "start.sh").write_bytes((ROOT / "start.sh").read_bytes())
+    (tmp_path / "VISR.pyw").write_text("import pip, sys; print('started', sys.prefix)")
+    marker = tmp_path / ".deps-linux-312"
+    marker.write_text("installed in the old .venv")
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(tmp_path / ".venv")], check=True)
+    env = {**os.environ, "PYTHON": sys.executable}
+    runs = [subprocess.Popen(["bash", str(tmp_path / "start.sh")], env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True) for _ in range(2)]
+    outs = [p.communicate(timeout=120)[0] for p in runs]
+    assert [p.returncode for p in runs] == [0, 0] and all("started" in o for o in outs), outs
+    assert "".join(outs).count("Setting up VISR's Python environment") == 1, outs
+    assert not marker.exists()                       # so the packages are installed into the new one
+
+
 def test_requirements_name_everything_because_pip_adds_nothing():
     """VISR installs with --no-deps, so a package that starts needing another one must be noticed."""
     from importlib import metadata

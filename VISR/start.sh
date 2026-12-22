@@ -10,9 +10,12 @@ PY="${PYTHON:-python3}"
 if ! command -v "$PY" >/dev/null; then
   echo "Python 3 not found. Install python3 (3.10 or newer) first."; exit 1
 fi
+# A .venv counts only if it runs and has pip: setting it up may have been cut off, or the system's
+# Python replaced by a newer one.
+venv_ok() { .venv/bin/python -c "import pip" >/dev/null 2>&1; }
 missing=""
 "$PY" -c "import tkinter" 2>/dev/null || missing="Your Python has no Tk."
-if [ ! -x .venv/bin/python ] && ! "$PY" -c "import venv, ensurepip" 2>/dev/null; then
+if ! venv_ok && ! "$PY" -c "import venv, ensurepip" 2>/dev/null; then
   missing="${missing:+$missing }Your Python can't make a virtual environment."
 fi
 if [ -n "$missing" ]; then
@@ -25,8 +28,16 @@ if ! PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null | grep -q 'libluajit-5
   echo "Note: LuaJIT isn't installed, so checks won't include Path of Building's exact numbers."
   echo "      Debian/Ubuntu/Mint: sudo apt install libluajit-5.1-2   Fedora/Arch: install 'luajit'"
 fi
-if [ ! -x .venv/bin/python ]; then
-  "$PY" -m venv .venv
+if ! venv_ok; then
+  (
+    # A second start waits for the first one instead of setting up the same folder at the same time.
+    if command -v flock >/dev/null; then flock 9 || true; fi
+    if ! venv_ok; then
+      echo "Setting up VISR's Python environment..."
+      rm -f .deps-linux-*  # a new .venv has no packages yet
+      "$PY" -m venv --clear .venv
+    fi
+  ) 9>.deps-venv-lock
 fi
 # VISR.pyw installs requirements-linux.txt into .venv on first start and whenever it changes
 # (after an update), the same way it does on Windows.
