@@ -22,5 +22,6 @@ pyinstaller --noconfirm --clean --onefile --windowed --name VISR \
   --hidden-import Xlib.ext.record --hidden-import visr_tray --hidden-import visr_lua --hidden-import visr_luapatch \
   --add-data "pob_headless:pob_headless" \
   visr.py
+if [ -n "${CI:-}" ]; then python tools/check_glibc.py dist/VISR; fi   # a local build only has to run here
 sha256sum dist/VISR | cut -d' ' -f1 > dist/VISR.sha256
 echo "Built dist/VISR ($(du -h dist/VISR | cut -f1)), sha256 $(cat dist/VISR.sha256)"
