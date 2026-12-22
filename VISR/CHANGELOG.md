@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## 1.0.2 (2026-12-22)
+- **Running from source on Linux works again.** In the 1.0.0 and 1.0.1 downloads, `./start.sh` stopped with `env: 'bash\r': No such file or directory`, because the zip was packed with Windows line endings. Download `VISR-src.zip` again if you hit this. Windows wasn't affected.
 - **Crafting advice uses the new names from game patch 1.0.0c.** The upgrading Forgemarks are now called Sanguar Resin, Sanguar Thread and Sanguar Oil (they were Crimson Copper, Crimson Leather and Crimson Silver). VISR suggested the old names, which you can no longer find in the game. Prices work under either name.
 
 ## 1.0.1 (2026-12-22)
