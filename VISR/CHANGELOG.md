@@ -10,6 +10,8 @@ Releases have a version number; builds between releases are named by commit. The
 - **The window really opens fully on screen.** On Windows its right edge was still cut off for about half a second at every start, and wide letters in the line at the bottom could push the ✕ button off the screen.
 - **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
 - **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
+- **Check again on the start screen.** After you fix something in Path of Building, click it and the notices that no longer apply go away. A new save is also noticed by itself within about 30 seconds, and clicking the **V I S R** title brings the start screen back.
+- **The old-save notice no longer claims hours played.** "You've played about 20 h" was really the clock time since your save, breaks included. It now says how old the save is.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**

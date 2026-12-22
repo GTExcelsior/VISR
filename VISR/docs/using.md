@@ -176,10 +176,12 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
 
 VISR compares your PoB save with the game log. It warns you on the welcome screen, in the **Gear** view and in the footer when:
 - you've levelled past the PoB save,
-- you've played for 2+ hours since the PoB save (your gear may have changed),
+- you've played since the PoB save and it's more than 2 hours older (your gear may have changed),
 - PoB's resistance penalty doesn't match your act,
 - a quest reward from an area you've cleared isn't counted in PoB,
 - a skill in your build profile is missing from PoB.
+
+Fixed something? Save in PoB and click **Check again** on the welcome screen, or wait about 30 seconds and it checks by itself. Click the **V I S R** title to get back to that screen.
 
 Claude gets the same facts and corrects for them where it can. Between imports, use [I equipped this](#i-equipped-this). The full fix is to re-import into PoB and save; see [Install: getting your character into PoB2](install.md#getting-your-character-into-path-of-building-2).
 

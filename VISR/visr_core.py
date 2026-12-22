@@ -1105,7 +1105,7 @@ def sync_warnings(state: dict | None, pob: dict | None, quests: list[dict] | Non
         out.append(f"PoB lacks the {q['area']} reward ({quest_reward_text(q)}). If you took it, {fix}.")
     stale = stale_save_hours(state, pob)
     if stale and not (lvl and pob_lvl and lvl > pob_lvl) and not pob.get("swaps"):
-        out.append(f"You've played about {stale} h since your last PoB save. If your gear changed, "
+        out.append(f"You've played since your last PoB save ({pob_age_text(pob)}). If your gear changed, "
                    "re-import Items & Skills in PoB and save (or use \"I equipped this\" under an answer).")
     return out
 
@@ -1114,7 +1114,8 @@ STALE_SAVE_HOURS = 2
 
 
 def stale_save_hours(state: dict | None, pob: dict | None) -> int | None:
-    """Hours of play logged after the PoB save, when that's long enough to have changed gear."""
+    """Hours from the PoB save to the last line in the game log, when that's long enough to have
+    changed gear. Clock time, not time played: the log can't tell a break from a long map."""
     log_t, save_t = (state or {}).get("log_mtime"), (pob or {}).get("mtime")
     if not log_t or not save_t:
         return None
