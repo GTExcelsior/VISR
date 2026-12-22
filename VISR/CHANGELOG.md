@@ -2,7 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## 2026-12-22
+## 1.0.0 (2026-12-22)
+**The first release of VISR.** Hover an item in Path of Exile 2, press F2, and Claude tells you whether it's an upgrade for your character, using Path of Building 2's own numbers. It also plans crafts (F3), picks gems and tells you what to upgrade next. It runs on Windows and Linux.
+
+New since the last build:
 - **VISR can update itself, when you ask it to.** The tray menu has a new **Updates** entry: **Check for updates now** shows what's new, and **Download and install** gets the update and restarts VISR. **Go back to the previous version** undoes it. It works the same on Windows and Linux.
 - **Optional daily check, off by default.** Turn on **Check once a day** in Setup or the tray menu to hear about new versions. Nothing is downloaded or installed without a click, and you can skip a version.
 - **Every download is checked first.** VISR only accepts releases from its own GitHub repository that GitHub has locked against changes, and compares the file's size and SHA-256 checksum (from source, also the version inside). If anything is off, the download is deleted and nothing changes.
