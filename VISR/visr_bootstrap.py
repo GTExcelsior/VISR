@@ -7,12 +7,19 @@ unsigned gets loaded; see README "Smart App Control"). Linux: requirements-linux
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import site
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+
+LOCK_NAME = ".deps-lock"
+PIP_TIMEOUT_S = 600
+WAIT_TEXT = "Installing the Python packages VISR needs.\nThis happens once and can take a minute."
 
 
 def requirements_file(app_dir: Path) -> Path:
@@ -57,22 +64,113 @@ def use_new_packages() -> None:
     importlib.invalidate_caches()
 
 
+def _try_lock(f) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def install_lock(app_dir: Path, timeout: float = PIP_TIMEOUT_S + 30):
+    """One install at a time: a second start waits here for the first one. The system lets go of the
+    lock when its owner ends, even after a crash, so a leftover file never blocks anything."""
+    try:
+        f = open(app_dir / LOCK_NAME, "a+b")
+    except OSError:  # can't write here: nothing to lock with
+        yield
+        return
+    with f:
+        end = time.monotonic() + timeout
+        while not _try_lock(f) and time.monotonic() < end:
+            time.sleep(0.1)
+        yield  # closing the file releases the lock
+
+
 def ensure_deps(app_dir: Path) -> str | None:
     """Install requirements if they changed since the last successful install.
     Returns an error message, or None when everything is in place."""
     if not needs_install(app_dir):
         return None
+    result: list[str | None] = ["the install stopped unexpectedly"]
+
+    def work() -> None:
+        try:
+            with install_lock(app_dir):
+                # another start may have installed them while this one waited
+                result[0] = _install(app_dir) if needs_install(app_dir) else None
+        except Exception as exc:  # noqa: BLE001 - shown to the player instead of a silent stop
+            result[0] = f"{type(exc).__name__}: {exc}"
+
+    run_with_notice(work)
+    if result[0] is None:
+        use_new_packages()
+    return result[0]
+
+
+def _install(app_dir: Path) -> str | None:
     flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
     try:
-        r = subprocess.run(pip_command(app_dir), capture_output=True, text=True, timeout=600, creationflags=flags)
+        r = subprocess.run(pip_command(app_dir), capture_output=True, text=True, timeout=PIP_TIMEOUT_S,
+                           creationflags=flags)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"couldn't run pip: {exc}"
     if r.returncode != 0:
         return (r.stderr or r.stdout or "pip failed").strip().splitlines()[-1][:300]
-    use_new_packages()
     req = requirements_file(app_dir)
     _marker(app_dir).write_text(hashlib.sha256(req.read_bytes()).hexdigest(), encoding="ascii")
     return None
+
+
+def run_with_notice(work, delay: float = 0.4) -> None:
+    """Run work, with a small window that says what's going on if it takes longer than a moment.
+    Closing the window only hides it. Without a display, the text goes to the terminal."""
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(delay)
+    if not t.is_alive():
+        return
+    if sys.stderr:  # None under pythonw
+        print(WAIT_TEXT, file=sys.stderr, flush=True)
+    try:
+        _notice_window(t)
+    except Exception:  # noqa: BLE001 - no display or no Tk: the install matters, not the window
+        pass
+    t.join()
+
+
+def _notice_window(t: threading.Thread) -> None:
+    if sys.platform == "win32":  # as visr_win does: it has to come before the first window
+        import ctypes
+        with contextlib.suppress(OSError, AttributeError):
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    import tkinter as tk
+    root = tk.Tk()
+    root.title("VISR")
+    root.resizable(False, False)
+    root.configure(bg="#0c0a08")
+    tk.Label(root, text="Getting VISR ready", bg="#0c0a08", fg="#d9b877",
+             font=("TkDefaultFont", 13, "bold")).pack(padx=32, pady=(22, 6))
+    tk.Label(root, text=WAIT_TEXT, bg="#0c0a08", fg="#cfc6b4").pack(padx=32, pady=(0, 22))
+    root.update_idletasks()
+    root.geometry(f"+{(root.winfo_screenwidth() - root.winfo_reqwidth()) // 2}"
+                  f"+{(root.winfo_screenheight() - root.winfo_reqheight()) // 3}")
+
+    def poll() -> None:
+        if t.is_alive():
+            root.after(100, poll)
+        else:
+            root.destroy()
+
+    poll()
+    root.mainloop()
 
 
 def tell(message: str) -> None:
