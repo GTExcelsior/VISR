@@ -124,11 +124,14 @@ VISR lives in `GTExcelsior/VISR`, private until it's published. To make it publi
 7. Turn on release immutability, then tag `visr-v1.0.0` to publish the first release (see [Builds and releases](#builds-and-releases)).
 
 ## Price feed
-The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) fetches poe.ninja every hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to a secret gist. VISR never calls poe.ninja itself, which is what poe.ninja asks of desktop apps.
+The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) reads poe.ninja about once an hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to the `visr-data` branch, which holds one commit and is overwritten each time. VISR downloads it from there (`SHARED_PRICES_URL`) when **Use live market prices** is on, and never calls poe.ninja itself.
 
+GitHub delays or skips many scheduled runs, so the job is scheduled three times an hour and asks poe.ninja only when the published prices are at least 50 minutes old. The repository variable `VISR_LEAGUE` picks another league. Only runs on `main` publish; run it by hand on a branch to test the fetch.
+
+**Your own feed.** In a public fork, set `prices_url` in `config.json` to the same address in your fork. A private fork can publish to a secret gist instead:
 1. Create a fine-grained GitHub token with only **Gists: read and write**. Add it as the Actions secret `VISR_GIST_TOKEN`.
 2. Run the workflow once. It creates a secret gist described "VISR price feed" (see it at gist.github.com while signed in).
-3. In `config.json` set `prices_url` to `https://gist.githubusercontent.com/<your GitHub name>/<gist id>/raw/prices.json`. The gist id is the last part of the gist's address. The workflow log doesn't print it, because logs of a public repository are public.
+3. Set `prices_url` to `https://gist.githubusercontent.com/<your GitHub name>/<gist id>/raw/prices.json`. The gist id is the last part of the gist's address.
 
 A secret gist is unlisted, not private: anyone who has the address can read it. It holds only prices. The token can change all of your gists, so give it an expiry date and nothing but the Gists permission.
 

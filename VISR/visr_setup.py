@@ -145,6 +145,13 @@ class SetupWindow:
                        selectcolor=PANEL, highlightthickness=0, bd=0, font=self.f_small,
                        anchor="w").pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
 
+        self.prices_var = tk.BooleanVar(master=w, value=bool(core.price_feed_url(self.cfg)))
+        tk.Checkbutton(w, text="Use live market prices (VISR downloads a small price list from GitHub, about hourly "
+                               "while you play)",
+                       variable=self.prices_var, bg=BG, fg=TEXT, activebackground=BG, activeforeground=GOLD,
+                       selectcolor=PANEL, highlightthickness=0, bd=0, font=self.f_small,
+                       anchor="w").pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
+
         # Packed before the boxes: on a low screen those shrink, and Save and close stays visible.
         foot = tk.Frame(w, bg=BG)
         foot.pack(side="bottom", before=w.pack_slaves()[0], fill="x", padx=12, pady=10)
@@ -416,6 +423,8 @@ class SetupWindow:
         self.cfg["setup_done"] = True
         if bool(self.update_var.get()) != bool(self.cfg.get("update_check")):
             self.app.set_daily_updates(bool(self.update_var.get()))
+        if bool(self.prices_var.get()) != bool(core.price_feed_url(self.cfg)):
+            self.app.set_live_prices(bool(self.prices_var.get()))
         core.save_config(self.cfg)
         self.close()
 

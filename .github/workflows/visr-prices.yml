@@ -1,17 +1,25 @@
 name: VISR price feed
 
-# Hourly backend for VISR's price sense: fetches poe.ninja once and publishes a compact
-# prices.json to a secret gist, so the desktop app never calls poe.ninja itself.
+# Backend for VISR's market prices: about once an hour it fetches poe.ninja and publishes a compact
+# prices.json to the visr-data branch, so the desktop app never calls poe.ninja itself. With the
+# VISR_GIST_TOKEN secret it also goes to a secret gist (a private fork's feed).
 on:
   schedule:
-    - cron: "17 * * * *"
+    # GitHub delays or skips many scheduled runs, so try three times an hour. poe.ninja is only
+    # asked when the published prices are 50 minutes old.
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: visr-prices
+
 jobs:
   prices:
+    permissions:
+      contents: write   # pushes the visr-data branch
     runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,18 +31,49 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Are the published prices due for an update?
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          URL: https://raw.githubusercontent.com/${{ github.repository }}/visr-data/prices.json
+        run: |
+          if [ "$EVENT" != "schedule" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python VISR/tools/fetch_prices.py --due "$URL" 50 | tee -a "$GITHUB_OUTPUT"
+
       - name: Fetch prices from poe.ninja
+        if: ${{ steps.check.outputs.due == 'true' }}
         env:
           VISR_CONTACT: github.com/${{ github.repository_owner }}
           VISR_LEAGUE: ${{ vars.VISR_LEAGUE }}
         run: python VISR/tools/fetch_prices.py prices.json "$VISR_LEAGUE"
 
+      - name: Publish to the visr-data branch
+        # only main publishes: a run started by hand on another branch just tests the fetch
+        if: ${{ steps.check.outputs.due == 'true' && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          out="$RUNNER_TEMP/visr-data"
+          rm -rf "$out" && mkdir "$out" && cp prices.json "$out/" && cd "$out"
+          echo "Market prices for VISR, from [poe.ninja](https://poe.ninja). Overwritten on every update." > README.md
+          git init -q -b visr-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Market prices"
+          # the token goes in a request header for this one command: never in the URL, a config file or the log
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" push -q -f "https://github.com/$REPO.git" visr-data
+
       - name: Publish to the VISR price gist
+        if: ${{ steps.check.outputs.due == 'true' && github.ref == 'refs/heads/main' }}
         env:
           GIST_TOKEN: ${{ secrets.VISR_GIST_TOKEN }}
         run: |
           if [ -z "$GIST_TOKEN" ]; then
-            echo "VISR_GIST_TOKEN secret not set: skipping publish (see VISR/README.md, Price sense)."
+            echo "VISR_GIST_TOKEN secret not set: no gist, only the visr-data branch."
             exit 0
           fi
           python - <<'EOF'

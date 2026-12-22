@@ -29,7 +29,7 @@ Hover an item, press **F2**. VISR copies the item from the game, asks Path of Bu
 | **Follow-ups** | Ask "what if I put a Desert rune in it?" under any answer and Claude keeps the item and context. |
 | **Flag bad answers** | One click saves a wrong answer with everything VISR sent, so it can become a test case. |
 
-Optional extras: market prices for uniques and currency (through your own poe.ninja feed), answer history, auto-hide, and a tray icon.
+Optional extras: market prices for uniques and currency (from poe.ninja, updated on their own), answer history, auto-hide, and a tray icon.
 
 ## How it works
 
@@ -128,7 +128,7 @@ VISR runs the official Claude Code CLI with **your own** Claude login and never 
 ## Credits
 
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT) for the calculation engine VISR runs and the game data it bundles.
-- Path of Exile 2 and its data belong to Grinding Gear Games. Market prices come from [poe.ninja](https://poe.ninja) through each user's own feed.
+- Path of Exile 2 and its data belong to Grinding Gear Games. Market prices come from [poe.ninja](https://poe.ninja) through VISR's price list.
 - Built on [Claude Code](https://docs.claude.com/en/docs/claude-code).
 - The name comes from the *Visual Intelligence System, Reconnaissance* helmet HUD in *Halo 3: ODST*.
 

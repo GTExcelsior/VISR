@@ -60,6 +60,8 @@ VERDICT_COLOURS = {"up": "#62c34f", "side": "#d8b24a", "down": "#cf5640", "sell"
                    "cant": "#a687dd", "craft": "#52aed3", "other": GOLD}
 LINE_COLOURS = {"pro": "#86c565", "con": "#de6f5f", "act": GOLD, "odds": "#7fb2d9", "q": DIM}
 SERIF_CANDIDATES = ("Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", "Georgia")
+PRICES_WAIT_S = 1.5     # how long an answer waits for prices that are still downloading
+PRICES_RETRY_S = 300    # after a failed price download
 SANS_CANDIDATES = ("Segoe UI", "Calibri", "Arial")
 
 
@@ -72,6 +74,9 @@ class App:
         self._update_busy = False      # a check or download is running
         self.home, self.home_save, self.home_notices = False, None, 0  # is the start screen up, and what it showed
         self._online_check_at = 0.0    # no daily check before this time
+        self._prices_done = threading.Event()  # cleared while the price feed downloads
+        self._prices_done.set()
+        self._prices_retry_at = 0.0    # after a failed download, not before this time
         self._pob_refresh_asked: dict = {}  # (build path, level) -> when VISR asked PoB to refresh
         self.cfg = core.load_config()
         core.ensure_character_file()
@@ -451,6 +456,10 @@ class App:
                     "rename VISR-new.exe to VISR.exe.\n")
         return ""
 
+    def _price_status(self) -> str:
+        line = core.price_status_line(self.cfg, core.load_price_feed())
+        return "\n" + line if line else ""
+
     def _show_welcome(self) -> None:
         self.hide_ask()
         self.set_header("Ready", "Hover an item or gem in game and press "
@@ -479,6 +488,7 @@ class App:
                 where = area["area_name"] or area["area_id"]
                 stage = "endgame" if area["endgame"] else f"Act {area['act']}"
                 tip += f"\n+ Game log: you're in {where} ({stage}, area level {area['area_level']})."
+            tip += self._price_status()
             warnings = self._sync_warnings(area, pob)[:4]
             self.home_notices = len(warnings)
             for warn in warnings:
@@ -491,7 +501,7 @@ class App:
                           "+ In PoB2: Import/Export Build > import your character, set the resistance "
                           "penalty for your act (Configuration), then Ctrl+S.\n"
                           "+ Until then, keep character.md up to date (Char button).\n"
-                          "> Run the game in Windowed Fullscreen so this window can sit on top.", links)
+                          "> Run the game in Windowed Fullscreen so this window can sit on top." + self._price_status(), links)
             self.set_status(f"No PoB save · {self.model_name}")
 
     @staticmethod
@@ -812,28 +822,45 @@ class App:
         missing = gems.notes_only_skills(notes, pob, data) if pob and pob.get("skills") else []
         return core.sync_warnings(area, pob, (data or {}).get("quests"), missing)
 
-    def _price_lines(self, item_text: str) -> list[str]:
-        """Market value from the cached price feed; refresh the cache in the background
-        (at most hourly) when it's stale. Off unless prices_url is set."""
-        if not self.cfg.get("prices_url"):
-            return []
-        if core.price_feed_stale(self.cfg) and not getattr(self, "_refreshing", False):
-            self._refreshing = True
+    def _refresh_prices(self) -> bool:
+        """Start downloading the price feed when it's due. False when there's nothing to wait for."""
+        if not self._prices_done.is_set():
+            return True   # one is on its way
+        if time.time() < self._prices_retry_at or not core.price_feed_stale(self.cfg):
+            return False
+        self._prices_done.clear()
 
-            def refresh() -> None:
-                try:
-                    core.refresh_price_feed(self.cfg)
-                    log.info("price feed refreshed")
-                except Exception as exc:  # network trouble must never break checks
-                    log.warning("price feed refresh failed: %s", exc)
-                finally:
-                    self._refreshing = False
-            threading.Thread(target=refresh, daemon=True).start()
+        def refresh() -> None:
+            try:
+                core.refresh_price_feed(self.cfg)
+                log.info("price feed refreshed")
+            except Exception as exc:  # network trouble must never break checks
+                self._prices_retry_at = time.time() + PRICES_RETRY_S
+                log.warning("price feed refresh failed: %s", exc)
+            finally:
+                self._prices_done.set()
+        threading.Thread(target=refresh, daemon=True).start()
+        return True
+
+    def set_live_prices(self, on: bool) -> None:
+        self.cfg["live_prices"] = bool(on)
+        self._prices_retry_at = 0.0
+        if on:
+            self._refresh_prices()
+
+    def _price_lines(self, item_text: str) -> list[str]:
+        """Market value from the price feed. Prices are normally fetched while you play; if they're
+        still due now, give the download a moment. Nothing at all when prices are off."""
+        if not core.price_feed_url(self.cfg):
+            return []
+        if self._refresh_prices():
+            self.root.update_idletasks()  # show "Checking" first
+            self._prices_done.wait(PRICES_WAIT_S)
         feed = core.load_price_feed()
         return core.price_section(core.lookup_price(feed, item_text), item_text, feed)
 
     def _craft_cost_lines(self, context: str, omens: bool = True) -> list[str]:
-        if not self.cfg.get("prices_url"):
+        if not core.price_feed_url(self.cfg):
             return []
         try:
             return core.crafting_prices_section(core.load_price_feed(), context, omens)
@@ -1117,6 +1144,8 @@ class App:
             self._engine_preload()
             self._auto_refresh_pob()
             self._follow_save()
+            if self._game_focused():
+                self._refresh_prices()  # ready before you press F2
         self._follow_focus()
         if self.working:
             secs = time.time() - self.started_at

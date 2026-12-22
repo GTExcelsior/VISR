@@ -619,6 +619,62 @@ def test_tray_updates_menu(app, upd, monkeypatch):
     assert not offer.is_visible()                              # "Restart to install update" takes over
 
 
+def test_live_prices_switch(app, monkeypatch, tmp_path):
+    """Off until ticked in Setup; then prices download while the game is in front, and a failure waits."""
+    import json
+    import time
+    gets, fail = [], []
+
+    def refresh(cfg):
+        gets.append(core.price_feed_url(cfg))
+        if fail:
+            raise OSError("offline")
+    monkeypatch.setattr(core, "refresh_price_feed", refresh)
+    monkeypatch.setattr(core, "price_feed_stale", lambda cfg: bool(core.price_feed_url(cfg)))
+    monkeypatch.setattr(core, "load_price_feed", lambda: {"prices": {}, "league": "Test", "updated": time.time()})
+    front = []
+    monkeypatch.setattr(app, "_game_focused", lambda title=None: bool(front))
+    monkeypatch.setitem(app.cfg, "live_prices", None)
+    monkeypatch.setitem(app.cfg, "prices_url", "")
+
+    def tick():
+        app._update_check_at = 0.0
+        app._tick()
+
+    def setup(tick_it):
+        if app.setup_win is not None:
+            app.setup_win.close()
+        app.open_setup()
+        sw = app.setup_win
+        if tick_it:
+            next(w for w in sw.win.winfo_children()
+                 if w.winfo_class() == "Checkbutton" and "market prices" in w.cget("text")).invoke()
+        sw.save_and_close()
+        app.root.update()
+        return json.loads(core.CONFIG_PATH.read_text(encoding="utf-8"))["live_prices"]
+    front.append(1)
+    tick()
+    assert app._price_lines("x") == [] and gets == []           # off: nothing is downloaded
+    assert setup(False) is None and gets == [] and "Market prices" not in body(app)
+    assert setup(True) is True and gets == [core.SHARED_PRICES_URL]
+    assert "Market prices: 0 min old (Test)" in body(app)
+    front.clear()
+    tick()
+    assert len(gets) == 1                                       # not while you're doing something else
+    front.append(1)
+    tick()
+    assert len(gets) == 2
+    fail.append(1)
+    tick()
+    tick()
+    app._price_lines("Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n")
+    assert len(gets) == 3                                       # a failure isn't repeated every 30 seconds
+    assert setup(True) is False
+    app._prices_retry_at = 0.0
+    tick()
+    assert len(gets) == 3
+
+
 def test_setup_daily_check_box(app, upd):
     import json
     for want in (False, True, False):                          # as it was, ticked, unticked again

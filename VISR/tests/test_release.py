@@ -127,3 +127,52 @@ def test_workflow_lets_the_newest_build_publish_last():
     publish = text[text.index("\n  publish:"):]
     cond = next(line for line in publish.splitlines() if line.strip().startswith("if:"))
     assert "!cancelled()" in cond and "always()" not in cond    # always() also runs once cancelled
+
+
+def test_price_feed_job(tmp_path, monkeypatch):
+    """The app's address is the branch the job publishes, only main publishes, and it asks poe.ninja only when due."""
+    import importlib.util
+    import io
+    import json
+    import time
+    import visr_core as core
+    wf = ROOT.parent / ".github" / "workflows" / "visr-prices.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    assert core.SHARED_PRICES_URL.endswith("/visr-data/prices.json") and "push -q -f" in text
+    steps = {s.split("\n", 1)[0]: s for s in text.split("      - name: ")[1:]}
+    assert len([n for n in steps if n.startswith("Publish")]) == 2
+    for name, step in steps.items():
+        if name.startswith("Publish"):
+            assert "github.ref == 'refs/heads/main'" in step and "outputs.due == 'true'" in step
+    spec = importlib.util.spec_from_file_location("fetch_prices", ROOT / "tools" / "fetch_prices.py")
+    fp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fp)
+    served = []
+
+    def urlopen(req, timeout=None):
+        if not served:
+            raise OSError("404")
+        return io.BytesIO(served[0])
+    monkeypatch.setattr(fp.urllib.request, "urlopen", urlopen)
+    assert fp.due("https://example.invalid/p.json", 50)          # nothing published yet
+    for minutes, want in ((10, False), (55, True)):
+        served[:] = [json.dumps({"updated": time.time() - 60 * minutes}).encode()]
+        assert fp.due("https://example.invalid/p.json", 50) is want
+    # poe.ninja without its currency page: keep the last good feed
+    monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fp.sys, "argv", ["fetch_prices.py", str(tmp_path / "p.json")])
+
+    def get(path, **params):
+        if path == "leagues":
+            return [{"id": "t", "name": "T"}]
+        if params["type"] in broken:
+            raise OSError("down")
+        return {"core": {"primary": "divine", "items": [{"id": "x", "name": params["type"]}]},
+                "lines": [{"id": "x", "name": params["type"], "primaryValue": 1}]}
+    monkeypatch.setattr(fp, "get", get)
+    broken = ["Runes"]
+    assert fp.main() == 0
+    broken = ["Currency"]
+    assert fp.main() == 1
