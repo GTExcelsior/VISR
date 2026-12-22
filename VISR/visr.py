@@ -110,8 +110,10 @@ class App:
         else:
             self.root.bind("<Configure>", self._reclip)
         self._apply_opacity()
-        self.root.update_idletasks()  # only now is the real width known; placing it earlier ran off screen
+        self.root.update_idletasks()  # the border may just have changed the width
         self._place()
+        # Apply it now: on Windows an event still waiting with the old position would undo it.
+        self.root.update_idletasks()
         self._register_hotkeys()
         self._start_tray()
         # Size the text box only once the window is mapped, or it wraps at a tiny width.
@@ -178,7 +180,7 @@ class App:
         frame.pack(fill="both", expand=True)
 
         # title bar (the window is docked, not draggable)
-        tb = tk.Frame(frame, bg=TITLE_BG)
+        tb = self.title_bar = tk.Frame(frame, bg=TITLE_BG)
         tb.pack(fill="x")
         title = tk.Label(tb, text="◆  V I S R  ◆", bg=TITLE_BG, fg=GOLD,
                          font=(self.serif, 10, "bold"))
@@ -210,12 +212,14 @@ class App:
         ft = tk.Frame(frame, bg=TITLE_BG)
         ft.pack(fill="x", side="bottom")
         tk.Frame(frame, bg=BORDER_OUT, height=1).pack(fill="x", side="bottom")
-        self.status_lbl = tk.Label(ft, bg=TITLE_BG, fg=DIM, font=(self.sans, 8), anchor="w")
+        self.status_font = tkfont.Font(family=self.sans, size=8)
+        self.status_lbl = tk.Label(ft, bg=TITLE_BG, fg=DIM, font=self.status_font, anchor="w")
         self.status_lbl.pack(side="left", padx=8, pady=3)
         hint = (f"{self.cfg['hotkey_check'].upper()} check · "
                 f"{self.cfg.get('hotkey_craft', 'f3').upper()} craft · "
                 f"{self.cfg['hotkey_toggle'].upper()} hide")
-        tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=(self.sans, 8)).pack(side="right", padx=8)
+        self.hint_lbl = tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=self.status_font)
+        self.hint_lbl.pack(side="right", padx=8)
 
         body_font = tkfont.Font(family=self.sans, size=10)
         chars = max(30, int((self.width - 30) / max(1, body_font.measure("0"))))
@@ -243,7 +247,12 @@ class App:
         self.text.tag_configure("dim", foreground=DIM)
         self.text.configure(state="disabled")
 
+        # The title bar can need more than the configured width. Tk only knows the real width after a
+        # layout pass, so do that while the window is hidden: it must not show up partly off screen.
+        r.withdraw()
+        r.update_idletasks()
         self._place()
+        r.deiconify()
 
     def _place(self) -> None:
         x, y = self._dock_pos()
@@ -252,8 +261,7 @@ class App:
     def _dock_pos(self) -> tuple[int, int]:
         """Right edge of the screen, or just left of the inventory panel while it's open."""
         r = self.root
-        win_w = max(r.winfo_reqwidth(), self.width)
-        x = core.dock_x(r.winfo_screenwidth(), r.winfo_screenheight(), win_w,
+        x = core.dock_x(r.winfo_screenwidth(), r.winfo_screenheight(), r.winfo_reqwidth(),
                         self.inventory_open, self.cfg["window"])
         return x, int(self.cfg["window"].get("y", 140))
 
@@ -422,9 +430,12 @@ class App:
         self.root.after_idle(self.reposition)
 
     def set_status(self, text: str) -> None:
-        if len(text) > 44:  # keep the footer from widening the window
-            text = text[:43] + "\u2026"
-        self.status_lbl.config(text=text)
+        self.status_lbl.config(text=core.shorten(text, self._status_room(), self.status_font.measure))
+
+    def _status_room(self) -> int:
+        """Pixels the status text may use before the footer would make the window wider."""
+        widest = max(self.title_bar.winfo_reqwidth(), self.text.winfo_reqwidth())
+        return widest - self.hint_lbl.winfo_reqwidth() - 48  # 48: the padding around both texts
 
     def _update_lines(self) -> str:
         if self.update_note == "updated":

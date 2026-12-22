@@ -243,6 +243,15 @@ def launch_command() -> list[str]:
     return [str(py), str(APP_DIR / ENTRY_SCRIPT)]
 
 
+def shorten(text: str, room: int, measure) -> str:
+    """text, cut with an ellipsis so that measure(text) (its width in pixels) fits in room."""
+    if measure(text) <= room:
+        return text
+    while text and measure(text + "\u2026") > room:
+        text = text[:-1]
+    return text.rstrip() + "\u2026"
+
+
 def bundle_files(root: Path) -> list[str]:
     """App files (relative, forward slashes) under root that belong in a source bundle."""
     import fnmatch
