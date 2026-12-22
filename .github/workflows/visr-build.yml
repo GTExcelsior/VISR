@@ -180,15 +180,20 @@ jobs:
           retention-days: 30
 
   pob2-patch:
-    # The optional PoB2 patch must keep applying to PoB2's dev branch: this job fails (without
-    # holding back the VISR builds) when PoB2 changes under it, so the patch can be rebased.
-    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    # The optional PoB2 patch must keep applying to PoB2's dev branch, and working: this job fails
+    # (without holding back the VISR builds) when PoB2 changes under it, so the patch can be updated.
+    runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: VISR/pob2-patch
+          sparse-checkout: VISR
           persist-credentials: false
-      - name: Apply the patch to PoB2's dev branch
+      - name: Lua test tools (GitHub-hosted runners only)
+        if: ${{ !vars.VISR_LINUX_RUNS_ON }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq luajit lua-busted luarocks liblua5.1-0-dev
+          sudo luarocks --lua-version 5.1 install luautf8 0.1.6-1
+      - name: Apply the patch to PoB2's dev branch and run its tests
         run: |
           pob="$RUNNER_TEMP/pob2-patch-check"; rm -rf "$pob"
           git clone -q --depth 1 --filter=blob:none -b dev https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 "$pob"
@@ -196,6 +201,11 @@ jobs:
           test -f "$pob/src/Modules/ImportRefreshAll.lua"
           grep -q 'LoadModule("Modules/ImportRefreshAll", self)' "$pob/src/Classes/ImportTab.lua"
           echo "Patch applies to PoB2 dev $(git -C "$pob" rev-parse --short HEAD~1)"
+          if command -v busted >/dev/null && luajit -e 'require("lua-utf8")' 2>/dev/null; then
+            "$GITHUB_WORKSPACE"/VISR/tools/test_pob_patch.sh "$pob"
+          else
+            echo "::warning::busted or lua-utf8 isn't installed on this runner: the patch's tests were skipped"
+          fi
           rm -rf "$pob"
 
   publish:

@@ -66,7 +66,7 @@ python tools/build_weights.py <sheet id | .xlsx | text export> pob_data.json --i
 ```
 The source is Krakenbul's public "WEIGHTS + ILVLS" sheet (Prohibited Library Discord, pinned in #poe2-recombinator-chat): its WEIGHTS and IDS tabs give a weight per base category and game mod id. With a sheet id, the script downloads it as .xlsx (`openpyxl`, `certifi`) and reads the patch from the sheet's title. CI runs it after `build_pob_data.py`; if the fetch fails, `--fallback` keeps the weights from the last commit. `visr_items.weight_key` maps a base to the sheet's category, and `BORROW` lists the 1.0 weapon types that borrow averaged weights. Credit for the weights is in `NOTICE.md`.
 
-The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied.
+The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied, or with `tools/test_pob_patch.sh <PoB2 checkout>` on Linux.
 
 ## Builds and releases
 The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every push to `VISR/**`, weekly (Wednesday), and on demand:
@@ -76,7 +76,7 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 | `version` | On a tag, refuses it unless it's `visr-vX.Y.Z`, its commit is on `main` and `CHANGELOG.md` has notes at the top. Every other job that builds or publishes waits for it. |
 | `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller and `VISR-src.zip` |
 | `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
-| `pob2-patch` | Checks that the optional PoB2 patch still applies to PoB2's dev branch. It doesn't hold back the builds. |
+| `pob2-patch` | Applies the optional PoB2 patch to PoB2's dev branch and runs its tests. It doesn't hold back the builds. |
 | `publish` | Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
 
 How the workflows are kept safe:
