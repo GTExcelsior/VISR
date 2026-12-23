@@ -1101,6 +1101,8 @@ def client_log_candidates() -> list[Path]:
 _LOG_HEAD = r"^[^\[\]]*\[[A-Z]+ Client \d+\] "
 GEN_RE = re.compile(_LOG_HEAD + r'Generating level (\d+) area "([^"]+)"')
 ENTER_RE = re.compile(_LOG_HEAD + r": You have entered (.+?)\.\s*$")
+# PoE2 1.0 names an area this way instead, after "(null)" and "Act 3" while it loads.
+SCENE_RE = re.compile(_LOG_HEAD + r"\[SCENE\] Set Source \[(?!\(|Act \d+\])([^\]]+)\]\s*$")
 LEVEL_UP_RE = re.compile(_LOG_HEAD + r": (\S+) \(([^)]+)\) is now level (\d+)\s*$")
 ACT_RE = re.compile(r"^G(\d+)_")
 
@@ -1165,6 +1167,11 @@ def read_area_state(path: Path, tail_bytes: int = 2_000_000) -> dict | None:
             continue
         m = ENTER_RE.match(line)
         if m:
+            state["area_name"] = m.group(1)
+            seen.add(m.group(1))
+            continue
+        m = SCENE_RE.match(line)
+        if m and state["area_id"] and not state["area_name"]:  # the first name after an area starts loading
             state["area_name"] = m.group(1)
             seen.add(m.group(1))
     if not state["area_id"]:
