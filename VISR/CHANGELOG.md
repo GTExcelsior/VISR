@@ -6,7 +6,17 @@ Releases have a version number; builds between releases are named by commit. The
 - **VISR says what's wrong when Claude can't answer.** Without internet it showed only a counter for 90 seconds, then blamed its own time limit. It now says so while Claude keeps trying, and tells apart no connection, not signed in, a plan limit, Claude being busy and a missing Claude Code, each with what to do. **Try again** repeats the same question.
 - **Half an answer no longer looks finished.** When Claude was cut off partway, the first part was shown and kept in History like a normal answer. It's now marked **ANSWER CUT OFF** and not kept.
 - **Long release notes** in the update window end after a whole entry and say how many more changes there are.
-
+- **A mistake in `config.json` no longer costs you your settings.** One wrong comma, or a file saved by some editors, and VISR replaced it with the defaults without a word. It now keeps yours as `config.broken.json`, and the start screen says so, with the line of the mistake. A crash or power cut while VISR saves can't damage its files anymore either.
+- **Build notes saved by any editor work.** With an é or a – in a `character.md` saved as "ANSI" or "Unicode", checks hung on *Consulting Claude* or VISR didn't start. If a check can't be prepared for another reason, VISR now says so instead of waiting forever.
+- **A crafting session keeps going when you start it on a Magic or Superior item.** The Regal Orb, or the first Transmutation on a Superior item, used to begin a new session. VISR is also better at noticing that you've moved on to a different item with the same base.
+- **Setup can check your login and create your profile at the same time.** Pressing **Create build profile** during a check did nothing and left the button off.
+- **Setup says why Claude didn't answer**, for example that you've reached your plan's limit. It said *no answer*, or told you to sign in.
+- **Setup asks before closing stops Claude** while it's still writing your build profile. It used to throw the profile away.
+- **Another character's level no longer counts as yours** when Path of Building knows which character your build is from.
+- **The level notice only mentions the patched PoB2 if you have it.** Everyone else is told to re-import.
+- **A folder VISR can't save files in gives a clear message.** Before, VISR just didn't start.
+- **A damaged `VISR-new.zip` no longer stops VISR from starting.**
+- **Setup says when your settings or profile couldn't be saved**, for example because the disk is full.
 - **An answer never lands under another item's name.** Opening History, Gear or the update page while Claude was working could put the new verdict under the old item. The page you opened now stays until the answer is there, and the answer brings its own title back. Clicking the **V I S R** title returns to the running check.
 - **Auto-hide counts from the answer.** With a short auto-hide time, the window could disappear while you were still waiting.
 - **Closing Setup keeps the answer you were reading.**

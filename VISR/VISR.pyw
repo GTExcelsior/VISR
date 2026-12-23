@@ -17,6 +17,10 @@ if sys.version_info < (3, 10):
 
 import visr_bootstrap  # noqa: E402
 
+problem = visr_bootstrap.folder_problem(HERE)
+if problem:
+    visr_bootstrap.tell(problem)
+    sys.exit(1)
 problem = visr_bootstrap.ensure_deps(HERE)
 if problem:
     visr_bootstrap.tell("VISR couldn't install its Python packages, so hotkeys may not work:\n\n"

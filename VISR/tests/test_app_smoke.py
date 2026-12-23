@@ -1001,3 +1001,167 @@ def test_stopping_claude_stops_what_its_wrapper_started(app, monkeypatch, tmp_pa
     assert time.time() - started < 12
     app._pump()
     assert not app.working and "No answer within 2s" in body(app)
+
+
+def test_check_that_cannot_be_prepared_says_so(app, monkeypatch):
+    """An error while putting the question together left "Consulting Claude" on screen forever."""
+    monkeypatch.setattr(visr.log, "exception", lambda *a: None)   # expected here
+    n = len(app.prompts)
+    with monkeypatch.context() as mp:
+        mp.setattr(app, "_load_pob", lambda: 1 / 0)
+        app.start_check(RING, mode="check")
+    assert not app.working and "Couldn't prepare this check" in body(app) and len(app.prompts) == n
+    app.try_again()
+    assert app.working and len(app.prompts) == n + 1
+    app.clear()
+
+
+def test_notes_saved_as_ansi(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(core, "CHARACTER_PATH", tmp_path / "character.md")
+    core.CHARACTER_PATH.write_bytes("# Build profile\nR\u00e9venant \u2013 life first".encode("cp1252"))
+    app.start_check(RING, mode="check")
+    assert "R\u00e9venant \u2013 life first" in app.prompts[-1][1]
+    app.start_plan()
+    assert "R\u00e9venant \u2013 life first" in app.prompts[-1][1]
+    app.clear()
+    pob = {"skills": [{"gems": []}], "level": "1", "res_penalty": 0, "path": ""}
+    assert app._sync_warnings(None, pob) is not None
+
+
+def test_start_screen_says_the_settings_were_damaged(app, monkeypatch):
+    app._show_welcome()
+    assert "config.broken.json" not in body(app)
+    monkeypatch.setattr(core, "config_note", "config.json has a mistake in it. Your own are kept in config.broken.json.")
+    app._show_welcome()
+    assert "- config.json has a mistake" in body(app) and "config.broken.json" in body(app)
+
+
+@pytest.fixture
+def setup(app, monkeypatch, tmp_path):
+    """The Setup window, with a stand-in for Claude: setup.claude(kind, *events, wait=file, code=0)."""
+    import json
+    monkeypatch.setattr(core, "CHARACTER_PATH", tmp_path / "character.md")
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(core, "find_claude", lambda cfg: "claude")
+    monkeypatch.setattr(visr.threading, "Thread", REAL_THREAD)
+    for key in ("profile_sources", "setup_done"):
+        monkeypatch.setitem(app.cfg, key, app.cfg.get(key))
+    if getattr(app, "setup_win", None) is not None:
+        app.setup_win.close()
+    app.open_setup()
+    sw = app.setup_win
+
+    def claude(kind, *events, wait=None, code=0, err=""):
+        fake = tmp_path / f"{kind}.py"
+        fake.write_text("import os, sys, time\nsys.stdin.read()\n"
+                        + (f"while not os.path.exists({str(wait)!r}): time.sleep(0.02)\n" if wait else "")
+                        + "".join(f"print({json.dumps(e)!r}, flush=True)\n" for e in events)
+                        + f"sys.stderr.write({err!r})\nsys.exit({code})\n", encoding="utf-8")
+        name = {"check": "check_claude_args", "profile": "build_profile_args"}[kind]
+        monkeypatch.setattr(core, name, lambda *a: [sys.executable, str(fake)])
+
+    def until(cond):
+        import time
+        end = time.time() + 15
+        while not cond() and time.time() < end:
+            app.root.update()
+            time.sleep(0.01)
+        assert cond()
+    sw.claude, sw.until = claude, until
+    sw._clear_placeholder()
+    sw.notes.delete("1.0", "end")
+    sw.notes.insert("1.0", "https://example.com/guide")
+    yield sw
+    if app.setup_win is sw:
+        sw.close()
+
+
+PROFILE = {"type": "result", "result": "# Build profile\n- Character: Tester\n"}
+LIMIT = {"type": "result", "is_error": True, "result": "Claude usage limit reached. Resets 5pm."}
+
+
+def button(window, text):
+    todo = [window]
+    while todo:
+        w = todo.pop()
+        if w.winfo_class() == "Button" and w.cget("text") == text:
+            return w
+        todo += w.winfo_children()
+
+
+def test_setup_profile_during_the_login_check(setup, tmp_path):
+    """The profile was never started then, and its button stayed off."""
+    go = tmp_path / "go"
+    setup.claude("check", {"type": "result", "result": "VISR OK"}, wait=go)
+    setup.claude("profile", PROFILE, err="a warning that means nothing")
+    setup.check_claude()
+    setup.create_profile()
+    setup.until(lambda: "Saved" in setup.profile_status.cget("text"))
+    assert setup.make_btn.cget("state") == "normal" and "Checking" in setup.claude_status.cget("text")
+    go.touch()
+    setup.until(lambda: "signed in" in setup.claude_status.cget("text"))
+
+
+def test_setup_says_why_claude_did_not_answer(setup):
+    """It said "no answer", or nothing, though Claude had given the reason."""
+    for code in (1, 0):
+        setup.claude("check", LIMIT, code=code)
+        setup.claude("profile", LIMIT, code=code)
+        setup.check_claude()
+        setup.create_profile()
+        setup.until(lambda: "reading" not in setup.profile_status.cget("text")
+                    and "Checking" not in setup.claude_status.cget("text"))
+        for label in (setup.profile_status, setup.claude_status):
+            assert "usage limit reached" in label.cget("text") and "after it resets" in label.cget("text")
+            assert "sign in" not in label.cget("text")
+    setup.claude("check", err="something odd\n", code=1)
+    setup.check_claude()
+    setup.until(lambda: "something odd" in setup.claude_status.cget("text"))
+    assert "sign in" in setup.claude_status.cget("text")
+
+
+def test_setup_asks_before_closing_stops_the_profile(app, setup, tmp_path):
+    go = tmp_path / "go"
+    setup.claude("profile", PROFILE, wait=go)
+    setup.create_profile()
+    setup.until(lambda: "profile" in setup.procs)
+    button(setup.win, "Save and close").invoke()
+    app.root.update()
+    assert app.setup_win is setup and setup.ask_leave.winfo_ismapped()
+    save = button(setup.win, "Save and close")
+    assert save.winfo_rooty() + save.winfo_height() <= setup.win.winfo_rooty() + setup.win.winfo_height()
+    button(setup.win, "Keep waiting").invoke()
+    app.root.update()
+    assert not setup.ask_leave.winfo_manager() and setup.procs["profile"].poll() is None
+    button(setup.win, "Save and close").invoke()
+    go.touch()                                                  # it's done before you choose: nothing left to ask
+    setup.until(lambda: "Saved" in setup.profile_status.cget("text"))
+    assert not setup.ask_leave.winfo_manager() and core.read_notes().startswith("# Build profile")
+
+    go.unlink()
+    setup.create_profile()
+    setup.until(lambda: "profile" in setup.procs)
+    proc = setup.procs["profile"]
+    setup.win.tk.call(setup.win.protocol("WM_DELETE_WINDOW"))    # the window's own close button asks too
+    assert app.setup_win is setup
+    button(setup.win, "Close anyway").invoke()
+    assert app.setup_win is None and proc.wait(5) is not None
+
+
+def test_setup_says_when_nothing_could_be_saved(app, monkeypatch):
+    def full(*_a):
+        raise OSError(28, "No space left on device")
+    app.open_setup()
+    sw = app.setup_win
+    with monkeypatch.context() as m:
+        m.setattr(core, "save_config", full)
+        m.setattr(core, "save_profile", full)
+        m.setattr(visr.log, "exception", lambda *a: None)
+        sw.save_and_close()
+        assert sw.win.winfo_exists() and "No space left" in sw.foot_note.cget("text")
+        sw.q.put(("profile", "done", "# Build profile\nLife", 0, ""))
+        sw.q.put(("check", "done", "VISR OK", 0, ""))
+        sw._pump()
+    assert "No space left" in sw.profile_status.cget("text")
+    assert "Claude works" in sw.claude_status.cget("text")               # it still listens
+    sw.close()
