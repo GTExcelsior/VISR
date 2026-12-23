@@ -634,6 +634,34 @@ def test_build_pob_data_same_names(tmp_path):
         "Wave", "small", ["+2 Mana"], "", {"Shadow": ["Stab", ["+1 Life"]], "Abyssal Lich": ["Rot", ["+2 Mana"]]}]
 
 
+def test_build_pob_data_jewels(tmp_path):
+    import build_pob_data as bpd
+    mod = ('\t["%s"] = { type = "%s", affix = "x", "+1 Life", statOrder = { 1 }, level = 1, group = "Life", '
+           'weightKey = { "jewel", }, weightVal = { 0 }, modTags = { }, %s},\n')
+    (tmp_path / "ModJewel.lua").write_text(
+        "return {\n" + mod % ("JewelLife", "Prefix", "") + mod % ("JewelRadiusLife", "Suffix", "nodeType = 2, ")
+        + mod % ("JewelRadiusMana", "Suffix", "nodeType = 1, ") + "}\n", encoding="utf-8")
+    mods = bpd.parse_mods(tmp_path / "ModJewel.lua", spawnable_only=False)
+    assert [m["text"][0] for m in mods.values()] == [
+        "+1 Life", "Notable Passive Skills in Radius also grant +1 Life", "Small Passive Skills in Radius also grant +1 Life"]
+    (tmp_path / "LiquidEmotions.lua").write_text(
+        'return {\n\t["A"] = { name = "Ire", radiusJewel = false, tierLevel = 1, mods = {["Ruby"] = {["Prefix"] = "JewelLife", }, '
+        '["Diamond"] = {}, }, },\n\t["B"] = { name = "Ancient Ire", radiusJewel = true, tierLevel = 1, mods = {["Ruby"] = '
+        '{["Prefix"] = "Gone", ["Suffix"] = "JewelRadiusLife", }, }, },\n}', encoding="utf-8")
+    assert bpd.parse_emotions(tmp_path / "LiquidEmotions.lua", mods) == [
+        {"name": "Ire", "radius": False, "jewels": {"Ruby": [{"type": "Prefix", "text": ["+1 Life"]}]}},
+        {"name": "Ancient Ire", "radius": True, "jewels": {"Ruby": [
+            {"type": "Suffix", "text": ["Notable Passive Skills in Radius also grant +1 Life"]}]}}]
+
+    base = ('itemBases["Metadata/Items/Jewels/%s"] = {\n\tname = "%s",\n\ttype = "%s",\n%s'
+            '\ttags = { default = true, not_for_sale = true, },\n\treq = { },\n}\n')
+    (tmp_path / "bases").mkdir()
+    (tmp_path / "bases" / "jewel.lua").write_text(
+        base % ("D", "Diamond", "Jewel", "") + base % ("T", "Timeless Jewel", "Jewel", "\thidden = true,\n")
+        + base % ("E", "Ethereal Blade", "Dagger", ""), encoding="utf-8")
+    assert list(bpd.parse_bases(tmp_path / "bases")) == ["Diamond"]
+
+
 def test_every_gem_has_skill_data():
     empty = [n for n, g in DATA["gems"].items() if not (g["desc"] if g.get("support") else g["types"])]
     assert empty == []

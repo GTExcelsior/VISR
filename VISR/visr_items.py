@@ -485,6 +485,16 @@ def essence_lines(name: str, base: dict, it: dict) -> list[str]:
     return [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]
 
 
+def emotion_lines(name: str, base: dict, it: dict) -> list[str]:
+    """The mod each liquid emotion adds to this jewel. Time-Lost jewels take the Ancient ones."""
+    out = []
+    for e in it.get("emotions", []):
+        mods = e["jewels"].get(name.removeprefix("Time-Lost ")) or []
+        if mods and e["radius"] == (base.get("sub") == "Radius"):
+            out.append(f"- {e['name']}: " + ", or ".join(f"{' / '.join(m['text'])} ({m['type']})" for m in mods))
+    return out
+
+
 def rune_keys(base: dict) -> list[str]:
     """The slots of a rune that count on this base: the base's own and the broad one (PoB's
     GetSocketedAugmentTypes). A rune with both gives both."""
@@ -601,6 +611,10 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
         ess = essence_lines(name, base, it)
         if ess:
             lines += ["", f"## Essences for this item type ({essence_key(name, base)})"] + ess
+        emo = emotion_lines(name, base, it) if base["type"] == "Jewel" else []
+        if emo:
+            lines += ["", f"## Liquid emotions on a Rare {name}: one use removes a random mod and adds the "
+                      "mod shown, guaranteed"] + emo
         runes = rune_lines(base, it, char_level)
         if runes and ("armour" in tags or "weapon" in tags or base["type"] in CASTER_TYPES):
             lines += ["", "## Runes and soul cores for this item type"
