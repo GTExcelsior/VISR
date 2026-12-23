@@ -1988,3 +1988,23 @@ def test_a_failed_check_up_says_so(app, checkup, monkeypatch):
     while not app.q.empty():
         app._handle(app.q.get_nowait())
     assert "timed out" in body(app) and "Check again" in body(app)
+
+
+def test_start_screen_shows_the_version(app):
+    app._show_welcome()
+    app.root.update()
+    label = app.version_lbl
+    commit = core.build_info()["commit"]
+    assert label.winfo_ismapped() and label.cget("text") == f"Build {commit}"  # tests run from an unreleased copy
+    middle = app.name_lbl.winfo_rootx() + app.name_lbl.winfo_width() // 2
+    title = visr.tkfont.Font(font=app.name_lbl.cget("font")).measure("Ready")
+    assert label.winfo_rootx() > middle + title // 2
+    assert label.winfo_rootx() + label.winfo_width() <= app.name_lbl.winfo_rootx() + app.name_lbl.winfo_width()
+    app.show_history()                   # only there: item names need the room
+    app.root.update()
+    assert not label.winfo_ismapped()
+    app._show_welcome()
+    app.clear()
+    app.root.update()
+    assert not label.winfo_ismapped()
+    app._show_welcome()

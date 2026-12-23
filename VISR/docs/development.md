@@ -140,7 +140,7 @@ Local builds:
 - `tools/build_linux.sh`: the Linux binary.
 - `python tools/make_bundle.py VISR-src.zip`: the source bundle.
 
-`build_info.json` (commit, date, which game data and, for a release, version) is written by CI (`tools/release.py stamp`) and shown in the tray tooltip and update messages. Without it, VISR counts as a development copy and doesn't look for updates.
+`build_info.json` (commit, date, which game data and, for a release, version) is written by CI (`tools/release.py stamp`) and shown on the start screen, in the tray tooltip and in update messages. Without it, VISR counts as a development copy and doesn't look for updates.
 
 ## Going public
 VISR's own repository, `GTExcelsior/VISR`, is public. To do the same with a private fork:
