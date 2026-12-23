@@ -2,8 +2,8 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Unreleased
-- **About 60 MB of memory while you're not playing.** Path of Building's engine now starts when the game comes to the front and stops half an hour after you leave it. The Check-up page starts it by itself, so it works without the game too; it then takes about 10 seconds longer.
+## 1.3.0 (2026-12-23)
+- **About 70 MB of memory instead of 250 while you're not playing.** Path of Building's engine now starts when the game comes to the front and stops half an hour after you leave it. The Check-up page starts it by itself, so it works without the game too; it then takes about 10 seconds longer.
 - **One button fewer.** **Next** is now **Compare with your build guide** on the Check-up page, so everything about "what should I improve?" is in one place. It works right away, also while the check-up is still measuring, and the window is a bit narrower again.
 - **Checks use about 5% less of your Claude limit.** Claude now gets your notable passives by name and one total for everything your tree gives, instead of the full text of each notable. In a side-by-side test the verdicts stayed the same.
 
