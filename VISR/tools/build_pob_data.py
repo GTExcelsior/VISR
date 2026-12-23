@@ -382,6 +382,34 @@ def parse_quests(tree_lua: Path, nodes: dict) -> list[dict]:
     return sorted(quests, key=lambda q: (q["act"], q["area_level"], q["key"]))
 
 
+# Values GGG has changed and PoB2's dev branch doesn't have yet: mod id -> (range in PoB, range in the
+# game), base -> {defence: (in PoB, in the game; None = gone)}. An entry does nothing once PoB has the new
+# value; main() then says so, and it can go.
+_RING, _AMULET = (("8-12", "12-14"), ("13-17", "15-18"), ("18-22", "19-23"), ("23-28", "24-28")), (
+    ("9-14", "14-18"), ("15-20", "19-23"), ("21-26", "24-28"), ("27-32", "29-34"), ("33-38", "35-41"), ("39-45", "42-48"))
+AHEAD = {  # 1.0.1, pathofexile2.com/community/post/24252
+    **{f"{kind}DamagePercent{i}": r for kind in ("Fire", "Cold", "Lightning", "Chaos") for i, r in enumerate(_RING, 1)},
+    **{f"SpellDamage{i}": r for i, r in enumerate(_AMULET, 1)}}
+AHEAD_BASES = {"Runeforged Exquisite Vest": {"Evasion": (187, 340), "EnergyShield": (58, None)}}
+
+
+def go_ahead(mods: dict, bases: dict) -> int:
+    """Put the game's newer values in place of PoB's. Returns how many were still needed."""
+    n = 0
+    for mid, (old, new) in AHEAD.items():
+        text = mods.get(mid, {}).get("text") or []
+        if any(f"({old})" in t for t in text):
+            mods[mid] = {**mods[mid], "text": [t.replace(f"({old})", f"({new})") for t in text]}
+            n += 1
+    for base, stats in AHEAD_BASES.items():
+        armour = bases.get(base, {}).get("armour") or {}
+        for stat, (old, new) in stats.items():
+            if armour.get(stat) == old:
+                armour.pop(stat) if new is None else armour.update({stat: float(new)})
+                n += 1
+    return n
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 3:
         print(__doc__)
@@ -402,10 +430,14 @@ def main(argv: list[str]) -> int:
         every = parse_mods(data_dir / "ModItem.lua", spawnable_only=False)
         if (data_dir / "ModItemExclusive.lua").exists():
             every.update(parse_mods(data_dir / "ModItemExclusive.lua", spawnable_only=False))
+        bases = parse_bases(data_dir / "Bases")
+        left = go_ahead(mods, bases)
+        go_ahead(every, {})
+        print(f"{left} values newer than PoB's put in" if left else "PoB has every value in AHEAD: the lists can be emptied")
         def pool(name: str, types: tuple[str, ...] = ("Prefix", "Suffix")) -> dict:
             f = data_dir / f"{name}.lua"
             return parse_mods(f, types=types) if f.exists() else {}
-        items = {"mods": mods, "bases": parse_bases(data_dir / "Bases"),
+        items = {"mods": mods, "bases": bases,
                  "flask_mods": pool("ModFlask"), "charm_mods": pool("ModCharm"), "jewel_mods": pool("ModJewel"),
                  "corrupted_mods": pool("ModCorrupted", ("Corrupted",)),
                  "desecrated_mods": pool("ModVeiled"),

@@ -97,6 +97,31 @@ def build(sheets: dict[str, list[list[str]]], patch: str) -> dict:
             "patch": patch, "fetched": date.today().isoformat(), "by_base": by_base}
 
 
+# How much more or less often GGG has made mods roll since the sheet was measured: patch, then base
+# category -> [(mod ids, factor)]. A sheet measured on that patch or later has it already.
+REWEIGHTED_IN = "1.0.1"   # pathofexile2.com/community/post/24252
+_REGEN = (r"LifeRegeneration\d+_*", 0.8)
+REWEIGHTED = {"RING": [(r"(Fire|Cold|Lightning|Chaos)DamagePercent\d", 1.5), _REGEN], "AMULET": [_REGEN]}
+
+
+def reweigh(weights: dict) -> int:
+    """Apply GGG's changes to older measurements, once. Returns how many weights changed."""
+    patch = re.fullmatch(r"\d+(\.\d+)+", weights.get("patch") or "")
+    if not patch or weights.get("reweighted") or \
+            [int(x) for x in patch[0].split(".")] >= [int(x) for x in REWEIGHTED_IN.split(".")]:
+        return 0
+    n = 0
+    for base, rules in REWEIGHTED.items():
+        table = weights["by_base"].get(base, {})
+        for mid in table:
+            for ids, factor in rules:
+                if re.fullmatch(ids, mid):
+                    table[mid] = round(table[mid] * factor)
+                    n += 1
+    weights["reweighted"] = REWEIGHTED_IN
+    return n
+
+
 def baseline_path(patch: str) -> Path:
     return Path(__file__).resolve().parent / f"weight_mods_{patch}.json"
 
@@ -147,6 +172,7 @@ def main(argv: list[str]) -> int:
             raise
         print(f"fetch failed ({exc}); keeping the weights from {fallback} (patch {old.get('patch')})")
         data = old
+    print(f"{reweigh(data)} weights changed for {REWEIGHTED_IN}")
     if "--into" in argv:
         target = json.loads(out.read_text(encoding="utf-8"))
         changed = changed_mods(data, (target.get("items") or {}).get("mods") or {})

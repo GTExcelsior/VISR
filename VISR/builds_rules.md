@@ -28,12 +28,13 @@ Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 14 and 16, 2026).
 
 ## Cyclone Master at Arms
 Applies: Master at Arms | Cyclone
-As of: 2026-12-16
+As of: 2026-12-23
 - Physical damage on a two-handed sword first, with + Melee Skill levels. One pinnacle-ready example has 4,500 life with overflowing leech and 16,000 armour.
 - Mana is the bottleneck while levelling: mana leech, cost and regeneration count for more than on other sword builds.
 - Movement speed is clear speed: 40% from boots plus a rune in tier 15 maps.
 - The same player dropped Giant's Blood for life, because it halves the life from Strength.
-Source: mgn.gg/poe2/duelist-builds-for-1-0 (ronarray, Dec 14 and 16, 2026).
+- 1.0.1 gave Cyclone about 28% more base damage and a much shorter channel, so older numbers are low.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (ronarray, Dec 14 and 16, 2026); GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Charged Slash Duelist
 Applies: Master at Arms, Knight | Charged Slash
@@ -44,22 +45,24 @@ Source: mgn.gg/poe2/duelist-builds-for-1-0 (Drelvak, Dec 20; P4wnyhof, Dec 16, 2
 
 ## Squire Knight
 Applies: Knight | Summon Squire
-As of: 2026-12-18
+As of: 2026-12-23
 - The Squire (Esteemed Mentor) wears armour and a melee weapon of his own, so a good melee weapon that you can't use may still be an upgrade for him.
 - Give him one weapon: with two he fights badly, which players call a bug.
 - In the most played version on top of the ladder he holds Sunder and does the killing, while the Knight stacks Strength for Giant's Blood. That keystone halves the life from Strength: check life before a swap.
 - He runs into danger on some bosses, so the Knight's own life and resistances still decide the fight.
-Source: mgn.gg/poe2/duelist-builds-for-1-0 (Zizaran, Dec 15; Mobalytics, Dec 18, 2026); PoB 2 tree data.
+- Since 1.0.1 he chooses his skills better, and his gems need his own attributes, not yours.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (Zizaran, Dec 15; Mobalytics, Dec 18, 2026); PoB 2 tree data; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Slam Titan
 Applies: Titan | Sunder, Earthshatter, Forge Hammer, Earthquake
-As of: 2026-12-20
+As of: 2026-12-23
 - As much physical damage on the mace as possible, then + to Level of Attack Skills. A Perfect Essence of Battle gives it: fill all six mods first, since it replaces a suffix.
 - Two one-handed maces of about 250 DPS each killed the Arbiter of Divinity on day one.
 - Aftershock chance multiplies slam damage and can pass 100% in 1.0, so value it. Hrimnor's Hymn is a strong levelling mace for it.
-- No unique is needed: rare maces do it. Forge Hammer's aftershocks did many times the intended damage until 1.0.0b (Dec 14), so older videos show too much.
-- Crown Mace's Aftershock implicit was tested as doing nothing, with no fix in the notes up to 1.0.0c Hotfix 5.
-Source: mgn.gg/poe2/warrior-builds-for-1-0 and meta-movers (Carnarius, Dec 15; read Dec 23, 2026); GGG's 1.0.0 notes (Surpassing Aftershock chance) and 1.0.0b (pathofexile2.com/community/post/8442).
+- No unique is needed: rare maces do it. Forge Hammer's aftershocks did far too much damage until 1.0.0b (Dec 14): distrust older videos.
+- Crown Mace's Aftershock implicit was tested as doing nothing; no fix up to 1.0.1.
+- 1.0.1: aftershocks of Molten Fissures lose 40% of the damage instead of 70%.
+Source: mgn.gg/poe2/warrior-builds-for-1-0 and meta-movers (Carnarius, Dec 15; read Dec 23, 2026); GGG's 1.0.0 notes (Surpassing Aftershock chance) and 1.0.0b (pathofexile2.com/community/post/8442); GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Shield Wall Warrior
 Applies: Warbringer, Smith of Kitava, Titan | Shield Wall
@@ -87,22 +90,24 @@ Source: mgn.gg/poe2/monk-builds-for-1-0 and acolyte-of-chayula (poe.ninja, Dec 1
 
 ## Poison bow
 Applies: Pathfinder, Acolyte of Chayula | Poisonburst Arrow, Gas Arrow, Toxic Growth
-As of: 2026-12-17
+As of: 2026-12-23
 - Poison scales from physical and chaos damage, so a bow's elemental damage does little for it.
 - Quivers dropped before 1.0 can be stronger: bow damage now tops out at 45% (was 58%), and the top added fire, cold and lightning tiers no longer roll. Toxic Quiver now gives 15 to 25% poison magnitude.
 - On an Acolyte, the purple flames from Into the Breach add chaos damage, which poison uses; Acts 1 and 2 are weak without them.
-Source: 1.0.0 patch notes; mgn.gg/poe2/ranger-builds-for-1-0 and acolyte-of-chayula (Dec 13 to 17, 2026).
+- Since 1.0.1 Contagion, and Herald of Plague from gem level 8, spread poison to 3 to 5 enemies (was 1).
+Source: 1.0.0 patch notes; mgn.gg/poe2/ranger-builds-for-1-0 and acolyte-of-chayula (Dec 13 to 17, 2026); GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Trap Infiltrator or Acolyte
 Applies: Infiltrator, Acolyte of Chayula | Shrapnel Trap, Cluster Trap, Freezing Trap, Concussive Trap, Null Trap, Fire Trap, Weaver's Trap
-As of: 2026-12-15
+As of: 2026-12-23
 - Traps are a weapon in 1.0. On it: physical damage and + trap levels, uses or limit. Everything else: life, resistances, movement speed.
 - For the freeze versions, physical and cold damage beat fire and lightning.
 - Cluster Trap costs a lot of mana; add it after mana passives.
-- Infiltrator uniques seen in maps: Blueflame Bracers (fire traps can freeze), and Decree of Acuity, which took one player from 12,000 to 27,000 evasion.
+- Infiltrator uniques seen in maps: Blueflame Bracers (fire traps can freeze), and Decree of Acuity (one player went from 12,000 to 27,000 evasion).
 - An Acolyte wants the purple flames with Embitter on every trap first.
 - With daggers on the other weapon set, trap darts linked to that set do no damage.
-Source: mgn.gg/poe2/shadow-builds-for-1-0 (Palsteron, Goratha) and acolyte-of-chayula (jungroan, Ventrua), Dec 12 to 15, 2026.
+- 1.0.1: traps thrown together share one cooldown and land apart (not Weaver's Trap): better clear, little gain on one boss. Limit 7 (was 5).
+Source: mgn.gg/poe2/shadow-builds-for-1-0 (Palsteron, Goratha) and acolyte-of-chayula (jungroan, Ventrua), Dec 12 to 15, 2026; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Dagger Shadow
 Applies: Assassin, Infiltrator | Blade of Night, Viper Strike, Viper's Bite, Whirling Blades, Ethereal Knives, Shadow Assault
@@ -131,19 +136,19 @@ Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Chem, mbXtreme; Hotfix 9), Dec 9 t
 
 ## Lightning crossbow Witchhunter
 Applies: Witchhunter, Tactician, Deadeye | Galvanic Rounds, Stormblast Bolts
-As of: 2026-12-12
-- Galvanic Rounds only clear well with Pierce 3, and they eat mana: physical leech and mana recovery on gear matter. Until about Act 5, Permafrost Bolts with Fragmentation Rounds do better.
+As of: 2026-12-23
+- Galvanic Rounds only clear well with Pierce 3. 1.0.1 cut their mana cost by about 62%, so mana leech and recovery on gear matter less than older guides say. Until about Act 5, Permafrost Bolts with Fragmentation Rounds do better.
 - Stormblast Bolts sit on the second weapon set for bosses, so a second crossbow has value.
-Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Bigdaddy), Dec 12, 2026.
+Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Bigdaddy), Dec 12, 2026; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Minion Infernalist
 Applies: Infernalist | Ravenous Swarm, Skeletal Storm Mage, Skeletal Warrior, Skeletal Arsonist, Raging Spirits, Summon Infernal Hound, Demon Magus, Pain Offering, Spectre: {0}
-As of: 2026-12-17
+As of: 2026-12-23
 - + to Level of Minion Skills on the sceptre and helmet is the first thing to get, already at levels 10 to 15; then Spirit, then energy shield and life. The minions deal the damage: your own spell or attack damage does nothing for them.
 - Spirit steps: Act 3's Vanguard specters cost about 32 each, Plague Harvesters 80 each. Change over once the gear can hold Ravenous Swarm and several Harvesters.
 - Survival is the weak side in maps. Beidat's Will is worth it only from about 2,000 life and 3,000 energy shield.
-- The Demon Magus casts from your mana: check it on bosses.
-Source: mgn.gg/poe2/witch-builds-for-1-0 (GhazzyTV, Luxthos, LugoHQ), Dec 12 to 17, 2026.
+- The Demon Magus casts from your mana: check it on bosses. Since 1.0.1 he casts some spells while moving and no longer gets stuck on far enemies.
+Source: mgn.gg/poe2/witch-builds-for-1-0 (GhazzyTV, Luxthos, LugoHQ), Dec 12 to 17, 2026; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Essence Drain Lich
 Applies: Lich, Infernalist | Essence Drain, Contagion, Soulrend, Dark Effigy
@@ -162,11 +167,12 @@ Source: mgn.gg/poe2/witch-builds-for-1-0 (LangKatLegenda, Vodnarg; 1.0.0c), Dec 
 
 ## Firestorm or Orb of Storms Stormweaver
 Applies: Stormweaver | Firestorm, Orb of Storms, Ember Fusillade, Arc
-As of: 2026-12-13
+As of: 2026-12-23
 - Staff or wand, in this order: "more" Spell Damage, damage gained as extra, then cast speed and critical chance. One player's +5 staff without the first two halved their damage, so spell levels alone aren't an upgrade.
 - Dueling Wand version (casts Firestorm three times): + all Spell Skills first, then "more" Spell Damage and cast speed; the focus wants the same three.
 - Armour and energy shield gear from the campaign holds into early maps. Energy shield gear pays off from Act 3.
-Source: mgn.gg/poe2/sorceress-builds-for-1-0 (Caliathlol, WesDesu, Sleepy Cat), Dec 12 and 13, 2026.
+- 1.0.1 made Shaper of Storms and Shaper of Winter one passive: whoever had either must allocate ascendancy points again. Spell damage on amulets rolls higher now.
+Source: mgn.gg/poe2/sorceress-builds-for-1-0 (Caliathlol, WesDesu, Sleepy Cat), Dec 12 and 13, 2026; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
 ## Ice Nova Sorceress
 Applies: Chronomancer, Disciple of Varashta, Stormweaver | Ice Nova, Frost Wall, Snap
