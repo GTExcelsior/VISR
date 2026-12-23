@@ -18,6 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1]
+OTHER = "Some other program"
+OTHER_APP = ("import tkinter as t; r = t.Tk(); r.title({!r}); r.geometry('500x300+60+60'); r.mainloop()"
+             .format(OTHER))
 
 
 def sh(*args, **kw):
@@ -42,6 +45,19 @@ def window_id(name):
 
 def in_front() -> str:
     return sh("xdotool", "getactivewindow", "getwindowname").stdout.strip()
+
+
+def above(upper, lower) -> bool:
+    """Is the window with the first title in front of the other one?"""
+    from Xlib import display
+    d = display.Display()
+    try:
+        prop = d.screen().root.get_full_property(d.intern_atom("_NET_CLIENT_LIST_STACKING"), 0)
+        order = [int(w) for w in prop.value] if prop else []  # from the bottom up
+    finally:
+        d.close()
+    a, b = window_id(upper), window_id(lower)
+    return bool(a and b) and int(a) in order and int(b) in order and order.index(int(a)) > order.index(int(b))
 
 
 def setup_button():
@@ -98,6 +114,7 @@ def main() -> int:
     env = dict(os.environ, FAKE_CLAUDE_LOG=str(claude_log))
     game = subprocess.Popen([sys.executable, str(HERE / "fake_game.py"), str(HERE / "ring.txt")],
                             stdout=subprocess.PIPE, text=True)
+    other = subprocess.Popen([sys.executable, "-c", OTHER_APP])
     visr = subprocess.Popen(cmd, cwd=str(work), env=env)
     ok = True
 
@@ -143,6 +160,15 @@ def main() -> int:
             check(wait_for(lambda: "you're in VISR's own window" in (work / "visr.log").read_text(), 5),
                   "F2 in Setup knows it's VISR's own window")
             time.sleep(0.7)  # VISR takes a second press within 0.6 s for the same one
+            sh("xdotool", "windowactivate", "--sync", window_id(OTHER))
+            check(wait_for(lambda: above(OTHER, "VISR setup"), 3), "Setup doesn't cover another program you go to")
+            check(in_front() == OTHER, "which keeps the keyboard")
+            sh("xdotool", "windowactivate", "--sync", gid)
+            spot = wait_for(setup_button, 5) or spot  # opening Setup moved VISR's window to the edge
+            sh("xdotool", "mousemove", str(spot[0]), str(spot[1]), "click", "1")
+            check(wait_for(lambda: in_front() == "VISR setup", 5) and above("VISR setup", "Path of Exile 2"),
+                  "the Setup button brings it back, above the game")
+            time.sleep(0.5)
             sh("xdotool", "key", "alt+F4")  # the window manager's own way to close it
             check(wait_for(lambda: not window_id("VISR setup"), 5), "Setup closes")
             check(wait_for(lambda: in_front() == "Path of Exile 2", 3), "after Setup the game has the keyboard again")
@@ -155,6 +181,7 @@ def main() -> int:
     finally:
         visr.terminate()
         game.terminate()
+        other.terminate()
         try:
             visr.wait(5)
         except subprocess.TimeoutExpired:

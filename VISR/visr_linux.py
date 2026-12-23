@@ -178,6 +178,13 @@ def win_release_focus(root: tk.Tk, prev: int) -> None:
         log.debug("refocus failed: %s", exc)
 
 
+def win_put_behind(win: tk.Toplevel, front: int) -> None:
+    """Out of the way of the window you're using now: no longer always on top, and that one raised."""
+    win.attributes("-topmost", False)
+    win.update()  # the window manager must know before the other window is raised
+    win_release_focus(win, front)
+
+
 def win_hide(root: tk.Tk) -> None:
     root.withdraw()
 

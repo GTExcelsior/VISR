@@ -109,6 +109,7 @@ class App:
         self.followup_q: str | None = None
         self.craft: dict | None = None  # the current crafting session (F3)
         self.tray = None
+        self.setup_win = None
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
         self.chat_open = False
 
@@ -667,8 +668,11 @@ class App:
     def _note_front(self) -> None:
         """Remember which window you were in, to give it the keyboard back when Setup closes. The
         taskbar has no title, and nobody wants to end up there."""
-        if foreground_title() and not plat.foreground_is_own():
+        title, own = foreground_title(), plat.foreground_is_own()
+        if title and not own:
             self.last_front = plat.foreground_window()
+        if self.setup_win is not None and (title or own):
+            self.setup_win.front_changed(own, self.last_front, self._game_focused(title))
 
     def setup_closed(self, had_keyboard: bool) -> None:
         """Without this Windows hands the keyboard to VISR's own window, and F2 does nothing until
@@ -691,7 +695,7 @@ class App:
                 self._focus_hidden = False
                 self.reposition()
             return
-        if (self._focus_hidden or not self._game_seen or self._pinned or getattr(self, "setup_win", None) is not None
+        if (self._focus_hidden or not self._game_seen or self._pinned or self.setup_win is not None
                 or plat.foreground_is_own()):
             return
         self._focus_hidden = True
@@ -1622,10 +1626,10 @@ class App:
 
     def open_setup(self) -> None:
         """The setup window: Claude CLI, PoB2 folder, game log and the build profile."""
-        if getattr(self, "setup_win", None) is not None:
+        self._note_front()  # you may have switched windows since the last look
+        if self.setup_win is not None:
             try:
-                self.setup_win.win.lift()
-                self.setup_win.win.focus_force()
+                self.setup_win.bring_back()
                 return
             except tk.TclError:
                 self.setup_win = None

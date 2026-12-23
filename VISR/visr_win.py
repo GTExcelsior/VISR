@@ -99,7 +99,7 @@ def foreground_title() -> str:
     n = user32.GetWindowTextLengthW(hwnd)
     buf = ctypes.create_unicode_buffer(n + 1)
     user32.GetWindowTextW(hwnd, buf, n + 1)
-    return buf.value
+    return "" if buf.value == "Program Manager" else buf.value  # that's the desktop
 
 def foreground_window() -> int:
     """The window that has the keyboard now, to give it back later with win_release_focus."""
@@ -195,6 +195,13 @@ def win_release_focus(root: tk.Tk, prev: int) -> None:
     _set_long(hwnd, -20, _get_long(hwnd, -20) | 0x08000000)  # back to never-activate
     if prev:
         user32.SetForegroundWindow(wintypes.HWND(prev))
+
+def win_put_behind(win: tk.Toplevel, front: int) -> None:
+    """Out of the way of the window you're using now: right behind it, and no longer always on top."""
+    win.attributes("-topmost", False)
+    win.update_idletasks()
+    flags = 0x0001 | 0x0002 | 0x0010  # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    user32.SetWindowPos(user32.GetParent(win.winfo_id()), wintypes.HWND(front), 0, 0, 0, 0, flags)
 
 def win_hide(root: tk.Tk) -> None:
     user32.ShowWindow(user32.GetParent(root.winfo_id()), 0)  # SW_HIDE

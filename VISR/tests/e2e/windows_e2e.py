@@ -71,6 +71,14 @@ class Desktop:
             self.u.GetWindowTextW(h, buf, 256)
         return buf.value
 
+    def above(self, upper, lower) -> bool:
+        """Is the window with the first title in front of the other one?"""
+        order = []
+        proc = self.ct.WINFUNCTYPE(self.wt.BOOL, self.wt.HWND, self.wt.LPARAM)
+        self.u.EnumWindows(proc(lambda h, _l: order.append(h) or True), 0)  # from the top down
+        a, b = self.find(upper), self.find(lower)
+        return a in order and b in order and order.index(a) < order.index(b)
+
     def rect(self, hwnd):
         r = self.wt.RECT()
         self.u.GetWindowRect(hwnd, self.ct.byref(r))
@@ -226,6 +234,15 @@ def main(argv: list) -> int:
         if check(spot, "the Setup button is there"):
             d.click((spot[0] + spot[2]) / 2, (spot[1] + spot[3]) / 2)
             check(wait_for(lambda: d.front() == "VISR setup", 5), "the Setup button opens Setup")
+            time.sleep(0.5)
+            d.vw.user32.SetForegroundWindow(d.find(OTHER))
+            wait_for(lambda: d.front() == OTHER, 3)
+            check(wait_for(lambda: d.above(OTHER, "VISR setup"), 3), "Setup doesn't cover another program you go to")
+            to_game()
+            spot = setup_button(d, d.find("VISR"))  # opening Setup moved VISR's window to the edge
+            d.click((spot[0] + spot[2]) / 2, (spot[1] + spot[3]) / 2)
+            check(wait_for(lambda: d.front() == "VISR setup", 5), "the Setup button brings it back")
+            check(d.above("VISR setup", GAME), "above the game")
             time.sleep(0.5)
             d.u.PostMessageW(d.wt.HWND(d.find("VISR setup")), 0x0010, 0, 0)  # WM_CLOSE: the title bar's X
             check(wait_for(lambda: not d.visible("VISR setup"), 5), "Setup closes")
