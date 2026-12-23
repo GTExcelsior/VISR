@@ -143,6 +143,218 @@ def test_flask_charm_jewel_and_extras():
     assert IT["corrupted_mods"] and IT["desecrated_mods"] and IT["flask_mods"] and IT["charm_mods"]
 
 
+# Equipped items exactly as PoB2 saves them, made with its own importer (release 0.27).
+SAVED_RING = """Rarity: RARE
+Beast Spiral
+Gold Ring
+Unique ID: r1
+Crafted: true
+Prefix: {range:1,0}AddedLightningDamage6
+Prefix: {range:0.421}IncreasedLife5
+Prefix: None
+Suffix: {fractured}{range:0.75}ColdResist7
+Suffix: None
+Suffix: None
+Catalyst: Flesh
+CatalystQuality: 20
+Item Level: 80
+LevelReq: 40
+Implicits: 1
+{tags:drop}{range:0.666667}(6-15)% increased Rarity of Items found
+{tags:cold_resistance,elemental_resistance,elemental,cold,resistance}{suffix}{fractured}{range:0.75}+(36-40)% to Cold Resistance
+{tags:elemental_damage,damage,elemental,lightning,attack}{prefix}Adds 2 to 33 Lightning damage to Attacks
+{tags:resource,life}{prefix}{range:0.421053}+(60-79) to maximum Life
+{tags:chaos_resistance,cold_resistance,resistance}{suffix}{desecrated}{custom}{range:1}+(13-17)% to Cold and Chaos Resistances
+"""
+SAVED_AXE = """Rarity: RARE
+Dread Edge
+Dread Hatchet
+Unique ID: w1
+Crafted: true
+Prefix: {range:0.5,0.68}LocalIncreasedPhysicalDamagePercentAndAccuracyRating8
+Prefix: None
+Suffix: None
+Item Level: 82
+Quality: 0
+Sockets: S
+Rune: Iron Rune
+LevelReq: 61
+Implicits: 2
+{enchant}{rune}16% increased Physical Damage
+{enchant}{rune}Bonded: 20% increased effect of Fully Broken Armour
+{tags:physical_damage,damage,physical,attack}{prefix}{range:0.5}(75-79)% increased Physical Damage
+{tags:physical_damage,damage,physical,attack}{prefix}{range:0.68}+(175-200) to Accuracy Rating
+Corrupted
+"""
+
+
+def test_saved_item_shows_the_real_values():
+    ring = core.pob_item_text(SAVED_RING)
+    assert ring == """Rarity: RARE
+Beast Spiral
+Gold Ring
+Catalyst: Flesh
+CatalystQuality: 20
+Item Level: 80
+LevelReq: 40
+Implicits: 1
+12% increased Rarity of Items found
++39% to Cold Resistance (fractured)
+Adds 2 to 33 Lightning damage to Attacks
++68 to maximum Life (+20% from its catalyst)
++17% to Cold and Chaos Resistances (desecrated)"""
+    prompt = core.build_prompt(RARE_GLOVES, "", {"slots": [("Ring 1", SAVED_RING)], "stats": {}, "level": 80, "class": "",
+                                                 "ascendancy": "", "name": "", "res_penalty": 0, "mtime": 0})
+    assert "+68 to maximum Life" in prompt and "{range" not in prompt and "(60-79)" not in prompt
+    axe = core.pob_item_text(SAVED_AXE)
+    assert "77% increased Physical Damage\n+192 to Accuracy Rating\nCorrupted" in axe and "16% increased Physical Damage (rune)" in axe
+    assert core.pob_item_text(RARE_GLOVES) == RARE_GLOVES        # a copy from the game stays as it is
+
+
+def test_saved_unique_shows_the_chosen_variant():
+    text = """Rarity: UNIQUE
+The Anvil
+Bloodstone Amulet
+Variant: Pre 0.2.0
+Variant: Current
+Selected Variant: 2
+Implicits: 1
+{tags:resource,life}{range:0.5}+(30-40) to maximum Life
+{tags:speed}10% reduced Movement Speed
+{variant:1}20% increased Block chance
+{variant:2}25% increased Block chance
+{tags:block}{variant:1}{range:0.5}+(3-5)% to maximum Block chance
+{tags:block}{variant:2}{range:0.5}+(5-10)% to maximum Block chance
+"""
+    assert core.pob_item_text(text).splitlines()[3:] == [
+        "Implicits: 1", "+35 to maximum Life", "10% reduced Movement Speed", "25% increased Block chance",
+        "+8% to maximum Block chance"]
+
+
+def test_saved_item_tiers():
+    ring = vi.plain_mod_tiers(SAVED_RING, DATA)
+    assert [l.split(";")[0] for l in ring] == [
+        "+39% to Cold Resistance: suffix tier 2 of 8", "Adds 2 to 33 Lightning damage to Attacks: prefix tier 4 of 9",
+        "+68 to maximum Life: prefix tier 4 of 8",
+        "+17% to Cold and Chaos Resistances: suffix tier 1 of 1 (top tier)"]
+    # one mod with two lines, not two weak mods; the rune's line isn't a mod
+    both = ["77% increased Physical Damage / +192 to Accuracy Rating: prefix tier 1 of 8 (top tier)"]
+    assert vi.plain_mod_tiers(SAVED_AXE, DATA) == both
+    # the same items in an older save: plain lines
+    old = "Rarity: RARE\nDread Edge\nDread Hatchet\nItem Level: 82\nImplicits: 0\n77% increased Physical Damage\n+192 to Accuracy Rating\n"
+    assert vi.plain_mod_tiers(old, DATA) == both
+    old = "Rarity: RARE\nBeast Spiral\nGold Ring\nImplicits: 0\n{fractured}+39% to Cold Resistance\n+68 to maximum Life\n"
+    assert [l.split(";")[0] for l in vi.plain_mod_tiers(old, DATA)] == [
+        "+39% to Cold Resistance: suffix tier 2 of 8", "+68 to maximum Life: prefix tier 4 of 8"]
+    # 5% light radius only comes with accuracy, so 257 is that mod's accuracy plus another's: no tier
+    old = "Rarity: RARE\nX\nDread Hatchet\nImplicits: 0\n+257 to Accuracy Rating\n5% increased Light Radius\n"
+    assert vi.plain_mod_tiers(old, DATA) == []
+
+
+def _rare(base: str, mods: str, cls: str = "Rings", rarity: str = "Rare", extra: str = "", tail: str = "") -> str:
+    """An item as the game copies it. mods: one letter per mod, "PPS" = 2 prefixes and a suffix."""
+    lines = [f'{{ {"Prefix" if m == "P" else "Suffix"} Modifier "X" }}\n+1 to something new' for m in mods]
+    name = f"Doom Eye\n{base}" if rarity == "Rare" else base
+    return "\n--------\n".join([f"Item Class: {cls}\nRarity: {rarity}\n{name}", "Item Level: 80"]
+                               + ([extra] if extra else []) + ["\n".join(lines)] + ([tail] if tail else [])) + "\n"
+
+
+def _open(item: str) -> list[str]:
+    return [l for l in core.affix_section(item, with_tiers=False) if " open." in l] + \
+        [l.split(" slot(s)")[0] for l in vi.item_sections(item, DATA, "check", 80) if " slot(s)" in l]
+
+
+def test_modifier_limits_from_bases_and_runes():
+    dusk = "+1 Prefix Modifier allowed (implicit)\n-1 Suffix Modifier allowed (implicit)"
+    assert "3/4 prefixes, 2/2 suffixes -> 1 prefix and 0 suffix slot(s) open." in _open(_rare("Dusk Ring", "PPPSS", extra=dusk))[0]
+    text = "\n".join(_open(_rare("Dusk Ring", "PPPSS", extra=dusk)))
+    assert "1 open prefix" in text and "open suffix" not in text
+    # PoB's limits: a Rare holds 0 to 6 on a side, a Magic item 0 to 2
+    tenebrous = "-2 Prefix Modifiers allowed (implicit)\n+2 Suffix Modifiers allowed (implicit)"
+    assert "1/1 prefixes, 2/5 suffixes" in _open(_rare("Tenebrous Ring", "PSS", extra=tenebrous))[0]
+    magic = _rare("Tenebrous Ring", "S", rarity="Magic", extra=tenebrous)
+    assert "0/0 prefixes, 1/2 suffixes" in _open(magic)[0]
+    assert "(1 prefixes + 5 suffixes for a Rare ring)" in "\n".join(vi.item_sections(magic, DATA, "check", 80))
+    assert "3/3 prefixes, 2/4 suffixes" in _open(_rare("Gold Ring", "PPPSS", extra="+1 Suffix Modifier allowed (rune)"))[0]
+
+
+def test_items_that_cant_be_crafted_any_more():
+    for tail in ("Corrupted", "Twice Corrupted", "Mirrored", "Sanctified"):
+        item = _rare("Gold Ring", "PS", tail=tail)
+        assert f"- {tail}: it can't be crafted any further." in core.affix_section(item)
+        facts = vi.item_sections(item, DATA, "craft", 80)
+        assert facts[-1] == f"- {tail}: no more crafting."
+
+
+def test_rare_jewels_and_flasks_in_the_slot_count():
+    jewel = _rare("Emerald", "PS", cls="Jewels")
+    assert "1/2 prefixes, 1/2 suffixes -> 1 prefix and 1 suffix slot(s) open." in _open(jewel)[0]
+    for cls, base in (("Life Flasks", "Medium Life Flask"), ("Charms", "Ruby Charm")):
+        assert not any("Regal" in l for l in core.affix_section(_rare(base, "S", cls=cls, rarity="Magic")))
+    assert any("Regal" in l for l in core.affix_section(_rare("Gold Ring", "S", rarity="Magic")))
+
+
+def test_genesis_tree_mods_are_not_in_the_orb_pool():
+    """PoB puts the Genesis Tree's own mods (minion and caster ones) on every ring and belt."""
+    for base in ("Iron Ring", "Rawhide Belt"):
+        tags = vi.base_tags(IT["bases"][base])
+        pool = "\n".join(vi._txt(e["best"]) for side in ("Prefix", "Suffix") for e in vi.open_pool(side, tags, IT["mods"], 82, set()))
+        odds = "\n".join(vi.odds_lines({"Prefix": 1, "Suffix": 1}, tags, IT["mods"], 82, set(), IT["bases"][base], vi.load_weights(DATA)))
+        assert "maximum Life" in pool and "Minions" not in pool and "Minions" not in odds
+        assert "1 group(s) have no measured weight" in odds
+
+
+def test_no_percentages_when_many_groups_are_unmeasured():
+    def odds(base, **sides):
+        b = IT["bases"][base]
+        return "\n".join(vi.odds_lines(sides, vi.base_tags(b), IT["mods"], 80, set(), b, vi.load_weights(DATA)))
+    # Attuned Wand: 8 of 12 prefix groups are missing from the sheet, spell damage and + levels among them
+    wand = odds("Attuned Wand", Prefix=1, Suffix=1)
+    assert "12 groups can roll, but 8 have no measured weight" in wand and "say 'k of 12 groups'" in wand
+    assert "Side: prefix" not in wand and "within" not in wand and "tries" not in wand and "best two tiers" not in wand
+    assert "+4 to Level of all Fire Spell Skills" in wand
+    # a mace's prefixes are all measured: they keep their odds, but not against the suffixes
+    mace = odds("Wooden Club", Prefix=1, Suffix=1)
+    assert "% of prefix adds only" in mace and "20 groups can roll, but 8" in mace and "Side: prefix" not in mace
+    assert "little high" not in mace and "Expected tries" in mace
+    assert "Side: prefix" in odds("Iron Ring", Prefix=1, Suffix=1)
+
+
+def test_better_bases_need_the_attributes_too():
+    mitts = IT["bases"]["Stocky Mitts"]
+    assert "Massive Mitts" in vi.better_bases("Stocky Mitts", mitts, IT, 82)[0]                    # attributes unknown
+    weak = vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": 7, "Dex": 300, "Int": 300})
+    assert weak and not any("Massive Mitts" in b for b in weak)
+    need = IT["bases"]["Massive Mitts"]["req_str"]
+    close = vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": need - 5, "Dex": 7, "Int": 7})
+    assert "needs" not in close[0]                                                                  # wearable ones first
+    for text in vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": 0, "Dex": 0, "Int": 0}):
+        assert "needs" not in text or "Str, has 0" in text
+    strong = "\n".join(vi.item_sections(RARE_GLOVES, DATA, "check", 82, {"Str": need, "Dex": 7, "Int": 7}))
+    assert "Massive Mitts" in strong
+    pob = {"slots": [("Gloves", RARE_GLOVES)], "stats": {"Str": "7", "Dex": "15", "Int": "7"}}
+    assert "Massive Mitts" not in "\n".join(vi.gear_report_section(pob, DATA, None, 82))
+
+
+def test_runes_give_their_own_and_their_broad_slot():
+    """The slots PoB counts for each kind of base (Item:GetSocketedAugmentTypes)."""
+    quarterstaff = next(n for n, b in IT["bases"].items() if b.get("sub") == "Warstaff")
+    for base, keys in ((quarterstaff, ["quarterstaff", "weapon"]), ("Twig Focus", ["focus", "armour"]),
+                       ("Withered Wand", ["wand", "caster"]), ("Rattling Sceptre", ["sceptre", "caster"]),
+                       ("Splintered Tower Shield", ["tower shield", "armour"]), ("Stocky Mitts", ["gloves", "armour"])):
+        assert vi.rune_keys(IT["bases"][base]) == keys, base
+        lines = "\n".join(vi.rune_lines(IT["bases"][base], IT, None))
+        for rune in IT["runes"]:
+            texts = [t for k in keys if k in rune["slots"] for t in rune["slots"][k]["text"]]
+            assert " / ".join(texts) in lines, (base, rune["name"])
+
+
+def test_every_soul_core_is_listed():
+    dagger = vi.rune_lines(IT["bases"]["Glass Shank"], IT, 82)[-1]
+    cores = [r["name"] for r in IT["runes"] if r["kind"] == "SoulCore" and "weapon" in r["slots"]]
+    assert len(cores) > 12 and all(c in dagger for c in cores)
+
+
 # --------------------------------------------------------------------------- bases that share a name
 BOOTS = """Item Class: Boots
 Rarity: Rare

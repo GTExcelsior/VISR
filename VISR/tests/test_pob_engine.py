@@ -247,3 +247,94 @@ def test_engine_gear_report(engine):
     lines = pe.contribution_lines(rep)
     assert set(lines) == set(slots)
     assert all(isinstance(v, str) and v.endswith(".") for v in lines.values())
+
+
+def test_saved_rolls_match_pob(engine):
+    """visr_core works out "{range:0.42}+(60-79) to maximum Life" itself; PoB must show the same value."""
+    import re
+    import visr_core as core
+    out = engine._call(lambda: engine.lua.execute("""
+        local r = {}
+        for _, pool in ipairs({ "Item", "Jewel", "Desecrated" }) do
+            for _, mod in pairs(data.itemMods[pool]) do
+                for _, line in ipairs(mod) do
+                    if line:find("%(%-?[%d.]+%-") then
+                        for _, at in ipairs({ 0, 0.421053, 1 }) do
+                            table.insert(r, line .. "\\t" .. at .. "\\t" .. itemLib.applyRange(line, at))
+                        end
+                    end
+                end
+            end
+        end
+        return table.concat(r, "\\n")"""), timeout=30)
+    rows = [l.split("\t") for l in out.split("\n")]
+    assert len(rows) > 5000
+    num = re.compile(r"\d+\.?\d*")
+    for line, at, shown in rows:
+        ours = core._roll(line, float(at))
+        assert num.sub("#", ours) == num.sub("#", shown), line
+        for a, b in zip(num.findall(ours), num.findall(shown)):     # PoB rounds a few to 1/60 or 1/30
+            assert abs(float(a) - float(b)) <= 0.1001, (line, at, ours, shown)
+
+
+def test_off_hand_rule_matches_pob(engine):
+    """visr_swaps decides without the engine which off-hands stay with a new weapon: same answers as PoB."""
+    import json
+    import visr_gems as gems
+    import visr_swaps as sw
+    engine.ensure_loaded({"path": str(BUILD), "mtime": BUILD.stat().st_mtime}, timeout=30)
+    bases = gems.load_pob_data()["items"]["bases"]
+    kinds = {}
+    for name, b in bases.items():
+        if {"onehand", "twohand"} & set(b["tags"]) or b["type"] in ("Shield", "Focus", "Quiver"):
+            kinds.setdefault((b["type"], b.get("sub")), name)
+    flags = {"": "", "giantsBlood": "Giant's Blood", "instrumentsOfPower": "Instruments of Power",
+             "lordOfTheWilds": "Lord of the Wilds", "arcaneArchery": "Arcane Archery"}
+    out = json.loads(engine._call(lambda: engine.lua.execute("""
+        local json, tab, items, r = require("dkjson"), build.itemsTab, {}, {}
+        local names, flags = json.decode([=[%s]=]), json.decode([=[%s]=])
+        for _, n in ipairs(names) do
+            for _, rarity in ipairs({ "RARE", "UNIQUE" }) do
+                local item = new("Item"):Item("Rarity: " .. rarity .. "\\nT\\n" .. n .. "\\nImplicits: 0")
+                tab:AddItem(item, true)
+                items[n .. rarity] = item
+            end
+        end
+        for _, main in ipairs(names) do
+            if tab:IsItemValidForSlot(items[main .. "RARE"], "Weapon 1") then
+                tab.slots["Weapon 1"]:SetSelItemId(items[main .. "RARE"].id)
+                for _, off in ipairs(names) do
+                    for _, rarity in ipairs({ "RARE", "UNIQUE" }) do
+                        for _, flag in ipairs(flags) do
+                            local ok = tab:IsItemValidForSlot(items[off .. rarity], "Weapon 2", nil, { [flag] = true })
+                            table.insert(r, { main, off, rarity, flag, ok and true or false })
+                        end
+                    end
+                end
+            end
+        end
+        return json.encode(r)""" % (json.dumps(list(kinds.values())), json.dumps(list(flags)))), timeout=30))
+    engine.loaded_key = None  # the items above are still in the loaded build
+    assert len(out) > 3000 and any(o[4] for o in out)
+    for main, off, rarity, flag, ok in out:
+        assert sw.off_hand_fits(bases[main], dict(bases[off], rarity=rarity.lower()), {flags[flag]}) == ok, (main, off, rarity, flag)
+
+
+def test_rune_slots_match_pob(engine):
+    import json
+    import visr_gems as gems
+    import visr_items as vi
+    bases = {n: b for n, b in gems.load_pob_data()["items"]["bases"].items() if b["type"] not in ("Jewel", "Flask", "Charm")}
+    out = json.loads(engine._call(lambda: engine.lua.execute("""
+        local json, r = require("dkjson"), {}
+        for _, n in ipairs(json.decode([=[%s]=])) do
+            local item = new("Item"):Item("Rarity: RARE\\nT\\n" .. n .. "\\nImplicits: 0")
+            if item.base then
+                local broad, own = item:GetSocketedAugmentTypes()
+                table.insert(r, { n, broad or "", own })
+            end
+        end
+        return json.encode(r)""" % json.dumps(list(bases))), timeout=30))
+    assert len(out) > 1000
+    for name, broad, own in out:
+        assert [k for k in vi.rune_keys(bases[name]) if k != "sword"] == [k for k in (own, broad) if k], name

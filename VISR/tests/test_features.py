@@ -760,7 +760,7 @@ def test_affix_summary_and_craft_rules():
     assert "0 prefix and 1 suffix slot(s) open" in m[1] and any("Regal Orb" in l for l in m)
     frac = GLOVES.replace('{ Prefix Modifier "Hale"', '{ Fractured Prefix Modifier "Hale"') + "--------\nCorrupted\n"
     f = core.affix_summary(frac)
-    assert f["fractured"] and f["corrupted"] and f["prefix"][0]["special"] == "Fractured"
+    assert f["fractured"] and f["final"] == "Corrupted" and f["prefix"][0]["special"] == "Fractured"
     assert any("can't be crafted" in l for l in core.affix_section(frac))
     assert core.affix_summary("Item Class: Gloves\nRarity: Unique\nX\nY\n--------\n") is None
     rules = core.RULES_PATH.read_text(encoding="utf-8")

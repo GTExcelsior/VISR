@@ -782,7 +782,7 @@ class App:
         extra += self._price_lines(item_text)
         if mode in ("check", "craft", "craft_next"):
             lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
-            facts = items.item_sections(item_text, data, mode, lvl)
+            facts = items.item_sections(item_text, data, mode, lvl, items.attributes(pob))
             aff = core.affix_section(item_text, with_tiers=not facts)
             if aff:
                 extra += [""] + aff
@@ -942,7 +942,7 @@ class App:
     def _load_pob(self) -> dict | None:
         """Your PoB save, with the gear you marked "I equipped this" since that save put in."""
         raw = self._load_pob_raw()
-        return swaps_mod.apply(raw, swaps_mod.load(raw) if raw else [])
+        return swaps_mod.apply(raw, swaps_mod.load(raw) if raw else [], gems.load_pob_data())
 
     def _pob_calc(self, pob: dict | None, item_text: str) -> list[str]:
         """PoB's own numbers for equipping this item, when the engine is up."""

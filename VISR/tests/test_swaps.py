@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_core as core  # noqa: E402
+import visr_gems as gems  # noqa: E402
 import visr_swaps as sw  # noqa: E402
 
 OLD_RING = "Rarity: Rare\nDragon Knuckle\nRuby Ring\n--------\n+30 to maximum Life\n"
@@ -42,6 +43,31 @@ def test_swap_replaces_earlier_swap_for_slot(tmp_path):
     swaps = sw.add(POB, "Ring 1", "Ring 1", NEW_RING.replace("Corpse Loop", "Third Band"), f)
     assert [s["name"] for s in swaps] == ["Third Band"]
     assert swaps[0]["replaced"] == "Dragon Knuckle"               # still relative to the save
+
+
+def test_two_hander_takes_the_off_hand_off():
+    data = gems.load_pob_data()
+    shield = "Rarity: RARE\nBig Wall\nSplintered Tower Shield\nImplicits: 0\n+80 to maximum Life"
+    club = "Rarity: RARE\nOld Stick\nWooden Club\nImplicits: 0"
+    maul = "Item Class: Two Hand Maces\nRarity: Rare\nBig Bonk\nFelled Greatclub\n--------\n"
+    pob = dict(POB, slots=[("Weapon 1", club), ("Weapon 2", shield), ("Amulet", AMULET)], tree={"nodes": []})
+
+    def worn(*swaps, **changes):
+        swaps = [{"slot_id": slot, "slot": slot, "name": sw.item_name(t), "item": t} for slot, t in swaps]
+        return sw.apply(dict(pob, **changes), swaps, data)
+
+    out = worn(("Weapon 1", maul))
+    assert [s for s, _t in out["slots"]] == ["Weapon 1", "Amulet"]
+    assert "Big Wall came off" in "\n".join(sw.prompt_section(out["swaps"]))
+    giants_blood = next(i for i, n in data["tree"]["nodes"].items() if n[0] == "Giant's Blood")
+    assert len(worn(("Weapon 1", maul), tree={"nodes": [giants_blood]})["slots"]) == 3
+    assert len(worn(("Weapon 1", club.replace("Old", "New")))["slots"]) == 3          # one-handed: the shield stays
+    bow, quiver = "Rarity: RARE\nTwang\nCrude Bow\n", "Rarity: RARE\nPins\nBroadhead Quiver\n"
+    assert "Weapon 2" not in dict(worn(("Weapon 1", bow))["slots"])
+    assert len(worn(("Weapon 1", bow), slots=[("Weapon 1", bow), ("Weapon 2", quiver)])["slots"]) == 2
+    # a shield put on after the club stays; one put on before the maul comes off
+    assert dict(worn(("Weapon 2", shield), ("Weapon 1", maul))["slots"]).get("Weapon 2") is None
+    assert dict(worn(("Weapon 1", club), ("Weapon 2", shield))["slots"])["Weapon 2"] == shield
 
 
 def test_prompt_section_and_fallback_slots():

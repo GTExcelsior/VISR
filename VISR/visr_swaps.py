@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import visr_core as core
+import visr_items as items
 
 SWAPS_PATH = core.APP_DIR / "swaps.json"
 
@@ -99,13 +100,50 @@ def clear(path: Path | None = None) -> None:
     save([], path)
 
 
-def apply(pob: dict | None, swaps: list[dict]) -> dict | None:
-    """The PoB build with the swapped items in place of the saved ones."""
+def _base(text: str | None, data: dict | None) -> dict:
+    it = items.items_data(data)
+    name = items.find_base(core.parse_item_header(text), it) if it and text else None
+    return dict(items.resolve_base(name, text, it), rarity=core.parse_item_header(text)["rarity"].lower()) if name else {}
+
+
+def off_hand_fits(main: dict, off: dict, passives: set[str]) -> bool:
+    """Can this off-hand stay next to this weapon? (PoB's IsItemValidForSlot for Weapon 2)
+    main, off: bases with their rarity; passives: names of the allocated ones that change the rule."""
+    kind, tags, other = main["type"], set(main["tags"]), off["type"]
+    big = {"axe", "mace", "sword"} if "Giant's Blood" in passives else set()
+    if kind == "Bow":
+        return other == "Quiver" or (other == "Wand" and "Arcane Archery" in passives)
+    if kind == "Talisman" and "Lord of the Wilds" in passives:
+        return other == "Sceptre" and off["rarity"] not in ("unique", "relic")
+    if kind == "Staff" and "Instruments of Power" in passives:
+        return other == "Focus"
+    if "onehand" not in tags and not big & tags:
+        return False
+    return other in ("Shield", "Focus", "Sceptre") or bool(big & set(off["tags"])) or (
+        "one_hand_weapon" in off["tags"] and kind not in ("Wand", "Sceptre") and other != "Spear")
+
+
+def apply(pob: dict | None, swaps: list[dict], data: dict | None = None) -> dict | None:
+    """The PoB build with the swapped items in place of the saved ones. As in the game, an off-hand
+    that doesn't go with a newly equipped weapon (a shield with a two-hander) comes off."""
     if not pob or not swaps:
         return pob
     by_slot = {s["slot_id"]: s["item"] for s in swaps}
+    order = [s["slot_id"] for s in swaps]
     slots = [(sl, by_slot.pop(sl, t)) for sl, t in pob.get("slots", [])]
     slots += list(by_slot.items())  # slots that were empty in the save
+    nodes = ((data or {}).get("tree") or {}).get("nodes") or {}
+    passives = {nodes[n][0] for n in (pob.get("tree") or {}).get("nodes") or [] if n in nodes}
+    for i, main_slot in enumerate(order):
+        off_slot = main_slot.replace("Weapon 1", "Weapon 2")  # also "Weapon 1 Swap"
+        if off_slot in order[i:]:  # not a main hand, or the off-hand was put on after it
+            continue
+        worn = dict(slots)
+        main, off = _base(worn.get(main_slot), data), _base(worn.get(off_slot), data)
+        if main and off and not off_hand_fits(main, off, passives):
+            gone = item_name(worn[off_slot])
+            slots = [(sl, t) for sl, t in slots if sl != off_slot]
+            swaps = [dict(s, off_hand=gone) if s["slot_id"] == main_slot else s for s in swaps]
     return dict(pob, slots=slots, swaps=swaps)
 
 
@@ -115,7 +153,8 @@ def prompt_section(swaps: list[dict], stats_line: str | None = None) -> list[str
     lines = ["## Equipped since the last PoB import (the player marked these in VISR)"]
     for s in swaps:
         was = f" (replaced {s['replaced']})" if s.get("replaced") else " (the slot was empty)"
-        lines.append(f"- {s['slot']}: {s['name']}{was}. It's in the equipped list above.")
+        off = f" {s['off_hand']} came off: it can't be used with this weapon." if s.get("off_hand") else ""
+        lines.append(f"- {s['slot']}: {s['name']}{was}. It's in the equipped list above.{off}")
     if stats_line:
         lines.append("- " + stats_line)
         lines.append("- The Character stats section is from the PoB save, before these swaps; the PoB "
