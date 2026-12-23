@@ -1794,6 +1794,32 @@ def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
     assert killers == ["", "Cold", "Cold", ""] and app.checkup["group"] == 2
 
 
+def test_the_build_guide_comparison_is_on_the_check_up_page(app, checkup, monkeypatch):
+    """It used to have a button of its own, "Next"."""
+    assert "next" not in app.buttons
+    link, later = "Compare with your build guide", []
+    with monkeypatch.context() as mp:
+        mp.setattr(visr.threading, "Thread", lambda target, daemon=None: type("T", (), {"start": lambda s: later.append(target)})())
+        app.start_checkup()                                      # still measuring: no need to wait for it
+    assert "measuring" in body(app)
+    _click(app, link)
+    assert app.prompts[-1][0] == "plan" and app.name_lbl.cget("text") == "What next?"
+    later[0]()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    assert app.checkup["check"] and app.name_lbl.cget("text") == "What next?"  # the check-up doesn't push it away
+    app._finish("VERDICT: NEXT STEPS\n1. Boots", {})
+    app.show_checkup()                                           # with its results
+    _click(app, link)
+    assert [m for m, _p in app.prompts] == ["plan", "plan"]
+    app._finish("VERDICT: NEXT STEPS\n1. Boots", {})
+    monkeypatch.setattr(app, "_load_pob", lambda: None)          # it works without Path of Building too
+    app.start_checkup()
+    assert "needs your character" in body(app)
+    _click(app, link)
+    assert len(app.prompts) == 3
+
+
 def test_check_up_says_what_it_needs(app, checkup, monkeypatch):
     monkeypatch.setattr(app.engine, "state", "failed")
     monkeypatch.setattr(app.engine, "error", "not found")
