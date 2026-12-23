@@ -356,3 +356,23 @@ def wait_for_exit(pid: int, timeout_s: float) -> None:
 
 def subprocess_flags() -> int:
     return 0x08000000  # CREATE_NO_WINDOW: no console window flashing up for claude
+
+
+def child_options() -> dict:
+    return {"creationflags": subprocess_flags()}
+
+
+def kill_tree(proc) -> None:
+    """Stop a program along with the programs it started: npm's claude.cmd runs Claude as a child, and
+    stopping only the .cmd would leave it working."""
+    if proc.poll() is not None:
+        return
+    try:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=5,
+                       creationflags=subprocess_flags())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass  # already gone

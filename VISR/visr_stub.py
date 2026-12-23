@@ -40,5 +40,7 @@ def start_tray(title, icon_path, items, on_action): return None
 def single_instance() -> bool: return True
 def launch_swap(exe: Path, new: Path) -> bool: return False
 def subprocess_flags() -> int: return 0
+def child_options() -> dict: return {}
+def kill_tree(proc) -> None: proc.kill()
 def spawn_detached(cmd) -> bool: return False
 def wait_for_exit(pid, timeout_s) -> None: ...
