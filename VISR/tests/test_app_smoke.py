@@ -1184,3 +1184,23 @@ def test_setup_says_when_nothing_could_be_saved(app, monkeypatch):
     assert "No space left" in sw.profile_status.cget("text")
     assert "Claude works" in sw.claude_status.cget("text")               # it still listens
     sw.close()
+
+
+def test_text_colours_are_readable():
+    """At least 4.5 to 1 against every background VISR puts text on (the usual minimum for small text)."""
+    import visr_setup
+
+    def light(colour):
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def contrast(a, b):
+        hi, lo = sorted((light(a), light(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for back in (visr.BG, visr.TITLE_BG, visr.VERDICT_BG, visr_setup.PANEL):
+        for text in (visr.TEXT, visr.DIM, visr.GOLD, visr_setup.TEXT, visr_setup.DIM, visr_setup.OK, visr_setup.BAD,
+                     *visr.LINE_COLOURS.values()):
+            assert contrast(text, back) >= 4.5, (text, back)
+    assert contrast(visr.DIM, visr.TITLE_BG) < contrast(visr.TEXT, visr.TITLE_BG)  # still the quieter of the two

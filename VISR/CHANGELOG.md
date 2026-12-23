@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Small grey text is easier to read.** Menu items, hints and the footer were a dark grey on a near-black background; they're now lighter.
 - **Jewel crafting with liquid emotions.** Press F3 on a jewel and Claude now knows the exact mod each emotion adds to it, such as *Concentrated Liquid Fear* for critical damage.
 - **Diamonds and Time-Lost jewels are recognised.** VISR had no facts about them, and took a Magic Time-Lost Ruby for a plain Ruby. Claude now gets the mods they can roll, and whether each counts for small or notable passives in the radius.
 - **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.

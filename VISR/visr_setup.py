@@ -19,7 +19,7 @@ import visr_core as core
 
 log = logging.getLogger("visr")
 
-BG, PANEL, GOLD, TEXT, DIM, OK, BAD = "#0c0a08", "#17130e", "#d8bd86", "#cfc8bb", "#80776a", "#86c565", "#de6f5f"
+BG, PANEL, GOLD, TEXT, DIM, OK, BAD = "#0c0a08", "#17130e", "#d8bd86", "#cfc8bb", "#9d9384", "#86c565", "#de6f5f"
 
 PLACEHOLDER = ("Paste your build guide links here (Mobalytics, Maxroll, poe.ninja, forum, pobb.in, YouTube),\n"
                "plus anything Claude should know: which guide you follow, your playstyle, budget, goals.\n\n"

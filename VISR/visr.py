@@ -59,7 +59,7 @@ SCREEN_GAP = 8   # pixels kept free below the window
 VERDICT_BG = "#120e0a"
 GOLD = "#d8bd86"
 TEXT = "#cfc8bb"
-DIM = "#80776a"
+DIM = "#9d9384"
 RARITY = {"Normal": "#d8d8d8", "Magic": "#8888ff", "Rare": "#ffff77",
           "Unique": "#af6025", "Currency": "#aa9e82", "Gem": "#1ba29b"}
 VERDICT_COLOURS = {"up": "#62c34f", "side": "#d8b24a", "down": "#cf5640", "sell": "#e8c15a",
