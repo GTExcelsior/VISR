@@ -3,12 +3,14 @@ PoB data builder. All offline: no network, no Windows, no game."""
 import base64
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import pytest  # noqa: E402
 import visr_core as core  # noqa: E402
 import visr_gems as gems  # noqa: E402
 
@@ -119,7 +121,7 @@ def test_gem_data_matches_game():
     assert g["Jagged Edge"]["type"] == "Buff"
     assert "Dagger" in g["Dagger Stab"]["weapons"]
     assert len(DATA["quests"]) >= 10
-    assert any(q["area"] == "Azak Bog" and q["stat"] == "+30 to Spirit" for q in DATA["quests"])
+    assert any(q["area"] == "The Azak Bog" and q["stat"] == "+30 to Spirit" for q in DATA["quests"])
 
 
 def test_type_expressions():
@@ -292,9 +294,9 @@ def test_quest_rewards_on_the_passive_tree():
     def rewards(pob):
         return [w for w in core.sync_warnings(st, pob, quests) if "reward" in w]
     assert rewards(dict(base, tree={"nodes": every})) == []
-    some = dict(base, tree={"nodes": [n for n in every if n not in (node["Beira"], node["Medallion"], node["Lythara"])]})
+    some = dict(base, tree={"nodes": [n for n in every if n not in (node["Beira"], node["Medallion"], node["Heart of the Blight"])]})
     warns = rewards(some)
-    assert len(warns) == 2 and "Clearfell" in warns[0] and "Valley of the Titans" in warns[1]   # not the interlude's
+    assert len(warns) == 2 and "Clearfell" in warns[0] and "Valley of the Titans" in warns[1]   # not Act 5's yet
     assert all("allocate it on PoB's passive tree" in w for w in warns)
     # settings left over from an older PoB2 don't count once the tree has reward nodes
     assert len(rewards(dict(some, quests={node_q["key"]: True for node_q in quests}))) == 2
@@ -321,8 +323,8 @@ def test_level_and_sync(tmp_path):
     quests = DATA["quests"]
     missing = {q["area"] for q in core.missing_quest_rewards(st, pob, quests)}
     # Spires (act 2) explicitly unticked; Valley of the Titans (act 2) choice never made
-    assert {"Spires of Deshar", "Valley of the Titans"} <= missing
-    assert "Venom Crypts" not in missing            # a choice is saved
+    assert {"The Spires of Deshar", "Valley of the Titans"} <= missing
+    assert "The Venom Crypts" not in missing            # a choice is saved
     assert "Clearfell" not in missing               # yes/no default in PoB is "taken"
     assert "Jiquani's Machinarium" not in missing   # act 3 area not visited yet
     assert "Eye of Hinekora" not in missing         # act 4
@@ -465,6 +467,33 @@ def test_fetch_prices_builder(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- PoB data builder
+def test_quest_rewards_are_where_the_game_has_them():
+    """Two rewards kept their Early Access places after 1.0 moved them. An area counts as visited with or
+    without a leading "The"."""
+    quests = DATA["quests"]
+    place = {q["stat"]: (q["act"], q["area"]) for q in quests if q["stat"]}
+    assert place["+40 to Spirit"] == (5, "Blighted Crypt") and place["5% increased maximum Life"] == (5, "The Cisterns")
+    assert all(q["label"] == f"Act {q['act']}" for q in quests)
+    # a save from before 1.0 keeps its setting under the old name
+    assert "questInterlude 3Kriar VillageLythara" in {q["key"] for q in quests}
+    bog = next(q for q in quests if q["area"] == "The Azak Bog")
+    pob = {"level": 40, "path": "x", "quests": {}, "tree": {"nodes": [q["node"] for q in quests if q is not bog]}}
+    for name in ("The Azak Bog", "Azak Bog"):
+        assert core.missing_quest_rewards({"act": 3, "areas_seen": [name]}, pob, quests) == [bog]
+    assert core.missing_quest_rewards({"act": 3, "areas_seen": ["Sandswept Marsh"]}, pob, quests) == []
+
+
+def test_quest_reward_areas_match_path_of_building():
+    src = Path(os.environ.get("VISR_POB_SRC") or "") / "Data" / "WorldAreas.lua"
+    if not os.environ.get("VISR_POB_SRC") or not src.exists():
+        pytest.skip("needs VISR_POB_SRC")
+    areas = {(m[0], int(m[1]), int(m[2])) for m in re.findall(
+        r'baseName = "([^"]*)",.*?\bact = (\d+),\s*level = (\d+),', src.read_text(encoding="utf-8"), re.S)}
+    wrong = [(q["area"], q["act"], q["area_level"]) for q in DATA["quests"]
+             if (q["area"], q["act"], q["area_level"]) not in areas]
+    assert not wrong, wrong
+
+
 def test_build_pob_data(tmp_path):
     import build_pob_data as bpd
     root = tmp_path / "pob"

@@ -290,26 +290,29 @@ def parse_tree(tree_lua: Path) -> dict:
     return nodes
 
 
-# Where each quest reward node on the passive tree is earned: act, label, area, area level, and its name
-# in PoB2 before 0.27, which kept rewards in Configuration (old saves still have those settings). The
-# tree itself doesn't say. From PoB2's former Data/QuestRewards.lua.
+# Where each quest reward node on the passive tree is earned in 1.0: act, area, area level (names, acts and
+# levels as in PoB2's Data/WorldAreas.lua; the tree itself doesn't say), what gives it, and the setting it
+# had in PoB2 before 0.27, which kept rewards in Configuration (old saves still have those).
 QUEST_AREAS = {
-    "CroneDropUsed": (1, "Act 1", "Clearfell", 2, "Beira"),
-    "SpiritDraught1Used": (1, "Act 1", "Freythorn", 11, "King In The Mists"),
-    "ManorGargoyleUsed": (1, "Act 1", "Ogham Manor", 15, "Candlemass"),
-    "Medallion": (2, "Act 2", "Valley of the Titans", 26, "Medallion"),
-    "KinarhaShrineActivated": (2, "Act 2", "Spires of Deshar", 30, "Sisters of Garukhan Shrine"),
-    "SpiritDraught2Used": (3, "Act 3", "Azak Bog", 36, "Ignagduk"),
-    "SnakeLadyPotion": (3, "Act 3", "Venom Crypts", 35, "Venom Draught"),
-    "SoulCoreConsumableUsed": (3, "Act 3", "Jiquani's Machinarium", 37, "Blackjaw"),
-    "NavaliCorpseActivated": (4, "Act 4", "Eye of Hinekora", 51, "Silent Hall"),
-    "Act4Totem": (4, "Act 4", "Eye of Hinekora", 51, "Tribal Medicine"),
-    "Tattoo1": (4, "Act 4", "Halls Of The Dead", 52, "Tawhoa's Test"),
-    "Tattoo2": (4, "Act 4", "Halls Of The Dead", 52, "Tasalio's Test"),
-    "Tattoo3": (4, "Act 4", "Halls Of The Dead", 52, "Ngamahu's Test"),
-    "JusticeScaleActive": (4, "Act 4", "Abandoned Prison", 51, "Goddess of Justice"),
-    "WaterWheelVial-TitansHeadUsed": (5, "Interlude 2", "Khari Crossing", 61, "Molten Shrine"),
-    "GemcrustSkullUsed": (5, "Interlude 3", "Kriar Village", 61, "Lythara"),
+    "CroneDropUsed": (1, "Clearfell", 2, "Beira", "Act 1ClearfellBeira"),
+    "SpiritDraught1Used": (1, "Freythorn", 11, "King In The Mists", "Act 1FreythornKing In The Mists"),
+    "ManorGargoyleUsed": (1, "Ogham Manor", 15, "Candlemass", "Act 1Ogham ManorCandlemass"),
+    "Medallion": (2, "Valley of the Titans", 21, "Medallion", "Act 2Valley of the TitansMedallion"),
+    "KinarhaShrineActivated": (2, "The Spires of Deshar", 30, "Sisters of Garukhan Shrine",
+                               "Act 2Spires of DesharSisters of Garukhan Shrine"),
+    "SpiritDraught2Used": (3, "The Azak Bog", 40, "Ignagduk", "Act 3Azak BogIgnagduk"),
+    "SnakeLadyPotion": (3, "The Venom Crypts", 35, "Venom Draught", "Act 3Venom CryptsVenom Draught"),
+    "SoulCoreConsumableUsed": (3, "Jiquani's Machinarium", 37, "Blackjaw", "Act 3Jiquani's MachinariumBlackjaw"),
+    "NavaliCorpseActivated": (4, "Eye of Hinekora", 46, "Silent Hall", "Act 4Eye of HinekoraSilent Hall"),
+    "Act4Totem": (4, "Eye of Hinekora", 46, "Tribal Medicine", "Act 4Eye of HinekoraTribal Medicine"),
+    "Tattoo1": (4, "Halls of the Dead", 47, "Tawhoa's Test", "Act 4Halls Of The DeadTawhoa's Test"),
+    "Tattoo2": (4, "Halls of the Dead", 47, "Tasalio's Test", "Act 4Halls Of The DeadTasalio's Test"),
+    "Tattoo3": (4, "Halls of the Dead", 47, "Ngamahu's Test", "Act 4Halls Of The DeadNgamahu's Test"),
+    "JusticeScaleActive": (4, "Abandoned Prison", 46, "Goddess of Justice", "Act 4Abandoned PrisonGoddess of Justice"),
+    # in the interludes until 1.0 replaced them with Acts 5 and 6
+    "WaterWheelVial-TitansHeadUsed": (5, "The Cisterns", 55, "Mysterious Vial",
+                                      "Interlude 2Khari CrossingMolten Shrine"),
+    "GemcrustSkullUsed": (5, "Blighted Crypt", 58, "Heart of the Blight", "Interlude 3Kriar VillageLythara"),
 }
 
 
@@ -325,11 +328,11 @@ def parse_quests(tree_lua: Path, nodes: dict) -> list[dict]:
         if not where:
             print(f"quest reward left out, area unknown: {nodes[nid][0]} ({'; '.join(nodes[nid][2])})")
             continue
-        act, label, area, level, info = where
+        act, area, level, info, old_key = where
         options = ["; ".join(o[1]) for o in nodes[nid][4].values()] if len(nodes[nid]) > 4 else None
-        quests.append({"act": act, "label": label, "area": area, "info": info,
+        quests.append({"act": act, "label": f"Act {act}", "area": area, "info": info,
                        "stat": "; ".join(nodes[nid][2]) or None, "options": options, "area_level": level,
-                       "node": nid, "key": f"quest{label}{area}{info}"})
+                       "node": nid, "key": "quest" + old_key})
     return sorted(quests, key=lambda q: (q["act"], q["area_level"], q["key"]))
 
 
