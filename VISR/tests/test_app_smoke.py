@@ -87,6 +87,127 @@ def test_start_gives_the_keyboard_back(app, monkeypatch):
     assert given == [7]
 
 
+def test_setup_gives_the_keyboard_back_when_it_closes(app, tmp_path, monkeypatch):
+    """Windows gave it to VISR's own window, and F2 did nothing until you clicked the game."""
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    front = {"title": "Path of Exile 2", "own": False, "window": 7}
+    given = []
+    monkeypatch.setattr(visr, "foreground_title", lambda: front["title"])
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: front["own"])
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: front["window"])
+    monkeypatch.setattr(visr, "win_release_focus", lambda root, prev: given.append(prev))
+    if app.setup_win:
+        app.setup_win.close()
+    app._note_front()
+    for title, own, window in (("", False, 8), ("VISR setup", True, 9)):  # the taskbar, then Setup itself
+        front.update(title=title, own=own, window=window)
+        app._note_front()
+    app.open_setup()
+    given.clear()
+    app.setup_win.close()
+    assert given and set(given) == {7} and app.setup_win is None
+    app.open_setup()
+    front.update(title="Notepad", own=False)                   # closed while you're in another program
+    given.clear()
+    app.setup_win.close()
+    assert given == []
+
+
+def test_hotkey_in_setup_says_to_click_the_game(app, monkeypatch):
+    own = [False]
+    monkeypatch.setattr(visr, "foreground_title", lambda: "VISR setup")
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: own[0])
+    monkeypatch.setattr(visr, "clipboard_clear", lambda: pytest.fail("it must not copy anything"))
+    app.set_status("before")
+    app._on_hotkey("check")                                    # another program: VISR keeps quiet
+    assert app.status_lbl.cget("text") == "before"
+    own[0] = True
+    app._on_hotkey("check")
+    assert app.status_lbl.cget("text").startswith("Click the game")
+    app.set_status("")
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Windows asks for the process id")
+def test_linux_knows_its_own_windows(app, tmp_path, monkeypatch):
+    """Tk sets no process id on them, so Setup and dialogs counted as another program."""
+    import visr_linux
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    if app.setup_win:
+        app.setup_win.close()
+    app.open_setup()
+    app.root.update()
+    active = [app.setup_win.win.winfo_id()]
+    monkeypatch.setattr(visr_linux, "_active_window_id", lambda: active[0])
+    assert visr_linux.foreground_is_own()
+    app.setup_win.close()
+    from Xlib import display
+    d = display.Display()                                      # another program
+    other = d.screen().root.create_window(0, 0, 9, 9, 0, d.screen().root_depth)
+    d.sync()
+    active[0] = other.id
+    assert not visr_linux.foreground_is_own()
+    d.close()
+
+
+def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    if app.setup_win:
+        app.setup_win.close()
+    app.show()
+    app.root.update()
+    spots = []
+    for inventory in (False, True, False):
+        app.set_inventory_open(inventory)                      # F2 moves VISR beside the inventory
+        app.open_setup()
+        for _ in range(3):
+            app.root.update()
+        w = app.setup_win.win
+        spots.append((w.winfo_x(), w.winfo_y()))
+        room = app.root.winfo_rootx()
+        if room > w.winfo_width():
+            assert w.winfo_rootx() + w.winfo_width() <= room, "Setup covers VISR's window"
+        app.setup_win.close()
+    assert len(set(spots)) == 1, spots
+
+
+def test_window_that_grows_stays_on_the_screen(app, monkeypatch):
+    """The follow-up box appears after the answer: it pushed the footer below a low screen."""
+    if app.setup_win:
+        app.setup_win.close()
+    app.inventory_open = False
+    app.show()
+    app.hide_ask()
+    app.set_body("- one line")
+    app.root.update()
+    screen = app.root.winfo_y() + app.root.winfo_height() + visr.SCREEN_GAP + 4   # room for this, no more
+    monkeypatch.setattr(app.root, "winfo_screenheight", lambda: screen)
+    app.show_ask()
+    for _ in range(5):
+        app.root.update()
+    assert app.root.winfo_y() + app.root.winfo_height() <= screen
+    monkeypatch.undo()
+    app.hide_ask()
+    app.reposition()
+    app.root.update()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows asks which program to use; xdg-open doesn't")
+def test_char_opens_without_a_program_for_md_files(tmp_path, monkeypatch):
+    import visr_win
+    started, opened = [], []
+    monkeypatch.setattr(visr_win.subprocess, "Popen", lambda args, **k: started.append(args))
+    monkeypatch.setattr(visr_win.os, "startfile", opened.append)
+    monkeypatch.setattr(visr_win, "_has_app", lambda ext: False)
+    visr_win.open_path(tmp_path / "character.md")
+    assert started == [["notepad.exe", str(tmp_path / "character.md")]] and not opened
+    visr_win.open_path(tmp_path)                               # a folder
+    monkeypatch.setattr(visr_win, "_has_app", lambda ext: True)
+    visr_win.open_path(tmp_path / "character.md")              # with the program you picked
+    assert len(started) == 1 and opened == [str(tmp_path), str(tmp_path / "character.md")]
+    monkeypatch.undo()
+    assert visr_win._has_app(".txt") and not visr_win._has_app(".visr-no-such-type")
+
+
 def test_status_line_never_widens_the_window(app):
     old, width = app.status_lbl.cget("text"), app.root.winfo_width()
     for text in ("W" * 44, "W" * 400, "Update ready: tray icon > Restart to install",
@@ -219,6 +340,9 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     assert boxes() == [sw.notes]                               # one box, so it's clear where to paste
     sw.create_profile()                                        # only the example is in it
     assert "box above" in sw.profile_status.cget("text")
+    app.root.update()
+    assert sw.profile_status.winfo_width() >= sw.profile_status.winfo_reqwidth(), "the message is cut off"
+    width = sw.win.winfo_width()
     screen = sw.win.winfo_screenheight()
     sw.win.geometry(f"+40+{max(0, screen - sw.win.winfo_reqheight() - 90)}")  # near the bottom, and it's about to grow
     app.root.update()
@@ -233,6 +357,8 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     assert "Saved" in sw.profile_status.cget("text"), sw.profile_status.cget("text")
     app.root.update()
     assert "Falling Thunder" in sw.preview.get("1.0", "end")
+    assert sw.preview.yview()[0] == 0                          # finished: read it from the start
+    assert sw.win.winfo_width() <= width + 30                  # at most a scroll bar wider
     assert boxes() == [sw.notes, sw.preview]
     assert sw.notes.winfo_height() >= sw.notes.winfo_reqheight() and sw.preview.winfo_height() > 40
     in_view = sw.preview.winfo_rooty() + sw.preview.winfo_height() - sw.canvas.winfo_rooty()
@@ -278,8 +404,22 @@ def test_setup_scrolls_on_a_low_screen(app, tmp_path, monkeypatch):
     app.root.update()
     assert in_view(sw.make_btn) and not in_view(sw.claude_status)
     at = sw.canvas.yview()
-    sw._wheel(types.SimpleNamespace(widget=sw.notes, num="??", delta=120))
+    sw.notes.delete("1.0", "end")
+    sw.notes.insert("1.0", "a line\n" * 40)
+    sw.notes.yview_moveto(0.5)
+    app.root.update()
+    for delta in (120, -120):
+        sw._wheel(types.SimpleNamespace(widget=sw.notes, num="??", delta=delta))
     assert sw.canvas.yview() == at                             # the paste box scrolls its own text
+    sw.notes.yview_moveto(0)
+    app.root.update()
+    sw._wheel(types.SimpleNamespace(widget=sw.notes, num="??", delta=120))
+    up = sw.canvas.yview()
+    assert up < at                                             # at its first line, the page goes on
+    sw.notes.delete("1.0", "end")                              # all of it shows: the page scrolls both ways
+    app.root.update()
+    sw._wheel(types.SimpleNamespace(widget=sw.notes, num="??", delta=-120))
+    assert sw.canvas.yview() > up
     first = sw.claude_status.master.grid_slaves(row=1, column=0)[0]
     sw._show_focused(types.SimpleNamespace(widget=first))      # Tab back to the first field
     app.root.update()
@@ -1184,3 +1324,23 @@ def test_setup_says_when_nothing_could_be_saved(app, monkeypatch):
     assert "No space left" in sw.profile_status.cget("text")
     assert "Claude works" in sw.claude_status.cget("text")               # it still listens
     sw.close()
+
+
+def test_text_colours_are_readable():
+    """At least 4.5 to 1 against every background VISR puts text on (the usual minimum for small text)."""
+    import visr_setup
+
+    def light(colour):
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def contrast(a, b):
+        hi, lo = sorted((light(a), light(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for back in (visr.BG, visr.TITLE_BG, visr.VERDICT_BG, visr_setup.PANEL):
+        for text in (visr.TEXT, visr.DIM, visr.GOLD, visr_setup.TEXT, visr_setup.DIM, visr_setup.OK, visr_setup.BAD,
+                     *visr.LINE_COLOURS.values()):
+            assert contrast(text, back) >= 4.5, (text, back)
+    assert contrast(visr.DIM, visr.TITLE_BG) < contrast(visr.TEXT, visr.TITLE_BG)  # still the quieter of the two

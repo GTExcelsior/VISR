@@ -59,7 +59,7 @@ SCREEN_GAP = 8   # pixels kept free below the window
 VERDICT_BG = "#120e0a"
 GOLD = "#d8bd86"
 TEXT = "#cfc8bb"
-DIM = "#80776a"
+DIM = "#9d9384"
 RARITY = {"Normal": "#d8d8d8", "Magic": "#8888ff", "Rare": "#ffff77",
           "Unique": "#af6025", "Currency": "#aa9e82", "Gem": "#1ba29b"}
 VERDICT_COLOURS = {"up": "#62c34f", "side": "#d8b24a", "down": "#cf5640", "sell": "#e8c15a",
@@ -112,7 +112,7 @@ class App:
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
         self.chat_open = False
 
-        front = plat.foreground_window()
+        front = self.last_front = plat.foreground_window()  # last_front: the last window that wasn't VISR's
         self.root = tk.Tk()
         self.root.title("VISR")
         self.root.report_callback_exception = (
@@ -127,7 +127,7 @@ class App:
             self.outer.configure(padx=0, pady=0, bg=BG)
             self.outer.pack_configure(padx=0, pady=0)
         else:
-            self.root.bind("<Configure>", self._reclip)
+            self.root.bind("<Configure>", self._reclip, add="+")
         self._apply_opacity()
         make_overlay_window(self.root)  # again: on Windows, setting the opacity makes Tk drop these styles
         self.root.update_idletasks()  # the border may just have changed the width
@@ -283,6 +283,8 @@ class App:
         r.update_idletasks()
         self._place()
         r.deiconify()
+        self._height = r.winfo_reqheight()
+        r.bind("<Configure>", self._keep_on_screen, add="+")
 
     def _place(self) -> None:
         x, y = self._dock_pos()
@@ -295,6 +297,13 @@ class App:
                         self.inventory_open, self.cfg["window"])
         y = int(self.cfg["window"].get("y", 140))
         return x, max(0, min(y, r.winfo_screenheight() - r.winfo_reqheight() - SCREEN_GAP))
+
+    def _keep_on_screen(self, event) -> None:
+        """The window grew or shrank (a longer answer, the follow-up box): place it again, or its
+        lower part can end up below the screen."""
+        if event.widget is self.root and event.height != self._height:
+            self._height = event.height
+            self.root.after_idle(self.reposition)
 
     def reposition(self) -> None:
         if self.visible and not self._focus_hidden:
@@ -655,6 +664,20 @@ class App:
             return True
         return core.is_game_title(foreground_title() if title is None else title, self.cfg["game_window_title"])
 
+    def _note_front(self) -> None:
+        """Remember which window you were in, to give it the keyboard back when Setup closes. The
+        taskbar has no title, and nobody wants to end up there."""
+        if foreground_title() and not plat.foreground_is_own():
+            self.last_front = plat.foreground_window()
+
+    def setup_closed(self, had_keyboard: bool) -> None:
+        """Without this Windows hands the keyboard to VISR's own window, and F2 does nothing until
+        you click the game."""
+        self.setup_win = None
+        if had_keyboard:
+            self._give_back_focus(self.last_front)
+            self.root.after(150, self._give_back_focus, self.last_front)
+
     def _follow_focus(self) -> None:
         """Keep the HUD out of the way of other programs: it hides while another program is in
         front (once the game has been seen this session) and comes back with the game. VISR's own
@@ -681,6 +704,9 @@ class App:
             return
         if not self._game_focused():
             log.info("ignored %s: game window not focused", action)  # titles stay out of the log
+            if plat.foreground_is_own():  # you're in Setup or the follow-up box, and see VISR
+                log.info("you're in VISR's own window")
+                self.set_status("Click the game first, then press the key again")
             return
         if self.busy_copy and time.time() < self._copy_until:
             return
@@ -1252,6 +1278,7 @@ class App:
             self._follow_save()
             if self._game_focused():
                 self._refresh_prices()  # ready before you press F2
+        self._note_front()
         self._follow_focus()
         if self.working:
             secs = time.time() - self.started_at
@@ -1602,6 +1629,7 @@ class App:
                 return
             except tk.TclError:
                 self.setup_win = None
+        self.set_inventory_open(False)  # back to the screen's edge: Setup needs the room beside it
         import visr_setup
         self.setup_win = visr_setup.SetupWindow(self)
 
