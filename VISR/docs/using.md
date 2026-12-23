@@ -88,6 +88,8 @@ Steps are ranked big gain on a real gap divided by cost (cheap / medium / expens
 - **Why you die:** the biggest single hit you survive for each damage type, weakest first, next to one big hit from an ordinary enemy, a boss and (from area level 65) an endgame boss. Below it, what causes it: resistances under their maximum, little evasion, armour or block, low recovery, empty slots.
 - **Why your damage is low:** what each support gem really adds (the skill calculated without it), supports that add no damage, missed hits, running out of mana, and attributes or Spirit you're short of. Click **change** to look at another skill.
 - **Best fixes:** VISR tries hundreds of real changes and lists up to five that help most, for both survival and damage: a good (not perfect) mod in an open slot or instead of the weakest one, a better support gem, or a notable passive within 5 points. "or Belt, Gloves" means the same mod helps about as much there.
+- **After a death**, the game's Death Recap shows which damage killed you. Click that type next to **Just died?** and VISR looks for fixes against that hit only. Click it again to go back to all fixes. VISR can't see the recap itself, and it never opens anything during a fight.
+- **Where you die:** your own deaths of the last 7 days per area, from the game's log (as far back as its last 2 MB). Party members' deaths don't count. Needs the game in English.
 - **Ask Claude which first** sends the measurements with your build notes to Claude, which picks an order and says how to do each step.
 
 Good to know:
