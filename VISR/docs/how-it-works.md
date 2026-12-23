@@ -77,7 +77,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `pob_headless/visr_boot.lua` | Adapted from PoB's MIT-licensed headless wrapper. Stubs the graphics API (`_SimpleGraphic.def.lua`), roots relative paths at PoB's folder (VISR never changes its working directory), disables file writes and process launching, then boots `Launch.lua` and the build mode. |
 | `visr_luapatch.py` | PoB2's own LuaJIT understands a few syntax extensions (`x += 1`, `a?.b`, `continue`, `\|a\| -> expr`); a stock LuaJIT doesn't. When a file fails to parse, it's translated to standard Lua and loaded again. On Windows this never triggers. |
 | `pob_headless/visr_pob.lua` | `visr_load(xml)` loads your save. `visr_compare(item)` parses the item with PoB's item parser and recalculates with it in each slot it fits (or toggles a flask or charm), returning stat changes the way PoB's tooltip does. |
-| `visr_pob_engine.py` | Owns the Lua state on one worker thread: boots in the background (2–7 s), reloads only when the save changes, restarts when PoB updates itself, and formats results for the prompt. |
+| `visr_pob_engine.py` | Owns the Lua state on one worker thread: starts in the background (a few seconds) when the game comes to the front, or when Check-up, Next or Setup needs it; stops half an hour after you leave the game, which frees about 200 MB; reloads only when the save changes, restarts when PoB updates itself, and formats results for the prompt. |
 
 ## Platform layer
 

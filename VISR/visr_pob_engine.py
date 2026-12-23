@@ -136,13 +136,30 @@ class PobEngine:
             log.warning("PoB engine failed to start: %s", self.error)
             return
         while True:
-            fn, args, box, done = self.jobs.get()
+            job = self.jobs.get()
+            if job is None:
+                self.state, self.lua = "off", None
+                lua.close()
+                log.info("PoB engine stopped")
+                return
+            fn, args, box, done = job
             try:
                 box["result"] = fn(*args)
             except Exception as exc:  # noqa: BLE001
                 box["error"] = str(exc).splitlines()[0][:300]
             finally:
                 done.set()
+
+    def stop(self) -> None:
+        """Give its memory back, after the jobs that already wait. To go on, make a new PobEngine."""
+        self.jobs.put(None)
+
+    def wait(self, timeout: float = 60.0) -> None:
+        """Until it has started; an error if it can't."""
+        end = time.time() + timeout
+        while self.state == "starting" and time.time() < end:
+            time.sleep(0.05)
+        self._call(lambda: None, timeout=timeout)
 
     def _call(self, fn, *args, timeout: float = 5.0):
         if self.state != "ready":

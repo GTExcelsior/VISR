@@ -1795,9 +1795,6 @@ def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
 
 
 def test_check_up_says_what_it_needs(app, checkup, monkeypatch):
-    monkeypatch.setattr(app.engine, "state", "starting")
-    app.start_checkup()
-    assert "still starting" in body(app) and checkup == []
     monkeypatch.setattr(app.engine, "state", "failed")
     monkeypatch.setattr(app.engine, "error", "not found")
     app.start_checkup()
@@ -1805,6 +1802,58 @@ def test_check_up_says_what_it_needs(app, checkup, monkeypatch):
     monkeypatch.setattr(app, "_load_pob", lambda: None)
     app.start_checkup()
     assert "needs your character" in body(app) and app.q.empty()
+
+
+def test_check_up_starts_the_engine_and_waits_for_it(app, checkup, monkeypatch):
+    monkeypatch.setattr(app.engine, "state", "off")
+    monkeypatch.setattr(app.engine, "start", lambda: setattr(app.engine, "state", "starting"), raising=False)
+    seen = []
+
+    def wait():
+        seen.append(body(app))
+        app.engine.state = "ready"
+    monkeypatch.setattr(app.engine, "wait", wait, raising=False)
+    app.start_checkup()
+    assert "engine is starting" in seen[0] and checkup == [None]
+
+
+def test_the_engine_runs_while_you_play(app, monkeypatch):
+    """It takes about 200 MB: nothing starts it before the game, and a long break gives the memory back."""
+    calls, playing = [], [False]
+
+    class Engine:
+        state = "off"
+
+        def __init__(self, _cfg=None):
+            pass
+
+        def start(self):
+            calls.append("start")
+            self.state = "ready"
+
+        def stop(self):
+            calls.append("stop")
+    monkeypatch.setattr(app, "engine", Engine())
+    monkeypatch.setattr(visr.engine_mod, "PobEngine", Engine)
+    monkeypatch.setattr(app, "_game_focused", lambda title=None: playing[0])
+    monkeypatch.setattr(app, "setup_win", None)
+    now = visr.time.time()
+    app._engine_follows_game(now)
+    assert calls == []
+    playing[0] = True
+    app._engine_follows_game(now)
+    app._engine_follows_game(now)
+    assert calls == ["start"]
+    playing[0] = False
+    app._engine_follows_game(now + visr.ENGINE_IDLE_S - 60)      # a look at the browser
+    assert calls == ["start"]
+    app._engine_follows_game(now + visr.ENGINE_IDLE_S + 60)
+    assert calls == ["start", "stop"] and app.engine.state == "off" and app._engine_preloaded is None
+    app._engine_follows_game(now + visr.ENGINE_IDLE_S + 62)
+    assert calls == ["start", "stop"]
+    monkeypatch.setattr(app, "setup_win", object())              # Setup shows whether it works
+    app._engine_follows_game(now)
+    assert calls == ["start", "stop", "start"]
 
 
 def test_a_failed_check_up_says_so(app, checkup, monkeypatch):

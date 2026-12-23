@@ -50,7 +50,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `pob_build_file` | `""` | Always use this one build file instead of the most recently saved |
 | `pob_auto_refresh` | `true` | When the game log shows the build's character levelled past your PoB save, ask the patched PoB2 to refresh it: VISR writes `<build>.xml.refresh` next to the build, and PoB2 runs Refresh Everything while that build is open (see [`pob2-patch/README.md`](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md)). VISR never contacts the game's servers itself. |
 | `pob_install_dir` | `""` | PoB2's program folder (the one with `Launch.lua`), for PoB's own numbers. Empty means automatic: the installed PoB2, else the patched clone at `~/PathOfBuilding-PoE2/src`. |
-| `pob_engine` | `true` | Set `false` to turn off PoB's own calculations |
+| `pob_engine` | `true` | Set `false` to turn off PoB's own calculations. The engine only runs while you play: it starts with the game and stops half an hour after you leave it. |
 | `luajit_path` | `""` | A specific LuaJIT library to load (e.g. `/usr/lib/libluajit-5.1.so.2`). Empty means PoB's `lua51.dll` on Windows, or the system LuaJIT on Linux. |
 
 ## Game log

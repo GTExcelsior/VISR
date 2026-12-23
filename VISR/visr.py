@@ -60,6 +60,7 @@ BORDER_IN = "#9c7f52"
 BG = "#0c0a08"
 TITLE_BG = "#18130d"
 SCREEN_GAP = 8   # pixels kept free below the window
+ENGINE_IDLE_S = 30 * 60  # Path of Building's engine stops when you haven't been in the game for this long
 RESTART_NOTICE_MS = 2000  # how long an update's "VISR comes back by itself" shows before VISR closes
 VERDICT_BG = "#120e0a"
 GOLD = "#d8bd86"
@@ -160,8 +161,8 @@ class App:
         self.root.after(40, self._pump)
         self.root.after(250, self._tick)
         self.engine = engine_mod.PobEngine(self.cfg)
-        self.root.after(1500, self.engine.start)
         self._engine_preloaded = None
+        self._engine_used, self._engine_check_at = 0.0, time.time() + 1.5  # the window comes first
 
     def _give_back_focus(self, front: int) -> None:
         if front and plat.foreground_is_own():
@@ -759,6 +760,7 @@ class App:
             return
         if self.busy_copy and time.time() < self._copy_until:
             return
+        self._use_engine()  # you may be back from a long break
         self.chat_open = False
         self.set_inventory_open(True)  # items can only be copied from an open inventory/stash/vendor
         # One manual key press -> exactly one keystroke sent to the game -> one clipboard read.
@@ -904,6 +906,7 @@ class App:
 
     def start_plan(self) -> None:
         """"What next?": the character's gaps against the build guide, ranked by return on effort."""
+        self._use_engine()
         self._ask_about_build("plan", "What next?", "Your gaps against your build guide, best return first",
                               self._plan_prompt, self.start_plan)
 
@@ -944,9 +947,10 @@ class App:
         data = gems.load_pob_data()
         lvl = core.game_level(area, pob) or (core._int(pob.get("level"), 0) if pob else None) or None
         contrib = None
-        eng = getattr(self, "engine", None)
-        if pob and eng and eng.state == "ready":
+        eng = self.engine
+        if pob and eng.state in ("starting", "ready"):
             try:
+                eng.wait(30)
                 contrib = engine_mod.contribution_lines(eng.gear_report(pob, pob.get("swaps"), timeout=20))
             except Exception as exc:  # noqa: BLE001 - the plan still works without PoB's numbers
                 log.warning("PoB gear report failed: %s", exc)
@@ -967,17 +971,16 @@ class App:
         self.open_page("Check-up", "What kills you, what holds you back, what helps most")
         self.check_n += 1  # a check-up that's still running stops trying things
         self.check_page = self.page
-        n, eng, pob = self.check_n, getattr(self, "engine", None), self._load_pob()
+        n, eng, pob = self.check_n, self._use_engine(), self._load_pob()
         again = ("Check again", lambda: self.start_checkup(group, killer))
         if not pob:
             self.checkup = None
             self.set_body("- The check-up needs your character in Path of Building 2.\n"
                           "> In PoB2: Import/Export Build > import your character, then Ctrl+S.", again)
             return
-        if not eng or eng.state != "ready" or self.cfg.get("pob_engine") is False:
+        if eng.state not in ("starting", "ready") or self.cfg.get("pob_engine") is False:
             self.checkup = None
-            why = ("Path of Building's engine is still starting. Try again in a few seconds." if eng and eng.state == "starting"
-                   else f"Path of Building's engine isn't running: {eng.error}" if eng and eng.error
+            why = (f"Path of Building's engine isn't running: {eng.error}" if eng.error
                    else "Path of Building's engine is switched off (pob_engine in config.json).")
             self.set_body(f"- {why}", again)
             return
@@ -990,6 +993,8 @@ class App:
         def run() -> None:
             t0, check = time.time(), None
             try:
+                if eng.state == "starting":
+                    eng.wait()
                 check = checkup_mod.examine(eng, pob, area, group, killer)
                 self.q.put(("checkup", n, check, True, ""))
                 fixes = checkup_mod.find_fixes(eng, pob, data, check, area, wanted=lambda: n == self.check_n)
@@ -1022,7 +1027,8 @@ class App:
         self.set_status(f"Measured at {c['at']}" if check else "")
         if not check:
             self.set_body(f"- Path of Building couldn't measure this build: {c['error']}" if c["error"]
-                          else "Path of Building is measuring your build\u2026", again if c["error"] else None)
+                          else "Path of Building's engine is starting, then it measures your build. This takes about 15 seconds\u2026"
+                          if self.engine.state == "starting" else "Path of Building is measuring your build\u2026", again if c["error"] else None)
             return
         # The check-up corrects the resistance penalty itself, so that warning would only confuse.
         notes = [w for w in self._sync_warnings(area, pob) if w != core.penalty_mismatch(area, pob)][:1]
@@ -1422,10 +1428,28 @@ class App:
 
     def restart_engine(self):
         """A fresh PoB engine (PoB updated, or a different PoB folder chosen in Setup)."""
-        self.engine = engine_mod.PobEngine(self.cfg)  # an old engine's thread just idles
+        self._stop_engine()
+        return self._use_engine()
+
+    def _stop_engine(self) -> None:
+        self.engine.stop()
+        self.engine = engine_mod.PobEngine(self.cfg)
         self._engine_preloaded = None
-        self.engine.start()
+
+    def _use_engine(self):
+        """Path of Building's engine, started if it isn't running."""
+        self._engine_used = time.time()
+        if self.engine.state == "off":
+            self.engine.start()
         return self.engine
+
+    def _engine_follows_game(self, now: float) -> None:
+        """The engine takes about 200 MB, so it only runs while you play, and in Setup, which shows whether it works.
+        Check-up and Next start it when they need it."""
+        if self.setup_win is not None or self._game_focused():
+            self._use_engine()
+        elif self.engine.state == "ready" and now - self._engine_used > ENGINE_IDLE_S:
+            self._stop_engine()
 
     def _engine_preload(self) -> None:
         """Load the newest PoB save into the engine in the background, so F2 doesn't wait."""
@@ -1725,6 +1749,9 @@ class App:
             self.root.after(250, self._tick)
 
     def _every_moment(self, now: float) -> None:
+        if now >= self._engine_check_at:
+            self._engine_check_at = now + 2
+            self._engine_follows_game(now)
         if now >= self._update_check_at:
             self._update_check_at = now + 30
             self._check_for_update()

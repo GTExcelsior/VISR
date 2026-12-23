@@ -191,6 +191,20 @@ def test_engine_doesnt_pile_up_garbage(engine):
     assert before < 1.7 * lua("collectgarbage('count')")
 
 
+def test_a_stopped_engine_is_gone_and_a_new_one_works(engine):
+    second = pe.PobEngine(engine.cfg)
+    second.start()
+    second.wait(180)
+    pob = core.load_pob_build(BUILD)
+    first = second.compare(pob, GLOVES, timeout=30)
+    second.stop()
+    second.thread.join(30)
+    assert second.state == "off" and second.lua is None and not second.thread.is_alive()
+    with pytest.raises(RuntimeError, match="engine off"):
+        second.compare(pob, GLOVES)
+    assert engine.compare(pob, GLOVES, timeout=30) == first    # the other one doesn't notice
+
+
 def test_engine_compares_gloves(engine):
     pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
     r = engine.compare(pob, GLOVES, timeout=30)
