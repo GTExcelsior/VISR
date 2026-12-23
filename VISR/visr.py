@@ -250,6 +250,9 @@ class App:
         self.name_lbl = tk.Label(frame, bg=BG, fg=GOLD, font=(self.serif, 13, "bold"),
                                  wraplength=wrap, justify="center")
         self.name_lbl.pack(fill="x", padx=12, pady=(8, 0))
+        info = core.build_info()  # in the corner of the start screen
+        self.version_lbl = tk.Label(frame, bg=BG, fg=DIM, font=(self.sans, 8),
+                                    text=f"Version {info['version']}" if info.get("version") else f"Build {info['commit']}")
         self.base_lbl = tk.Label(frame, bg=BG, fg=DIM, font=(self.serif, 9),
                                  wraplength=wrap, justify="center")
         self.base_lbl.pack(fill="x", padx=12)
@@ -468,6 +471,7 @@ class App:
 
     def set_header(self, name: str, base: str, colour: str = GOLD) -> None:
         self.home = False
+        self.version_lbl.place_forget()
         self.page += 1
         self._expand()
         self.plan_box.pack_forget()  # belongs to the crafting answer: show_plan brings it back
@@ -483,6 +487,7 @@ class App:
             self.working = self.viewing = False
         self.hide_ask()
         self.followup_q = None
+        self.version_lbl.place_forget()
         for w in (self.base_lbl, self.verdict_lbl, self.plan_box, self.text):
             if w.winfo_manager():
                 w.pack_forget()
@@ -587,6 +592,7 @@ class App:
                         f"{self.cfg['hotkey_check'].upper()}", GOLD)
         self.set_verdict("")
         self.home = True
+        self.version_lbl.place(in_=self.name_lbl, relx=1, anchor="ne")
         links = [("Check again", self.recheck_home)] + ([self._update_link()] if self.update_offer or self.data_offer else [])
         self.home_notices = 0
         pob = self._load_pob()

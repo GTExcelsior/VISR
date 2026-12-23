@@ -144,7 +144,7 @@ VISR only installs releases that GitHub has locked against changes, and checks e
   Your settings, build profile and history are never touched. If VISR no longer starts after an update, copy the files from `VISR-previous/` back.
 - **Prebuilt:** put `VISR-new.exe` next to `VISR.exe` (Linux: `VISR-new` next to `VISR`). VISR swaps it in at start, or from the tray, and keeps `VISR-previous(.exe)`.
 
-After any update the HUD says *Now running VISR …*. The tray tooltip always shows the running version.
+After any update the HUD says *Now running VISR …*. The start screen shows the running version in its top right corner, and so does the tray tooltip.
 
 ## Starting with your computer
 Tray menu: **Start with Windows** / **Start on login**. This is a per-user entry with no admin needed: a registry Run key on Windows, `~/.config/autostart/visr.desktop` on Linux. It points at however you run VISR (`pythonw VISR.pyw` or the exe). If you move VISR or switch from the exe to source, untick and tick it again.

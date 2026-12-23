@@ -1,6 +1,9 @@
 # Changelog
 
-Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
+Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
+
+## Unreleased
+- **The start screen shows which version you're running,** in its top right corner. Until now only the tray icon and the Updates page did.
 
 ## 1.5.0 (2026-12-23)
 - **Ready for patch 1.0.1 (December 23).** Rings' elemental and chaos damage and amulets' spell damage have the new, higher ranges, and the crafting odds count how much more or less often GGG made ring and amulet mods roll. Eight build notes say what the patch changed for them: Cyclone, Squire, slam Titans, poison bows, traps, lightning crossbows, minion Infernalists and Stormweavers.
