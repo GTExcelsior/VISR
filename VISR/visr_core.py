@@ -1525,7 +1525,7 @@ CRAFT_ORBS = ("Orb of Transmutation", "Greater Orb of Transmutation", "Perfect O
               "Chaos Orb", "Greater Chaos Orb", "Perfect Chaos Orb", "Orb of Annulment", "Divine Orb",
               "Vaal Orb", "Fracturing Orb", "Artificer's Orb", "Artificer's Shard", "Orb of Chance")
 CRAFT_OMEN_WORDS = ("Exaltation", "Annulment", "Erasure", "Whittling", "Coronation", "Necromancy",
-                    "Omen of Light", "Crystallisation", "Catalysing", "Homogenising")
+                    "Omen of Light", "Crystallisation", "Catalysing", "Homogenising", "Abyssal Echoes")
 CONTEXT_CATEGORIES = ("Essences", "Runes", "SoulCores", "Idols")
 # Abyss bones and Conquerors of Wraeclast reforging materials, by the slot they work on (poe2db / 1.0 tooltips).
 # Gnawed bones and basic Forgemarks (Iron/Hide/Gold) stop at item level 64, the upgrading ones (Sanguar) at 35.
@@ -1628,7 +1628,8 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
     if orbs:
         lines.append("- Orbs (cheapest first): " + ", ".join(orbs))
     if om:
-        lines.append("- Omens (cheapest first): " + ", ".join(om))
+        lines.append("- Omens (cheapest first): " + ", ".join(om) + ". An omen that isn't here has no seller now: "
+                     "don't plan with it unless the player holds one.")
     if ctx:
         lines.append("- For this item (cheapest first): " + "; ".join(ctx))
     if mats:

@@ -1,4 +1,5 @@
 """"What next?": the plan prompt, equipped-item mod tiers and the gear report."""
+import json
 import re
 import sys
 from pathlib import Path
@@ -235,3 +236,45 @@ def test_mod_weights_build_and_odds(tmp_path):
     trap = it["bases"]["Basket Trap"]
     none = vi.odds_lines({"Prefix": 1, "Suffix": 0}, vi.base_tags(trap), it["mods"], 70, set(), trap, real)
     assert none and "No community weights" in none[0]
+
+
+def test_odds_mark_mods_that_changed_since_they_were_measured(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(core.RESOURCE_DIR / "tools"))
+    import build_weights as bw
+    data = gems.load_pob_data()
+    mods = data["items"]["mods"]
+    # the shipped list is the one the tool makes from the shipped mods (none once the sheet moves to a new patch)
+    assert data["weights"].get("changed") == bw.changed_mods(data["weights"], mods)
+    weights = dict(data["weights"], patch="0.4")
+    changed = weights["changed"] = bw.changed_mods(weights, mods)
+    # known from both patches: tier 1 cold resistance is the same, life 85-99 became 100-119
+    assert "IncreasedLife7" in changed and "ColdResist8" not in changed
+    base = data["items"]["bases"]["Lizardscale Boots"]
+    def odds(w):
+        return "\n".join(items.odds_lines({"Prefix": 1, "Suffix": 1}, items.base_tags(base), mods, 82, set(), base, w))
+    text = odds(weights)
+    assert "a * marks groups" in text and "to maximum Life*:" in text and "to Cold Resistance:" in text
+    same = {k: v for k, v in weights.items() if k != "changed"}
+    assert "*" not in odds(same) and "may have changed some" in odds(same)
+    assert text.replace("*", "").split("\n")[1:] == odds(same).split("\n")[1:]     # the numbers don't move
+    # a sheet for another patch: no baseline, so nothing is claimed
+    assert bw.changed_mods(dict(weights, patch="9.9"), mods) is None
+    # a fallback's old list is recomputed, not kept
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text(json.dumps({"weights": dict(weights, changed=["Stale1"])}), encoding="utf-8")
+    new.write_text(json.dumps({"items": {"mods": mods}}), encoding="utf-8")
+    monkeypatch.setattr(bw, "load", lambda src, patch: (_ for _ in ()).throw(OSError("offline")))
+    assert bw.main(["sheet", str(new), "--into", "--fallback", str(old)]) == 0
+    assert json.loads(new.read_text(encoding="utf-8"))["weights"]["changed"] == changed
+
+
+def test_omens_without_a_seller_are_only_for_who_holds_one():
+    rules = (core.APP_DIR / "crafting_rules.md").read_text(encoding="utf-8")
+    line = next(l for l in rules.splitlines() if l.startswith("- Omens nobody was selling"))
+    for name in ("Homogenising", "Dextral Coronation", "Dextral Alchemy", "Greater Annulment"):
+        assert name in line and name not in rules.replace(line, "")
+    feed = {"unit": "exalted", "league": "L", "updated": 1, "prices": {"Exalted Orb": {"v": 1, "c": "Currency"},
+            "Omen of Abyssal Echoes": {"v": 570, "c": "Ritual"}, "Omen of Whittling": {"v": 1100, "c": "Ritual"}}}
+    text = "\n".join(core.crafting_prices_section(feed, ""))
+    assert "Omen of Abyssal Echoes 570, Omen of Whittling 1,100. An omen that isn't here has no seller" in text
+    assert "no seller" not in "\n".join(core.crafting_prices_section(feed, "", omens=False))
