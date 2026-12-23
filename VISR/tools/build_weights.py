@@ -8,9 +8,15 @@ one row per base category and mod, one column per tier; IDS gives the game's mod
 Usage:
   python build_weights.py <sheet id | .xlsx file | text export> <out.json> [--patch 0.4]
   python build_weights.py <source> pob_data.json --into [--fallback old_pob_data.json | git:HEAD:VISR/pob_data.json]
+  python build_weights.py --baseline <ModItem.lua of that patch> <patch> pob_data.json
 
 --into stores the weights under "weights" in VISR's pob_data.json (so every VISR build ships and
 accepts them). --fallback: if the fetch fails, copy "weights" from that older pob_data.json.
+
+--into also lists the measured mods whose numbers, item level or group are different in today's game
+data than on the patch they were measured on ("changed"), so VISR can say those odds are less sure. It
+compares with tools/weight_mods_<patch>.json, which --baseline writes from Path of Building's data of
+that patch (0.4: tag v0.15.0). It holds only short fingerprints, no game text.
 
 A sheet id downloads the public sheet as .xlsx (needs openpyxl) and reads the patch from the
 sheet's title ("WEIGHTS + ILVLS 0.4"). A text export is the "## Sheet name: X" + CSV dump the
@@ -19,6 +25,7 @@ Claude app makes from an attached sheet.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -90,7 +97,42 @@ def build(sheets: dict[str, list[list[str]]], patch: str) -> dict:
             "patch": patch, "fetched": date.today().isoformat(), "by_base": by_base}
 
 
+def baseline_path(patch: str) -> Path:
+    return Path(__file__).resolve().parent / f"weight_mods_{patch}.json"
+
+
+def fingerprint(mod: dict) -> str:
+    raw = json.dumps([mod["level"], mod["group"], mod["text"]], ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:10]
+
+
+def measured_ids(weights: dict) -> set[str]:
+    return {mid for table in weights["by_base"].values() for mid in table}
+
+
+def changed_mods(weights: dict, mods: dict[str, dict]) -> list[str] | None:
+    """The measured mods that aren't the same any more as on the patch they were measured on, or None
+    when there's no baseline for that patch."""
+    path = baseline_path(weights.get("patch", ""))
+    if not path.is_file():
+        return None
+    then = json.loads(path.read_text(encoding="utf-8"))
+    return sorted(i for i in measured_ids(weights) if i in mods and then.get(i) != fingerprint(mods[i]))
+
+
+def write_baseline(mod_lua: str, patch: str, pob_data: str) -> int:
+    from build_pob_data import parse_mods
+    mods = parse_mods(Path(mod_lua), spawnable_only=False)
+    ids = measured_ids(_read_json(pob_data)["weights"])
+    out = {i: fingerprint(mods[i]) for i in sorted(ids & set(mods))}
+    baseline_path(patch).write_text(json.dumps(out, indent=0) + "\n", encoding="utf-8", newline="\n")
+    print(f"{baseline_path(patch).name}: {len(out)} of {len(ids)} measured mods")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 4 and argv[0] == "--baseline":
+        return write_baseline(*argv[1:])
     if len(argv) < 2:
         print(__doc__)
         return 2
@@ -107,6 +149,13 @@ def main(argv: list[str]) -> int:
         data = old
     if "--into" in argv:
         target = json.loads(out.read_text(encoding="utf-8"))
+        changed = changed_mods(data, (target.get("items") or {}).get("mods") or {})
+        data.pop("changed", None)  # a fallback's own list may be out of date
+        if changed is None:
+            print(f"no {baseline_path(data['patch']).name}: can't tell which mods changed since {data['patch']}")
+        else:
+            data["changed"] = changed
+            print(f"{len(changed)} measured mods changed since patch {data['patch']}")
         target["weights"] = data
         out.write_text(json.dumps(target, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     else:

@@ -385,6 +385,7 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
         return [f"- No community weights for this kind of base (the {patch} sheet doesn't cover it): "
                 "keep odds as 'k of n groups' and call them rough."]
     groups: dict[tuple[str, str], list[tuple[dict, float | None]]] = {}
+    mid_of = {id(m): mid for mid, m in pool.items()}
     for mid, m in pool.items():
         side = m["type"]
         if not open_sides.get(side) or m["group"] in taken or not orbs_can_add(m, tags):
@@ -396,6 +397,7 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
         return []
     known = {k: v for k, v in groups.items() if all(w is not None for _, w in v)}
     unknown = [k for k in groups if k not in known]
+    changed = set(weights.get("changed") or ())
     side_tot = {s: sum(w for k, v in known.items() if k[0] == s for _, w in v) for s in open_sides}
     total = sum(side_tot.values())
     if not total:
@@ -407,7 +409,9 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
     out = [f"- What can still roll{', with the odds' if any(sure.values()) else ''} for one added random mod (Exalted Orb, "
            "Augmentation, Regal, or the add half of a Chaos Orb), "
            f"from the community's measured weights ({weights.get('source', 'community sheet')}, patch {patch}; "
-           f"1.0 may have changed some). One mod per group; groups already on the item are excluded"
+           + ("a * marks groups whose numbers or item levels changed since, so their odds are less sure"
+              if changed else "the game may have changed some since")
+           + "). One mod per group; groups already on the item are excluded"
            + (f". {borrowed}:" if borrowed else ":")]
     split = len(sides) == 2 and all(sure.values())
     if split:
@@ -420,7 +424,8 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
                 continue
             gw = sum(w for _, w in v)
             top = sorted(v, key=lambda e: -e[0]["level"])[:2]
-            rows.append((gw, _txt(top[0][0]), sum(w for _, w in top)))
+            mark = "*" if any(mid_of[id(m)] in changed for m, _ in v) else ""
+            rows.append((gw, _txt(top[0][0]) + mark, sum(w for _, w in top)))
         rows.sort(key=lambda r: -r[0])
         opening = f"  - {side}es: {open_sides[side]} open {side.lower()} slot(s), "
         if not sure[side]:

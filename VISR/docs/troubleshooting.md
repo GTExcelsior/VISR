@@ -107,6 +107,7 @@ VISR keeps its settings, your build notes and its log next to the program, so it
 GGG doesn't publish mod weights; VISR uses the community's measured ones, and they're only as complete as the sheet:
 - **"BORROWED"**: the weapon type is new in 1.0 and hasn't been measured, so VISR uses the averages of similar weapons. Treat those odds as rougher.
 - **"no measured weight"**: the mod is new or changed since the sheet's patch, or belongs only to the new weapon type (e.g. Shade Limit on daggers). It's left out of the odds, so they run a little high.
+- **"Less sure"**: the odds are from patch 0.4, and the mod's numbers or item level have changed since. The chance may still be right, but nobody has measured it again.
 - **"No community weights"** (jewels, traps): VISR falls back to counting groups.
 
 Each VISR build re-fetches the sheet, so new measurements arrive with the next update.

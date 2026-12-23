@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Crafting odds say how far to trust them.** The odds were measured on patch 0.4. VISR now compares every measured mod with today's game data and marks the ones that changed since, so a plan can say when its odds are less sure.
+- **Crafting plans leave out omens nobody sells.** VISR could plan with the Homogenising, Coronation, Alchemy and Greater Annulment omens, which have no seller this league. It now uses an omen only if it has a current price or you hold one.
+
 ## 1.0.5 (2026-12-23)
 - **Setup no longer covers your browser.** It stayed on top of every program, so it was in the way while you copied a guide link, and **Open profile** opened behind it. It still stays above the game, and the **Setup** button brings it back.
 - **Setup always has the keyboard when it opens.** After F2, the click on **Setup** could end up on the game, and you had to click into Setup before you could type.

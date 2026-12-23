@@ -68,6 +68,8 @@ python tools/build_weights.py <sheet id | .xlsx | text export> pob_data.json --i
 ```
 The source is Krakenbul's public "WEIGHTS + ILVLS" sheet (Prohibited Library Discord, pinned in #poe2-recombinator-chat): its WEIGHTS and IDS tabs give a weight per base category and game mod id. With a sheet id, the script downloads it as .xlsx (`openpyxl`, `certifi`) and reads the patch from the sheet's title. CI runs it after `build_pob_data.py`; if the fetch fails, `--fallback` keeps the weights from the last commit. `visr_items.weight_key` maps a base to the sheet's category, and `BORROW` lists the 1.0 weapon types that borrow averaged weights. Credit for the weights is in `NOTICE.md`.
 
+The same step lists the measured mods that differ in today's game data (`weights.changed`), by comparing them with the fingerprints in `tools/weight_mods_0.4.json`. When the sheet moves to a new patch, make a baseline for it from PoB2's `src/Data/ModItem.lua` of that patch: `python tools/build_weights.py --baseline <ModItem.lua> <patch> pob_data.json`. Without one, VISR only says the odds may have changed.
+
 The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied, or with `tools/test_pob_patch.sh <PoB2 checkout>` on Linux.
 
 ## Builds and releases
