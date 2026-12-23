@@ -7,9 +7,9 @@
 Hover an item, press **F2**. VISR copies the item from the game, asks Path of Building 2 what equipping it would do to your build, and has Claude weigh that against your build guide, your act and your current gear. The verdict streams into a small HUD beside your inventory in a few seconds.
 
 <p align="center">
-  <img src="VISR/docs/images/hud-check.png" width="32%" alt="F2 on a ring: UPGRADE, with PoB's resistance, life and DPS changes">
-  <img src="VISR/docs/images/hud-craft.png" width="32%" alt="F3 on a dagger: a step-by-step crafting plan with odds">
-  <img src="VISR/docs/images/hud-gem.png" width="32%" alt="F2 on an uncut support gem: which support to cut and where">
+  <img src="VISR/docs/images/hud-check.png" width="32%" align="top" alt="F2 on a ring: UPGRADE, with PoB's resistance, life and DPS changes">
+  <img src="VISR/docs/images/hud-craft.png" width="32%" align="top" alt="F3 on boots: goals, budget and routes with their chance and cost, then a step-by-step plan">
+  <img src="VISR/docs/images/hud-gem.png" width="32%" align="top" alt="F2 on an uncut support gem: which support to cut and where">
 </p>
 
 *Example answers. Left to right: an item check, a crafting plan and gem advice.*
@@ -31,6 +31,8 @@ Hover an item, press **F2**. VISR copies the item from the game, asks Path of Bu
 | **Flag bad answers** | One click saves a wrong answer with everything VISR sent, so it can become a test case. |
 
 Optional extras: market prices for uniques and currency (from poe.ninja, updated on their own), answer history, auto-hide, and a tray icon.
+
+VISR stays light: about 70 MB of memory while you're not playing. Path of Building's engine only runs while you play.
 
 ## How it works
 
@@ -93,7 +95,7 @@ Hotkeys only work while the game window is focused.
 | | |
 |---|---|
 | [Install and setup](VISR/docs/install.md) | Windows and Linux, first-run Setup, importing your character into PoB2, updating, uninstalling |
-| [Using VISR](VISR/docs/using.md) | Every verdict, crafting sessions, gem advice, follow-ups, the HUD, history, prices |
+| [Using VISR](VISR/docs/using.md) | Every verdict, the check-up, crafting sessions, gem advice, follow-ups, the HUD, history, prices |
 | [Configuration](VISR/docs/configuration.md) | Every `config.json` setting |
 | [Troubleshooting](VISR/docs/troubleshooting.md) | "It compares against old gear", hotkeys, Claude, PoB engine, Windows blocking `VISR.exe`, Linux |
 | [Privacy and security](VISR/docs/privacy-and-security.md) | What is sent to Claude, what is read and written on your PC, what Claude is allowed to do |

@@ -20,7 +20,7 @@ sequenceDiagram
     VISR-->>You: verdict in the HUD
 ```
 
-1. **Hotkey.** The platform layer reports key presses. VISR acts only when the focused window's title contains `Path of Exile 2`.
+1. **Hotkey.** The platform layer reports key presses. VISR acts only when the focused window's title is exactly `Path of Exile 2`.
 2. **Copy.** VISR clears the clipboard, sends the copy shortcut once, waits until the game has written the clipboard (without polling its contents), and reads it once.
 3. **Facts.** VISR builds a plain-text prompt from these sections:
 
@@ -50,7 +50,7 @@ sequenceDiagram
 
    **Check-up** (`visr_checkup.py`) measures first and asks Claude only on a click (`checkup_rules.md`). `visr_checkup` in `visr_pob.lua` sets the act's resistance penalty and the chosen skill, then reads the hits you survive, PoB's standard enemy hit and the skill without each support. `visr_try_items`, `visr_try_supports` and `visr_try_passives` calculate the changes VISR wants to compare. Every other check loads the save again, so it never sees those settings.
 
-4. **Claude.** VISR runs the Claude Code CLI headless (`claude -p`) with the matching rules file as the system prompt, no tools, and streaming JSON output. The rules files are `rules.md` for checks, `crafting_rules.md` for F3 and `gem_rules.md` for gems.
+4. **Claude.** VISR runs the Claude Code CLI headless (`claude -p`) with the matching rules file as the system prompt, no tools, and streaming JSON output. The rules files are `rules.md` for checks, `crafting_rules.md` for F3, `gem_rules.md` for gems, `plan_rules.md` for What next? and `checkup_rules.md` for the check-up.
 5. **HUD.** The answer streams in. VISR colours lines by their first character (`+`, `-`, `~`, `>`, or numbered steps), and the verdict line sets the banner colour.
 
 ## Why Claude gets facts, not questions
@@ -77,7 +77,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `pob_headless/visr_boot.lua` | Adapted from PoB's MIT-licensed headless wrapper. Stubs the graphics API (`_SimpleGraphic.def.lua`), roots relative paths at PoB's folder (VISR never changes its working directory), disables file writes and process launching, then boots `Launch.lua` and the build mode. |
 | `visr_luapatch.py` | PoB2's own LuaJIT understands a few syntax extensions (`x += 1`, `a?.b`, `continue`, `\|a\| -> expr`); a stock LuaJIT doesn't. When a file fails to parse, it's translated to standard Lua and loaded again. On Windows this never triggers. |
 | `pob_headless/visr_pob.lua` | `visr_load(xml)` loads your save. `visr_compare(item)` parses the item with PoB's item parser and recalculates with it in each slot it fits (or toggles a flask or charm), returning stat changes the way PoB's tooltip does. |
-| `visr_pob_engine.py` | Owns the Lua state on one worker thread: starts in the background (a few seconds) when the game comes to the front, or when Check-up, Next or Setup needs it; stops half an hour after you leave the game, which frees about 200 MB; reloads only when the save changes, restarts when PoB updates itself, and formats results for the prompt. |
+| `visr_pob_engine.py` | Owns the Lua state on one worker thread: starts in the background (a few seconds) when the game comes to the front, or when Check-up, **Compare with your build guide** or Setup needs it; stops half an hour after you leave the game, which frees about 200 MB; reloads only when the save changes, restarts when PoB updates itself, and formats results for the prompt. |
 
 ## Platform layer
 
@@ -123,7 +123,6 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_win.py`, `visr_linux.py`, `visr_stub.py`, `visr_platform.py`, `visr_tray*.py` | OS layer |
 | `visr_bootstrap.py`, `VISR.pyw`, `start.sh` | Running from source |
 | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `checkup_rules.md`, `profile_rules.md` | Claude's instructions per mode |
-| `playbook_rules.md` | Researched 1.0 game knowledge (benchmarks, crafting routes, economy) |
 | `tools/build_pob_data.py`, `tools/build_weights.py` | Build `pob_data.json`: game tables from PoB2, then the community mod weights |
 | `tools/release.py` | Release steps in CI: checks the tag, takes the notes from the changelog, stamps the version |
 | `pob2-patch/` | The optional PoB2 patch (Refresh Everything, kept configuration, refresh requests) |

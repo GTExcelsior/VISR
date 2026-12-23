@@ -4,7 +4,7 @@ VISR is a local app with no servers, accounts or telemetry. This page lists exac
 
 ## What is sent to Claude
 
-Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude account. The request contains:
+Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude account. So does each follow-up, **Compare with your build guide**, **Ask Claude which first** and **Ask Claude about this plan**. Opening the check-up sends nothing: it's measured on your PC. A request contains what it needs of this:
 
 | Sent | Where it comes from |
 |---|---|
@@ -13,11 +13,12 @@ Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude a
 | Your PoB build: its name, level, stats, equipped items, skills, passive tree | Your newest PoB2 save |
 | PoB's calculated stat changes for this item | PoB's engine, run locally |
 | Game facts about the item (mod tiers, open-slot pools, essences, runes) | `pob_data.json`, bundled |
+| The check-up's measurements, when you click **Ask Claude which first** | PoB's engine, run locally |
 | Your current area, act and level | The game's `Client.txt` log |
 | Earlier steps of a crafting session, or earlier follow-ups | VISR's memory of this session |
 | Items you marked with **I equipped this** | `swaps.json` |
 | Market prices for uniques and currency | The price list VISR downloads, if you turned prices on |
-| VISR's instructions to Claude | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `playbook_rules.md`, `builds_rules.md` |
+| VISR's instructions to Claude | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `checkup_rules.md`, `playbook_rules.md`, `builds_rules.md` |
 
 **Create build profile** sends the guide links and notes you typed into Setup, plus the skill list from your PoB save.
 
@@ -29,7 +30,7 @@ How Anthropic handles this data is set by your Claude account's terms and privac
 
 | Run | Tools Claude gets |
 |---|---|
-| Item checks, crafting, gems, follow-ups | **None** (`--tools ""`). Claude can only read the text VISR gives it and write an answer. |
+| Item checks, crafting, gems, What next?, check-up, follow-ups | **None** (`--tools ""`). Claude can only read the text VISR gives it and write an answer. |
 | Create build profile | Only **WebFetch** and **WebSearch**, to read your guides. No file reading, so a malicious web page can't make Claude read your files. The result is plain text saved to `character.md`, which you can read and edit. |
 | Setup's **Check** | None (replies "VISR OK") |
 

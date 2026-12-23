@@ -9,6 +9,8 @@ Start here: **`visr.log`** in the VISR folder records what VISR did and any erro
 - [Claude doesn't answer](#claude-doesnt-answer)
 - [No "Path of Building calculation" in answers](#no-path-of-building-calculation-in-answers)
 - [PoB2 opens a blank build named "Download information not found"](#pob2-opens-a-blank-build-named-download-information-not-found)
+- [My settings are gone](#my-settings-are-gone)
+- ["VISR can't save files in its own folder"](#visr-cant-save-files-in-its-own-folder)
 - [Windows: VISR is blocked or won't start](#windows-visr-is-blocked-or-wont-start)
 - [Linux problems](#linux-problems)
 - [The HUD is in the wrong place or hidden](#the-hud-is-in-the-wrong-place-or-hidden)

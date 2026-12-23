@@ -33,7 +33,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
   - the base's defences or damage, requirements and implicit, and stronger bases of the same kind you can already wear,
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
   - what can still roll in the open prefix and suffix slots.
-- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, summed small passives, and what each weapon set adds).
+- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
 - **Market value** for uniques and currency, if you turned on [market prices](#prices-optional).
@@ -114,6 +114,8 @@ Press **F3** on an item to start a crafting session. Claude decides whether the 
 
 With market prices on (**Use live market prices** in Setup), a panel above the answer shows the plan in numbers:
 
+![A crafting plan with goals, budget and routes](images/hud-craft.png)
+
 - **Aim for:** two or three mods VISR suggests, each with the lowest roll that counts. Click one to change its roll, swap it for another mod or remove it. **+ add a mod** lists everything the base can roll. On armour and jewellery VISR suggests life, the elemental resistances you're short of, and movement speed on boots. On weapons and quivers it suggests the mods that add most damage to your build in Path of Building, or, without Path of Building, your skills' damage type.
 - **Budget:** the most this item may cost, in Exalted Orbs. Click it to change it; VISR remembers it.
 - **Routes:** up to three ways to get there, each with its chance, average cost and worst case. A dearer route is only listed if it clearly raises the chance. Claude's pick is marked.
@@ -186,6 +188,7 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
   - VISR can't see the screen, so it follows your key presses: **I** toggles the inventory, **Esc** and **Space** close it, and F2 counts as open.
   - If it gets out of step, press I twice or Esc.
 - **Title buttons:**
+  - **Check-up**: why you die and what helps most. See [Check-up](#check-up).
   - **History**: your last 10 answers; click one to reopen it.
   - **Gear**: what PoB thinks you're wearing, plus sync warnings.
   - **Char**: opens your build profile.
@@ -202,6 +205,7 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
 - **Show / hide**
 - **Restart to install update** (when one is waiting)
 - **Update available: see what's new** (when a check found one)
+- **Check-up**
 - **History**
 - **Setup**
 - **Auto-hide**
