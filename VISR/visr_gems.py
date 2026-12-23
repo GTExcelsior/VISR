@@ -230,49 +230,64 @@ def _skill_line(v: dict, gems: dict) -> str:
 
 
 # Skill weapon requirements (PoB wording) -> item types in pob_data's bases
-_WEAPON_ALIAS = {"Quarterstaff": {"Staff"}, "Dual Daggers": {"Dagger"}, "Dual Swords": {"One Hand Sword", "Two Hand Sword"},
-                 "Parrying Shield": {"Shield"}, "Armoured Shield": {"Shield"}, "Any Shield": {"Shield"}}
-WEAPON_SLOTS = ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3")
+_WEAPON_ALIAS = {"Quarterstaff": "Staff", "Any Shield": "Shield"}
+WEAPON_SETS = (("Weapon 1", "Weapon 2"), ("Weapon 1 Swap", "Weapon 2 Swap"), ("Weapon 1 Set 3", "Weapon 2 Set 3"))
+# What some skills ask for beyond an item type. Bucklers parry; every other shield is an armoured one.
+SHIELD_KINDS = {"Armoured Shield", "Parrying Shield"}
+_PAIRS = {"Dual Daggers", "Dual Swords", "Dagger & Parrying Shield"}
 # "Staff" is a quarterstaff, as in PoB's skill data; the staves for spells are "Caster Staff" here.
-NOT_MARTIAL = {"Caster Staff", "Wand", "Sceptre", "Focus", "Shield", "Quiver", "Trap"}
+NOT_MARTIAL = {"Caster Staff", "Wand", "Sceptre", "Focus", "Shield", "Quiver", "Trap"} | SHIELD_KINDS
 # Bases newer than the data go by the last word of their name, where that says it all.
 _NAME_TYPES = {"Quarterstaff": "Staff", "Staff": "Caster Staff"} | {t: t for t in (
     "Dagger", "Claw", "Spear", "Flail", "Bow", "Crossbow", "Talisman", "Wand", "Sceptre", "Focus")}
 
 
 def weapon_types(pob: dict | None, data: dict | None) -> set[str]:
-    """Item types (Dagger, Spear, ...) in the PoB save's weapon slots, every weapon set."""
+    """Item types (Dagger, Spear, ...) in the PoB save's weapon slots, every weapon set, plus the kind
+    of shield and the pairs some skills need (_PAIRS), which only count within one weapon set."""
     if not pob or not data or "items" not in data:
         return set()
     import visr_items
-    out = set()
-    for slot, text in pob.get("slots", []):
-        if slot in WEAPON_SLOTS:
-            h = core.parse_item_header(text)
-            base = visr_items.find_base(h, data["items"])
-            if base:
-                b = data["items"]["bases"][base]
-                out.add("Caster Staff" if b["type"] == "Staff" and b.get("sub") != "Warstaff" else b["type"])
-            else:
-                out.add(_NAME_TYPES.get((h["base"] or h["name"]).rpartition(" ")[2]))
-    return out - {None}
+
+    def kinds(text: str) -> set[str]:
+        h = core.parse_item_header(text)
+        base = visr_items.find_base(h, data["items"])
+        if not base:
+            word = (h["base"] or h["name"]).rpartition(" ")[2]
+            if word in ("Buckler", "Targe", "Shield"):
+                return {"Shield", "Parrying Shield" if word == "Buckler" else "Armoured Shield"}
+            return {_NAME_TYPES[word]} if word in _NAME_TYPES else set()
+        b = data["items"]["bases"][base]
+        if b["type"] == "Shield":
+            return {"Shield", "Parrying Shield" if "buckler" in b.get("tags", []) else "Armoured Shield"}
+        return {"Caster Staff" if b["type"] == "Staff" and b.get("sub") != "Warstaff" else b["type"]}
+
+    slots, out = dict(pob.get("slots", [])), set()
+    for pair in WEAPON_SETS:
+        main, off = (kinds(slots[s]) if slots.get(s) else set() for s in pair)
+        out |= main | off
+        if "Dagger" in main and "Dagger" in off:
+            out.add("Dual Daggers")
+        if any(t.endswith("Sword") for t in main) and any(t.endswith("Sword") for t in off):
+            out.add("Dual Swords")
+        if "Dagger" in main and "Parrying Shield" in off:
+            out.add("Dagger & Parrying Shield")
+    return out
 
 
 def usable_with(weapons: str | None, have: set[str]) -> bool:
     """Can a skill with this weapon requirement be used with these weapon types? (True when unknown.)"""
     if not weapons or not have:
         return True
-    for tok in re.split(r",\s*|\s+or\s+|\s*&\s*", weapons):
-        tok = tok.strip()
-        if tok in _WEAPON_ALIAS:
-            if _WEAPON_ALIAS[tok] & have:
-                return True
-        elif tok == "Unarmed":
+    martial = have - NOT_MARTIAL - _PAIRS
+    for tok in re.split(r",\s*|\s+or\s+", weapons):
+        tok = _WEAPON_ALIAS.get(tok.strip(), tok.strip())
+        if tok == "Unarmed":
             if have <= NOT_MARTIAL - {"Trap"}:
                 return True
         elif tok.startswith("Any"):  # "Any (non-Talisman) (Melee) Martial Weapon"
-            no = NOT_MARTIAL | ({"Bow", "Crossbow"} if "Melee" in tok else set())
-            if have - no - ({"Talisman"} if "non-Talisman" in tok else set()):
+            no = {"Bow", "Crossbow"} if "Melee" in tok else set()
+            if martial - no - ({"Talisman"} if "non-Talisman" in tok else set()):
                 return True
         elif tok in have:
             return True
@@ -355,7 +370,8 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
         have = weapon_types(pob, data)
-        weapons = sorted({"Staff": "Quarterstaff", "Caster Staff": "Staff"}.get(t, t) for t in have)
+        weapons = sorted({"Staff": "Quarterstaff", "Caster Staff": "Staff"}.get(t, t)
+                         for t in have - _PAIRS - ({"Shield"} if have & SHIELD_KINDS else set()))
         owned = {v["name"] for v in views if not v.get("granted")}
         new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
                       and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")

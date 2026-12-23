@@ -672,7 +672,7 @@ def test_every_gem_has_skill_data():
     assert "Grenade" in DATA["gems"]["Sulphite Grenade"]["types"]
 
 
-def _weapons(*bases, slots=gems.WEAPON_SLOTS):
+def _weapons(*bases, slots=sum(gems.WEAPON_SETS, ())):
     return dict(POB, skills=[], slots=[(s, f"Rarity: RARE\nGrim Edge\n{b}\nImplicits: 0") for s, b in zip(slots, bases)])
 
 
@@ -696,6 +696,27 @@ def test_new_skills_only_for_your_weapons():
     assert not gems.usable_with("Any Melee Martial Weapon or Unarmed", {"Bow", "Quiver"})
     assert not gems.usable_with("Any non-Talisman Melee Martial Weapon", {"Talisman"})
     assert gems.usable_with("Any Martial Weapon, Unarmed", {"Wand", "Focus"})
+
+
+def test_skills_that_need_a_kind_of_shield_or_a_pair():
+    """A buckler can't Raise Shield, and one dagger isn't two. Pairs count within one weapon set."""
+    def can(skill, *bases, **kw):
+        return gems.usable_with(DATA["gems"][skill]["weapons"], gems.weapon_types(_weapons(*bases, **kw), DATA))
+    for shield, armoured in (("Leather Buckler", False), ("Painted Tower Shield", True), ("Hardwood Targe", True),
+                             ("Sigil Crest Shield", True), ("Brand-new Buckler", False), ("Brand-new Targe", True)):
+        assert can("Shield Wall", "Glass Shank", shield) is armoured
+        assert can("Raise Shield", "Glass Shank", shield) is armoured
+        assert can("Magma Barrier", "Glass Shank", shield)                     # any shield
+        assert can("Duplicity", "Glass Shank", shield) is not armoured
+    assert can("Duplicity", "Glass Shank", "Moon Dagger") and not can("Duplicity", "Glass Shank")
+    apart = ["Weapon 1", "Weapon 1 Swap"]
+    assert not can("Duplicity", "Glass Shank", "Moon Dagger", slots=apart)     # never held together
+    assert not can("Duplicity", "Glass Shank", "Leather Buckler", slots=["Weapon 1", "Weapon 2 Swap"])
+    lines = "\n".join(gems.gem_sections(gems.gem_item(UNCUT_SKILL, DATA), _weapons("Glass Shank", "Leather Buckler"), DATA, 90))
+    assert "can use (Dagger, Parrying Shield)" in lines and "Shield Wall (" not in lines
+    swords = [n for n, b in DATA["items"]["bases"].items() if b["type"] == "One Hand Sword"][:2]
+    dual = gems.weapon_types(_weapons(*swords), DATA)
+    assert gems.usable_with("Dual Swords", dual) and not gems.usable_with("Dual Swords", {"One Hand Sword"})
 
 
 def test_skills_that_share_a_name():
@@ -744,11 +765,11 @@ def test_notes_only_skills():
     with_items = text + "- Weapons: two daggers (main: Pain Bane, Engraved Knife; other: Torment Skewer, Moon Dagger)\n"
     daggers = dict(POB, slots=[("Weapon 1", "Rarity: Rare\nPain Bane\nEngraved Knife\n"),
                                ("Weapon 2", "Rarity: Rare\nTorment Skewer\nMoon Dagger\n")])
-    assert gems.weapon_types(daggers, DATA) == {"Dagger"}
+    assert gems.weapon_types(daggers, DATA) == {"Dagger", "Dual Daggers"}
     assert "Skewer" not in gems.notes_only_skills(with_items, daggers, DATA)
     assert gems.usable_with("One Hand Sword, Two Hand Sword", {"Dagger"}) is False
     assert gems.usable_with("Any Martial Weapon, Unarmed", {"Dagger"})
-    assert gems.usable_with("Dagger & Parrying Shield, Dual Daggers", {"Dagger"})
+    assert gems.usable_with("Dagger & Parrying Shield, Dual Daggers", gems.weapon_types(daggers, DATA))
     assert gems.usable_with("Quarterstaff", {"Staff"}) and gems.usable_with(None, {"Dagger"})
     assert gems.usable_with("Spear", set())          # unknown weapons: don't filter
     warns = core.sync_warnings(None, pob_only_breach, [], missing)
