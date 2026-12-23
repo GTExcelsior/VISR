@@ -2,13 +2,13 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Unreleased
+## 1.0.5 (2026-12-23)
+- **Setup no longer covers your browser.** It stayed on top of every program, so it was in the way while you copied a guide link, and **Open profile** opened behind it. It still stays above the game, and the **Setup** button brings it back.
+- **Setup always has the keyboard when it opens.** After F2, the click on **Setup** could end up on the game, and you had to click into Setup before you could type.
 - **F2 works right after you use the tray menu.** On Windows the keyboard stayed with VISR's hidden tray window, so F2 did nothing until you clicked the game. It now goes back to the window you came from.
 - **Updating tells you VISR comes back by itself.** VISR used to vanish for about 10 seconds while it swapped in the new version, which looked like a crash.
 - **Uncut gems suggest only skills your shield and weapon pair can use.** With a buckler, VISR still offered skills that need an armoured shield, such as Shield Wall, and with one dagger it offered Duplicity, which needs two daggers or a dagger and a buckler.
 - **Jewel plans know what liquid emotions cost.** With market prices on, a crafting answer for a jewel sees the current price of every emotion that works on it, so it can put the cheap ones first.
-- **Setup no longer covers your browser.** It stayed on top of every program, so it was in the way while you copied a guide link, and **Open profile** opened behind it. It still stays above the game, and the **Setup** button brings it back.
-- **Setup always has the keyboard when it opens.** After F2, the click on **Setup** could end up on the game, and you had to click into Setup before you could type.
 - **Market prices update about every hour.** GitHub skipped most of the scheduled updates, so prices were often 4 to 8 hours old. Each update now starts the next one. You don't need a new VISR version for this.
 
 ## 1.0.4 (2026-12-23)
