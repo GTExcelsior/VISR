@@ -151,7 +151,7 @@ def test_an_update_says_visr_comes_back(app, monkeypatch, tmp_path):
     app.visible = False
     app.set_status("Update ready: tray icon > Restart to install")
     app.install_update()
-    assert app.status_lbl.cget("text").startswith("Restarting")
+    assert app.status_lbl.cget("text").startswith("Restarting") and "on VISR" not in app.base_lbl.cget("text")
     app.install_update()                                       # a second click changes nothing
     assert steps == ["swap"] and "comes back by itself" in body(app) and app.visible
     end = time.monotonic() + 3
@@ -746,6 +746,17 @@ def test_daily_check_is_off_until_turned_on(app, upd):
     assert "1.1.0 is available" in app.name_lbl.cget("text") and upd.log == ["check"]
     app._on_tray("update_daily")
     assert app.cfg["update_check"] is False
+
+
+def test_the_update_page_links_to_all_release_notes(app, upd, monkeypatch):
+    opened = []
+    monkeypatch.setattr(visr.plat, "open_url", opened.append)
+    app.set_status("Checked at 12:00")
+    app.update_offer = NEW
+    app.show_update()
+    assert app.status_lbl.cget("text") == ""                   # not the page before's
+    click(app, "Full notes")
+    assert opened == ["https://github.com/GTExcelsior/VISR/releases"] and upd.log == []
 
 
 def test_home_screen_checks_again(app, tmp_path, monkeypatch):
