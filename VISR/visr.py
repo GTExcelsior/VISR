@@ -56,6 +56,7 @@ BORDER_IN = "#9c7f52"
 BG = "#0c0a08"
 TITLE_BG = "#18130d"
 SCREEN_GAP = 8   # pixels kept free below the window
+RESTART_NOTICE_MS = 2000  # how long an update's "VISR comes back by itself" shows before VISR closes
 VERDICT_BG = "#120e0a"
 GOLD = "#d8bd86"
 TEXT = "#cfc8bb"
@@ -113,6 +114,7 @@ class App:
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
         self.chat_open = False
 
+        self._restarting = False
         front = self.last_front = plat.foreground_window()  # last_front: the last window that wasn't VISR's
         self.root = tk.Tk()
         self.root.title("VISR")
@@ -1426,6 +1428,16 @@ class App:
             self.open_setup()
         elif action == "quit":
             self.quit()
+        elif action == "menu_closed" and arg not in ("quit", "folder"):  # Explorer comes to the front by itself
+            self._tray_menu_closed()
+            self.root.after(150, self._tray_menu_closed)
+
+    def _tray_menu_closed(self) -> None:
+        """Windows leaves the keyboard with the tray icon's hidden window, where F2 does nothing. Not
+        when what you picked opened a window of its own, like Setup."""
+        hwnd = getattr(self.tray, "hwnd", None)
+        if hwnd and plat.foreground_window() == hwnd:
+            self._give_back_focus(self.last_front)
 
     # ------------------------------------------------------------------ self-update
     def _check_for_update(self) -> None:
@@ -1607,12 +1619,22 @@ class App:
         self.update_ready = staged
         self.install_update()
 
+    def _quit_to_restart(self) -> None:
+        """The new version needs a few seconds to start. Say so first, or it looks like a crash."""
+        self._restarting = True
+        self.open_page("Restarting VISR", f"You're on VISR {core.build_label()}")
+        self.set_body("> VISR closes now and comes back by itself in about 10 seconds.\n"
+                      "+ You don't need to start it again.")
+        self.set_status("Restarting...")  # it said an update is ready
+        self.show()  # you may have picked it in the tray menu while VISR was hidden
+        self.root.after(RESTART_NOTICE_MS, self.quit)
+
     def install_update(self) -> None:
-        if not self.update_ready:
+        if not self.update_ready or self._restarting:
             return
         if core.is_frozen():
             if plat.launch_swap(Path(sys.executable), self.update_ready):
-                self.quit()
+                self._quit_to_restart()
             return
         # From source (both OSes): unpack the new files, start the new VISR (it waits for this
         # one to exit) and quit.
@@ -1622,7 +1644,7 @@ class App:
             return
         log.info("source update unpacked; restarting")
         if plat.spawn_detached(core.launch_command() + ["--updated", "--after-pid", str(os.getpid())]):
-            self.quit()
+            self._quit_to_restart()
 
     def open_setup(self) -> None:
         """The setup window: Claude CLI, PoB2 folder, game log and the build profile."""

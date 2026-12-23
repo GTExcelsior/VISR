@@ -220,8 +220,10 @@ class Tray:
         user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
         user32.DestroyMenu(menu)  # also destroys the submenus
         it = self._ids.get(int(cid))
-        if it is not None and it.action:
-            self.on_action(it.action, it.arg)
+        action = it.action if it is not None else None
+        if action:
+            self.on_action(action, it.arg)
+        self.on_action("menu_closed", action)  # the menu needed the keyboard: this window still has it
 
     # ------------------------------------------------------------------ pystray-compatible API
     def update_menu(self) -> None:

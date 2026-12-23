@@ -3,6 +3,7 @@ made). It builds the real window, then drives a gem check and a normal check wit
 replaced by a stub, so mistakes in visr.py show up before they reach the game."""
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -113,6 +114,54 @@ def test_setup_gives_the_keyboard_back_when_it_closes(app, tmp_path, monkeypatch
     assert given == []
 
 
+def test_tray_menu_gives_the_keyboard_back(app, monkeypatch):
+    """The menu needs the keyboard, and Windows leaves it with the tray icon's hidden window."""
+    import types
+    front, given = {"window": 7, "title": "Path of Exile 2", "own": False}, []
+    monkeypatch.setattr(visr, "foreground_title", lambda: front["title"])
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: front["own"])
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: front["window"])
+    monkeypatch.setattr(visr, "win_release_focus", lambda root, prev: given.append(prev))
+    monkeypatch.setattr(app, "tray", types.SimpleNamespace(hwnd=55, update_menu=lambda: None))
+    app._note_front()
+    front.update(window=8, title="")                           # the taskbar, on the way to the icon
+    app._note_front()
+    front.update(window=55, title="VISR tray", own=True)
+    app._note_front()
+    app._on_tray("menu_closed", "history")
+    assert given == [7]
+    app._on_tray("menu_closed", None)                          # closed with Esc
+    assert given == [7, 7]
+    front.update(window=9, title="VISR setup")                 # what you picked opened a window
+    app._on_tray("menu_closed", "setup")
+    front.update(window=55, title="VISR tray")
+    app._on_tray("menu_closed", "folder")                      # Explorer is on its way to the front
+    assert given == [7, 7]
+
+
+def test_an_update_says_visr_comes_back(app, monkeypatch, tmp_path):
+    """The exe needs about ten seconds to swap and start: without a word that looks like a crash."""
+    steps = []
+    monkeypatch.setattr(core, "is_frozen", lambda: True)
+    monkeypatch.setattr(visr.plat, "launch_swap", lambda exe, new: steps.append("swap") or True, raising=False)
+    monkeypatch.setattr(app, "quit", lambda: steps.append("quit"))
+    monkeypatch.setattr(visr, "RESTART_NOTICE_MS", 60)
+    monkeypatch.setattr(app, "update_ready", tmp_path / "VISR-new.exe")
+    monkeypatch.setattr(app, "_restarting", False)
+    app.visible = False
+    app.set_status("Update ready: tray icon > Restart to install")
+    app.install_update()
+    assert app.status_lbl.cget("text").startswith("Restarting")
+    app.install_update()                                       # a second click changes nothing
+    assert steps == ["swap"] and "comes back by itself" in body(app) and app.visible
+    end = time.monotonic() + 3
+    while "quit" not in steps and time.monotonic() < end:
+        app.root.update()
+        time.sleep(0.01)
+    assert steps == ["swap", "quit"]
+    app._show_welcome()
+
+
 def test_hotkey_in_setup_says_to_click_the_game(app, monkeypatch):
     own = [False]
     monkeypatch.setattr(visr, "foreground_title", lambda: "VISR setup")
@@ -186,8 +235,10 @@ def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     for inventory in (False, True, False):
         app.set_inventory_open(inventory)                      # F2 moves VISR beside the inventory
         app.open_setup()
-        for _ in range(3):
+        end = time.monotonic() + 0.5                           # VISR's window moves once the click is over
+        while time.monotonic() < end:
             app.root.update()
+            time.sleep(0.01)
         w = app.setup_win.win
         spots.append((w.winfo_x(), w.winfo_y()))
         room = app.root.winfo_rootx()
