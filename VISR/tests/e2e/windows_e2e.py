@@ -31,7 +31,10 @@ VK = {"f2": 0x71, "f4": 0x73, "alt": 0xA4, "tab": 0x09, "enter": 0x0D}
 def wait_for(pred, timeout=10.0, step=0.1):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        v = pred()
+        try:
+            v = pred()
+        except PermissionError:  # Windows refuses to open a file in the moment VISR replaces it
+            v = None
         if v:
             return v
         time.sleep(step)
@@ -167,7 +170,7 @@ def main(argv: list) -> int:
         lines = claude_log.read_text(encoding="utf-8").splitlines() if claude_log.exists() else []
         return [json.loads(line)["prompt"] for line in lines]
 
-    ok = True
+    ok, finished = True, False
 
     def check(cond, what):
         nonlocal ok
@@ -267,11 +270,12 @@ def main(argv: list) -> int:
         for line in log().splitlines():
             if " ERROR " in line or " CRITICAL " in line:
                 check(False, f"logged: {line}")
+        finished = True
     finally:
         for p in reversed(procs):
             stop(p)
         print("--- visr.log\n" + log()[-3000:])
-        print("RESULT:", "PASS" if ok else "FAIL")
+        print("RESULT:", "PASS" if ok and finished else "FAIL")  # a crash halfway is no pass
     return 0 if ok else 1
 
 
