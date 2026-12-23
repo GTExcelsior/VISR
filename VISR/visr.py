@@ -637,6 +637,15 @@ class App:
         elif not self._update_busy:
             self._show_welcome()
 
+    def _mention(self, news: str) -> None:
+        """What a daily check found, in the footer, and where to click for it."""
+        if self.working:
+            return
+        if self.home:
+            self._show_welcome()  # now with the link
+        self.set_status(f"{news}: " + ("click the link above" if self.home else
+                                       "see the tray icon" if self.tray else "click VISR at the top"))
+
     def recheck_home(self) -> None:
         """Read the PoB save, your notes and the game log again, and say that it happened: the
         notices may be the same as before."""
@@ -2011,12 +2020,10 @@ class App:
                     self.set_body("+ No newer version or game data. You're up to date.")
             elif self.update_offer:  # during a check the tray menu and the welcome screen have it
                 log.info("update available: %s", arg.version)
-                if not self.working:
-                    self.set_status(f"VISR {arg.version} is out: see the tray icon")
+                self._mention(f"VISR {arg.version} is out")
             elif self.data_offer:
                 log.info("new game data: %s", self.data_offer.day)
-                if not self.working:
-                    self.set_status("New game data is out: see the tray icon")
+                self._mention("New game data is out")
         elif what == "check_failed":
             log.info("update check failed: %s", arg)
             self._online_check_at = now + updates.RETRY_AFTER_S

@@ -4,6 +4,7 @@ replaced by a stub, so mistakes in visr.py show up before they reach the game.""
 import os
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -885,12 +886,10 @@ def test_daily_check_mentions_new_game_data_once(app, upd):
     app._online_check_at = 0.0
     visr.updates.save_state({"skip": NEW.version})
     app._show_welcome()
-    before = body(app)
     app._daily_update_check(time.time())
     upd.pump()
     assert app.data_offer == DATA and app.update_offer is None and upd.log == ["check", "check", "data"]
-    assert body(app) == before and "New game data" in app.status_lbl.cget("text")
-    app._show_welcome()
+    assert "New game data" in app.status_lbl.cget("text")
     click(app, "See the new game data")
     click(app, "Skip this one")
     assert app.home and app.data_offer is None and "See the new" not in body(app)
@@ -900,6 +899,29 @@ def test_daily_check_mentions_new_game_data_once(app, upd):
     app._daily_update_check(time.time())
     upd.pump()
     assert app.data_offer is None and app.update_offer is None  # skipped both, so neither is mentioned again
+
+
+def test_what_a_daily_check_found_is_one_click_away(app, upd, monkeypatch):
+    """The start screen shows the link by itself, and without a tray the footer doesn't send you to one."""
+    import time
+    app.set_daily_updates(True)
+    for latest, data, link in ((NEW, None, "See what's new in the update"), (None, DATA, "See the new game data")):
+        for tray, home, where in ((None, True, "click the link above"), (None, False, "click VISR at the top"),
+                                  (types.SimpleNamespace(update_menu=lambda: None), False, "see the tray icon")):
+            upd.latest, upd.data = latest, data
+            app.update_offer = app.data_offer = None
+            app._online_check_at = 0.0
+            monkeypatch.setattr(app, "tray", tray)
+            app._show_welcome()
+            if not home:
+                app.set_body("an answer")
+                app.home = False
+            app._daily_update_check(time.time())
+            upd.pump()
+            assert app.status_lbl.cget("text").endswith("is out: " + where)
+            assert (link in body(app)) is home and ("an answer" in body(app)) is not home
+            app.go_home()
+            click(app, link)
 
 
 def test_new_game_data_doesnt_cover_an_answer(app, upd):
