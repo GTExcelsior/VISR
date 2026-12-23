@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE))
 from windows_start import READY, stop  # noqa: E402
 
 GAME, OTHER = "Path of Exile 2", "Some other program"
+SWITCHER = "Task Switching"  # the title of Windows' own Alt+Tab window
 OTHER_APP = ("import tkinter as t; r = t.Tk(); r.title({!r}); r.geometry('500x300+60+60'); r.mainloop()"
              .format(OTHER))
 VK = {"f2": 0x71, "f4": 0x73, "alt": 0xA4, "tab": 0x09, "enter": 0x0D}
@@ -123,6 +124,15 @@ class Desktop:
         for vk in reversed(vks):
             self.vw._key_event(vk, up=True)
             time.sleep(0.05)
+
+    def alt_tab(self):
+        """Alt+Tab. A busy machine can open the switcher after Alt was let go and then leaves it open,
+        in front of everything. Enter picks the window it marked, the one Alt+Tab goes to."""
+        before = self.front()
+        self.press("alt", "tab")
+        if not wait_for(lambda: self.front() not in (before, SWITCHER), 3) and self.front() == SWITCHER:
+            print("note: Windows left its Alt+Tab window open, pressing Enter", flush=True)
+            self.press("enter")
 
 
 def setup_button(d, hwnd):
@@ -230,7 +240,7 @@ def main(argv: list) -> int:
         to_game()
         check(wait_for(lambda: d.visible("VISR"), 5), "VISR shows with the game")
         time.sleep(1)  # VISR looks at what's in front four times a second
-        d.press("alt", "tab")
+        d.alt_tab()
         check(wait_for(lambda: d.front() == OTHER, 5), "Alt+Tab skips VISR")
         check(wait_for(lambda: not d.visible("VISR"), 5), "VISR hides while another program is in front")
         n = len(prompts())
