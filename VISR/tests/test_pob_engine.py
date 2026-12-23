@@ -247,3 +247,31 @@ def test_engine_gear_report(engine):
     lines = pe.contribution_lines(rep)
     assert set(lines) == set(slots)
     assert all(isinstance(v, str) and v.endswith(".") for v in lines.values())
+
+
+def test_saved_rolls_match_pob(engine):
+    """visr_core works out "{range:0.42}+(60-79) to maximum Life" itself; PoB must show the same value."""
+    import re
+    import visr_core as core
+    out = engine._call(lambda: engine.lua.execute("""
+        local r = {}
+        for _, pool in ipairs({ "Item", "Jewel", "Desecrated" }) do
+            for _, mod in pairs(data.itemMods[pool]) do
+                for _, line in ipairs(mod) do
+                    if line:find("%(%-?[%d.]+%-") then
+                        for _, at in ipairs({ 0, 0.421053, 1 }) do
+                            table.insert(r, line .. "\\t" .. at .. "\\t" .. itemLib.applyRange(line, at))
+                        end
+                    end
+                end
+            end
+        end
+        return table.concat(r, "\\n")"""), timeout=30)
+    rows = [l.split("\t") for l in out.split("\n")]
+    assert len(rows) > 5000
+    num = re.compile(r"\d+\.?\d*")
+    for line, at, shown in rows:
+        ours = core._roll(line, float(at))
+        assert num.sub("#", ours) == num.sub("#", shown), line
+        for a, b in zip(num.findall(ours), num.findall(shown)):     # PoB rounds a few to 1/60 or 1/30
+            assert abs(float(a) - float(b)) <= 0.1001, (line, at, ours, shown)

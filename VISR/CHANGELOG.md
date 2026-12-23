@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.
+- **Mods with two lines get their real tier.** On equipped gear, a mod such as `77% increased Physical Damage` with `+192 to Accuracy Rating` was rated as two weak mods. It's now recognised as one mod, here the best tier. Fractured and desecrated mods on equipped gear get a tier too.
+
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
 - **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.

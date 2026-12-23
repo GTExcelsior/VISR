@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -784,6 +785,111 @@ def _pob_skill_groups(root) -> list[dict]:
     return groups
 
 
+# ---- item text in a PoB save
+# PoB2 0.27 saves imported gear with tags and unrolled values: "{tags:life}{prefix}{range:0.42}+(60-79)
+# to maximum Life" is +68. Older saves have the plain line; both can be in one save.
+_POB_TAG_RE = re.compile(r"\{(\w+)(?::([^}]*))?\}")
+_POB_RANGE_RE = re.compile(r"([+-]?)\((-?\d+\.?\d*)-(-?\d+\.?\d*)\)")
+# Values that PoB shows with decimals even when the range has none: to 0.1 and to 0.01.
+_POB_TENTHS_RE = re.compile(r"\) (?:Life per second|Guard for|Life Regen)|\)% of (?:their )?maximum Life per second", re.I)
+_POB_HUNDREDTHS_RE = re.compile(r"Leech(?:es)? \(|Leeched as|\)% to .*Critical Hit Chance|Critical Hit Chance equal"
+                                r"|charges per Second|\) seconds|Thorns damage equal|Lose \(|Life per Poison")
+_POB_FLIP = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
+_POB_FLAGS = ("fractured", "desecrated", "crafted", "rune")
+_POB_DROP = ("Unique ID", "Crafted", "Prefix", "Suffix", "Variant", "Version", "Base Variant", "Base Type Id",
+             "Selected ", "Has Alt Variant", "Allow Duplicate Variants")  # PoB's own bookkeeping
+_POB_CATALYSTS = {"Flesh": ("life",), "Neural": ("mana",), "Carapace": ("defences", "armour", "evasion", "energy_shield"),
+                  "Uul-Netol's": ("physical",), "Xoph's": ("fire",), "Tul's": ("cold",), "Esh's": ("lightning",),
+                  "Chayula's": ("chaos",), "Reaver": ("attack",), "Sibilant": ("caster",), "Skittering": ("speed",),
+                  "Adaptive": ("attribute",), "Necrotic": ("minion",)}
+
+
+def _roll(line: str, rng: float, scale: float = 1.0) -> str:
+    """The line with each (min-max) replaced by the value at rng (0 to 1), rounded as PoB shows it."""
+    fine = 2 if _POB_HUNDREDTHS_RE.search(line) else 1 if _POB_TENTHS_RE.search(line) else 0
+
+    def value(m: re.Match) -> str:
+        sign, lo, hi = m.groups()
+        places = max(fine, *(len(x.partition(".")[2]) for x in (lo, hi)))
+        v = float(lo) + rng * (float(hi) - float(lo))
+        for by in (1.0, scale):  # a corrupted unique's scaling applies to the rounded roll
+            v = math.copysign(math.floor(abs(v * by) * 10 ** places + 0.5 + 1e-9) / 10 ** places, v)
+        v = -v if sign == "-" else v
+        return ("+" if sign == "+" and v > 0 else "") + f"{v:.10g}"
+
+    line = _POB_RANGE_RE.sub(value, line)
+    return re.sub(r"-(\d+\.?\d*%) (increased|reduced|more|less)\b", lambda m: f"{m[1]} {_POB_FLIP[m[2]]}", line)
+
+
+def parse_pob_item(text: str) -> dict | None:
+    """A PoB save's item: {"head": header lines, "mods": [{line, tags, implicit}], "tail": lines like
+    Corrupted, "affixes": [mod ids]}, with rolled values and only the chosen variant. None for text
+    that isn't in PoB's own format (a copy from the game)."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    start = next((i for i, l in enumerate(lines) if l.startswith("Implicits:")), None)
+    if start is None:
+        return None
+    chosen: dict[str, set[str]] = {}
+    for l in lines[:start]:
+        m = re.match(r"Selected (?:Alt )?(Variant Group|Variant|Version|Base Variant)[^:]*: (\S+)", l)
+        if m:
+            chosen.setdefault(m[1], set()).add(m[2])
+
+    def shown(tags: dict[str, str]) -> bool:
+        """Does this line apply to the chosen variant? (PoB's CheckModLineVariant)"""
+        ids = {k: re.findall(r"\d+", tags[k]) for k in ("variant", "version", "base", "group") if k in tags}
+        if "disabled" in tags:
+            return False
+        for k, name in (("version", "Version"), ("base", "Base Variant")):
+            if k in ids and not chosen.get(name, set()) & set(ids[k]):
+                return False
+        if "group" in ids:
+            return any(f"{g}={v}" in chosen.get("Variant Group", ()) for g in ids["group"] for v in ids.get("variant", ()))
+        return "variant" not in ids or bool(chosen.get("Variant", set()) & set(ids["variant"]))
+
+    out: dict = {"head": [], "mods": [], "tail": [], "affixes": []}
+    for l in lines[:start]:
+        tags, bare = dict(_POB_TAG_RE.findall(l)), _POB_TAG_RE.sub("", l)
+        if bare.startswith(("Prefix: ", "Suffix: ")):
+            if bare[8:] != "None":
+                out["affixes"].append(bare[8:])
+        elif shown(tags) and not (":" in bare and bare.startswith(_POB_DROP)):
+            out["head"].append(bare)
+    implicits, last = _int(lines[start].split(":", 1)[1]), None
+    for i, l in enumerate(lines[start + 1:]):
+        if l in ("Corrupted", "Twice Corrupted", "Mirrored", "Sanctified"):
+            out["tail"].append(l)
+            continue
+        tags, bare = dict(_POB_TAG_RE.findall(l)), _POB_TAG_RE.sub("", l)
+        rng = tags.get("range") or (last if not tags else None)  # a mod's second line has no tags of its own
+        last = tags.get("range")
+        if rng and shown(tags):
+            try:
+                bare = _roll(bare, float(rng), float(tags.get("corruptedRange") or 1))
+            except ValueError:
+                pass
+        if bare and shown(tags):
+            out["mods"].append({"line": bare, "tags": tags, "implicit": i < implicits})
+    return out
+
+
+def pob_item_text(text: str) -> str:
+    """An equipped item as text for Claude: the values you have, without PoB's bookkeeping."""
+    it = parse_pob_item(text)
+    if not it:
+        return text
+    head = dict(l.split(": ", 1) for l in it["head"] if ": " in l)
+    boosted = set(_POB_CATALYSTS.get(head.get("Catalyst", ""), ()))
+    mods = []
+    for m in it["mods"]:
+        line = m["line"] + "".join(f" ({f})" for f in _POB_FLAGS if f in m["tags"])
+        if boosted & set((m["tags"].get("tags") or "").split(",")) and "unscalable" not in m["tags"]:
+            line += f" (+{head.get('CatalystQuality', '20')}% from its catalyst)"
+        mods.append(line)
+    n = sum(m["implicit"] for m in it["mods"])
+    return "\n".join(it["head"] + [f"Implicits: {n}"] + mods + it["tail"])
+
+
 def pob_age_text(pob: dict, now: float | None = None) -> str:
     mins = int(((now or time.time()) - pob["mtime"]) // 60)
     if mins < 1:
@@ -1467,7 +1573,7 @@ def build_prompt(item_text: str, character_md: str, pob: dict | None = None,
         parts.append("## Currently equipped (from the Path of Building import)")
         for slot, text in pob["slots"]:
             parts.append(f"### Equipped {slot}")
-            parts.append(text)
+            parts.append(pob_item_text(text))
     else:
         parts.append("## Currently equipped")
         parts.append("(Unknown: no Path of Building save was found. Judge against the character "

@@ -43,7 +43,7 @@ sequenceDiagram
 
    **What next?** (`plan_rules.md`) gets the same character sections without an item, plus "Your gear, slot by slot":
    - for each equipped item, what PoB says it adds (`visr_gear_report` in `visr_pob.lua`: the build vs that slot holding a plain copy of the base),
-   - its mod tiers matched from plain text by value range (`plain_mod_tiers`, since PoB saves have no prefix/suffix markers),
+   - its mod tiers (`plain_mod_tiers`): PoB2 0.27 saves name each mod; for plain lines from older saves, the mod whose roll ranges hold the values,
    - better bases, and the skills list,
    - orb prices and the playbook.
 

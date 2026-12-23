@@ -141,3 +141,111 @@ def test_flask_charm_jewel_and_extras():
     assert "## Vaal Orb enchantments that can appear on this base" in craft
     assert "## Desecrated mods this base can get" in craft
     assert IT["corrupted_mods"] and IT["desecrated_mods"] and IT["flask_mods"] and IT["charm_mods"]
+
+
+# Equipped items exactly as PoB2 saves them, made with its own importer (release 0.27).
+SAVED_RING = """Rarity: RARE
+Beast Spiral
+Gold Ring
+Unique ID: r1
+Crafted: true
+Prefix: {range:1,0}AddedLightningDamage6
+Prefix: {range:0.421}IncreasedLife5
+Prefix: None
+Suffix: {fractured}{range:0.75}ColdResist7
+Suffix: None
+Suffix: None
+Catalyst: Flesh
+CatalystQuality: 20
+Item Level: 80
+LevelReq: 40
+Implicits: 1
+{tags:drop}{range:0.666667}(6-15)% increased Rarity of Items found
+{tags:cold_resistance,elemental_resistance,elemental,cold,resistance}{suffix}{fractured}{range:0.75}+(36-40)% to Cold Resistance
+{tags:elemental_damage,damage,elemental,lightning,attack}{prefix}Adds 2 to 33 Lightning damage to Attacks
+{tags:resource,life}{prefix}{range:0.421053}+(60-79) to maximum Life
+{tags:chaos_resistance,cold_resistance,resistance}{suffix}{desecrated}{custom}{range:1}+(13-17)% to Cold and Chaos Resistances
+"""
+SAVED_AXE = """Rarity: RARE
+Dread Edge
+Dread Hatchet
+Unique ID: w1
+Crafted: true
+Prefix: {range:0.5,0.68}LocalIncreasedPhysicalDamagePercentAndAccuracyRating8
+Prefix: None
+Suffix: None
+Item Level: 82
+Quality: 0
+Sockets: S
+Rune: Iron Rune
+LevelReq: 61
+Implicits: 2
+{enchant}{rune}16% increased Physical Damage
+{enchant}{rune}Bonded: 20% increased effect of Fully Broken Armour
+{tags:physical_damage,damage,physical,attack}{prefix}{range:0.5}(75-79)% increased Physical Damage
+{tags:physical_damage,damage,physical,attack}{prefix}{range:0.68}+(175-200) to Accuracy Rating
+Corrupted
+"""
+
+
+def test_saved_item_shows_the_real_values():
+    ring = core.pob_item_text(SAVED_RING)
+    assert ring == """Rarity: RARE
+Beast Spiral
+Gold Ring
+Catalyst: Flesh
+CatalystQuality: 20
+Item Level: 80
+LevelReq: 40
+Implicits: 1
+12% increased Rarity of Items found
++39% to Cold Resistance (fractured)
+Adds 2 to 33 Lightning damage to Attacks
++68 to maximum Life (+20% from its catalyst)
++17% to Cold and Chaos Resistances (desecrated)"""
+    prompt = core.build_prompt(RARE_GLOVES, "", {"slots": [("Ring 1", SAVED_RING)], "stats": {}, "level": 80, "class": "",
+                                                 "ascendancy": "", "name": "", "res_penalty": 0, "mtime": 0})
+    assert "+68 to maximum Life" in prompt and "{range" not in prompt and "(60-79)" not in prompt
+    axe = core.pob_item_text(SAVED_AXE)
+    assert "77% increased Physical Damage\n+192 to Accuracy Rating\nCorrupted" in axe and "16% increased Physical Damage (rune)" in axe
+    assert core.pob_item_text(RARE_GLOVES) == RARE_GLOVES        # a copy from the game stays as it is
+
+
+def test_saved_unique_shows_the_chosen_variant():
+    text = """Rarity: UNIQUE
+The Anvil
+Bloodstone Amulet
+Variant: Pre 0.2.0
+Variant: Current
+Selected Variant: 2
+Implicits: 1
+{tags:resource,life}{range:0.5}+(30-40) to maximum Life
+{tags:speed}10% reduced Movement Speed
+{variant:1}20% increased Block chance
+{variant:2}25% increased Block chance
+{tags:block}{variant:1}{range:0.5}+(3-5)% to maximum Block chance
+{tags:block}{variant:2}{range:0.5}+(5-10)% to maximum Block chance
+"""
+    assert core.pob_item_text(text).splitlines()[3:] == [
+        "Implicits: 1", "+35 to maximum Life", "10% reduced Movement Speed", "25% increased Block chance",
+        "+8% to maximum Block chance"]
+
+
+def test_saved_item_tiers():
+    ring = vi.plain_mod_tiers(SAVED_RING, DATA)
+    assert [l.split(";")[0] for l in ring] == [
+        "+39% to Cold Resistance: suffix tier 2 of 8", "Adds 2 to 33 Lightning damage to Attacks: prefix tier 4 of 9",
+        "+68 to maximum Life: prefix tier 4 of 8",
+        "+17% to Cold and Chaos Resistances: suffix tier 1 of 1 (top tier)"]
+    # one mod with two lines, not two weak mods; the rune's line isn't a mod
+    both = ["77% increased Physical Damage / +192 to Accuracy Rating: prefix tier 1 of 8 (top tier)"]
+    assert vi.plain_mod_tiers(SAVED_AXE, DATA) == both
+    # the same items in an older save: plain lines
+    old = "Rarity: RARE\nDread Edge\nDread Hatchet\nItem Level: 82\nImplicits: 0\n77% increased Physical Damage\n+192 to Accuracy Rating\n"
+    assert vi.plain_mod_tiers(old, DATA) == both
+    old = "Rarity: RARE\nBeast Spiral\nGold Ring\nImplicits: 0\n{fractured}+39% to Cold Resistance\n+68 to maximum Life\n"
+    assert [l.split(";")[0] for l in vi.plain_mod_tiers(old, DATA)] == [
+        "+39% to Cold Resistance: suffix tier 2 of 8", "+68 to maximum Life: prefix tier 4 of 8"]
+    # 5% light radius only comes with accuracy, so 257 is that mod's accuracy plus another's: no tier
+    old = "Rarity: RARE\nX\nDread Hatchet\nImplicits: 0\n+257 to Accuracy Rating\n5% increased Light Radius\n"
+    assert vi.plain_mod_tiers(old, DATA) == []

@@ -552,32 +552,66 @@ def _fits(template: str, line: str) -> bool:
     return all(min(lo, hi) - 1e-6 <= v <= max(lo, hi) + 1e-6 for v, (lo, hi) in zip(got, want))
 
 
+def _take(mod: dict, lines: list[dict]) -> list[dict] | None:
+    """The item's lines this mod made (each value inside its roll ranges), or None."""
+    got: list[dict] = []
+    for t in mod["text"]:
+        hit = next((l for l in lines if l not in got and _fits(t, l["line"])), None)
+        if hit is None:
+            return None
+        got.append(hit)
+    return got
+
+
+def _saved_affixes(item: dict, pools: list[dict]) -> list[tuple[dict, dict, list[dict]]]:
+    """Which mod made which of a saved item's lines, in the item's order: [(mod, its pool, its lines)].
+    pools: the base's random mods and the desecrated ones."""
+    rest = [dict(m, n=i) for i, m in enumerate(item["mods"])
+            if not m["implicit"] and not {"rune", "enchant"} & m["tags"].keys()]
+    found = []
+
+    def claim(mod: dict, pool: dict, got: list[dict]) -> None:
+        found.append((mod, pool, got))
+        rest[:] = [l for l in rest if l not in got]
+
+    for mid in item["affixes"]:  # PoB2 0.27 saves name the mods
+        pool = next((p for p in pools if mid in p), None)
+        if pool:  # no line of its own: PoB added it to another mod's
+            claim(pool[mid], pool, _take(pool[mid], rest) or [{"line": _txt(pool[mid]), "n": 99}])
+    if item["affixes"]:
+        rest = [l for l in rest if "custom" in l["tags"]]  # the ones PoB had no name for
+    # Without names, go by the values. Mods with several lines first: apart, their lines look like weak single mods.
+    for pool in reversed(pools):
+        for mod in sorted(pool.values(), key=lambda m: (-len(m["text"]), -m["level"])):
+            got = _take(mod, [l for l in rest if (pool is pools[0] or "desecrated" in l["tags"])
+                              and (mod["type"].lower() in l["tags"] or not {"prefix", "suffix"} & l["tags"].keys())])
+            if got:
+                claim(mod, pool, got)
+    # A line that no mod fits is part of a mod with several lines, whose other lines were added to other mods'
+    # equal ones: those totals have no tier of their own.
+    for left in rest:
+        parts = [_template_regex(t) for pool in pools for m in pool.values() if len(m["text"]) > 1
+                 and any(_template_regex(t).match(left["line"]) for t in m["text"]) for t in m["text"]]
+        found = [f for f in found if len(f[2]) > 1 or not any(p.match(f[2][0]["line"]) for p in parts)]
+    return sorted(found, key=lambda f: f[2][0]["n"])
+
+
 def plain_mod_tiers(item_text: str, data: dict | None, reach_ilvl: int | None = None) -> list[str]:
-    """Tiers of an item's explicit mods from its plain text (PoB saves have no prefix/suffix
-    markers): each single-line mod is matched to the tier whose roll range holds its value."""
+    """Tiers of a saved item's explicit mods. PoB2 0.27 saves name each mod; in older ones the mod is
+    the one whose roll ranges hold the line's values."""
     it = items_data(data)
     if not it:
         return []
     h = core.parse_item_header(item_text)
     name = find_base(h, it)
-    if not name or h["rarity"] not in ("Rare", "Magic", "RARE", "MAGIC"):
+    item = core.parse_pob_item(item_text)
+    if not name or not item or h["rarity"] not in ("Rare", "Magic", "RARE", "MAGIC"):
         return []
     tags = base_tags(it["bases"][name])
-    pool = {mid: m for mid, m in mod_pool(it["bases"][name], it).items() if len(m["text"]) == 1 and can_roll(m, tags)}
-    lines, implicits, out = [l.strip() for l in item_text.splitlines()], 0, []
-    body: list[str] = []
-    for i, line in enumerate(lines):
-        if line.startswith("Implicits:"):
-            implicits = core._int(line.split(":", 1)[1], 0)
-            body = lines[i + 1:]
-            break
-    for line in body[implicits:]:
-        if not line or line.startswith(("{", "<")) or ":" in line.split(" ")[0]:
-            continue
-        hits = [m for m in pool.values() if _fits(m["text"][0], line)]
-        if not hits:
-            continue
-        mod = max(hits, key=lambda m: m["level"])
+    pools = [{mid: m for mid, m in pool.items() if can_roll(m, tags)}
+             for pool in (mod_pool(it["bases"][name], it), it.get("desecrated_mods") or {})]
+    out = []
+    for mod, pool, lines in _saved_affixes(item, pools):
         ladder = tier_ladder(mod, tags, pool)
         rank = next((i for i, m in enumerate(ladder) if m is mod), 0) + 1
         best = f"; best {_txt(ladder[0])} (item level {ladder[0]['level']})" if rank > 1 else " (top tier)"
@@ -587,7 +621,7 @@ def plain_mod_tiers(item_text: str, data: dict | None, reach_ilvl: int | None = 
                 best += f"; already the best that drops at item level {reach_ilvl}"
             elif now is not None and now is not ladder[0]:
                 best += f"; best you can find now (item level {reach_ilvl}): {_txt(now)}"
-        out.append(f"{line}: {mod['type'].lower()} tier {rank} of {len(ladder)}{best}")
+        out.append(f"{' / '.join(l['line'] for l in lines)}: {mod['type'].lower()} tier {rank} of {len(ladder)}{best}")
     return out
 
 
