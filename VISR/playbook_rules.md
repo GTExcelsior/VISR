@@ -1,7 +1,7 @@
 # VISR playbook: Path of Exile 2 1.0 (Conquerors of Wraeclast)
 
 Short game knowledge that VISR adds to item checks, crafting plans and What next?. Checked against
-1.0 sources (listed at the end) on 2026-12-15, patch notes up to 1.0.0c Hotfix 5 on 2026-12-23. Prices are not here: VISR sends live poe.ninja
+1.0 sources (listed at the end) on 2026-12-15, patch notes up to 1.0.1 on 2026-12-23. Prices are not here: VISR sends live poe.ninja
 prices separately. Keep it short; every line costs tokens.
 
 ## Benchmarks
@@ -27,6 +27,7 @@ prices separately. Keep it short; every line costs tokens.
 - Fully Broken Armour: 25% increased physical damage taken, for 15 seconds.
 - Critical hit chance on weapons is now a % increase of that weapon's own chance. It can roll on gloves, no longer on jewels; critical damage can't roll on gloves.
 - Added fire, cold and lightning damage: the top tiers no longer roll on quivers.
+- 1.0.1: increased fire, cold, lightning and chaos damage on rings rolls higher (tiers up to 28%) and about 50% more often. Increased spell damage on amulets rolls higher in every tier. A Divine Orb updates an older item.
 - Up to 6 charm slots. Jewels that affect a radius reach 30% less far.
 
 ## Economy notes
@@ -36,6 +37,6 @@ prices separately. Keep it short; every line costs tokens.
 
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
-- GGG's patch notes, pathofexile2.com/community, read 2026-12-23: 1.0.0 (post 683, 2026-12-07) for "Changed in 1.0"; 1.0.0c (post 12865) for the Sanguar names.
+- GGG's patch notes, pathofexile2.com/community, read 2026-12-23: 1.0.0 (post 683, 2026-12-07) for "Changed in 1.0"; 1.0.0c (post 12865) for the Sanguar names; 1.0.1 (post 24252, 2026-12-23).
 - poe2wiki.net Solo Self Found Guide (2026-12-22) and its Reddit thread (loopuleasa, 2026-12-17): standard order.
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.
