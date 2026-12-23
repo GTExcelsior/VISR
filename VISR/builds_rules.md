@@ -10,7 +10,8 @@ under 130 words, and nothing that is only a guess.
 Applies: Master at Arms | Eviscerate
 As of: 2026-12-18
 - The sword carries the build: physical damage first, then + to Level of Attack or Melee Skills; resistances and life elsewhere. Playable from level 41.
-- Greentusk with Engage is the core: Engage from the off hand leaves the Parried debuff that Eviscerate feeds on. Don't replace Greentusk on raw DPS alone.
+- Greentusk with Engage is the core: in the off hand Engage applies the Parried debuff that Eviscerate feeds on; in the main hand hits keep that debuff. Never replace it on DPS alone, and a second one isn't a duplicate.
+- Reported on Dec 18: a bug gives both effects from the main hand alone, so top players hold Palm of the Dreamer in the off hand for now.
 - Maps: two two-handed swords with Giant's Blood, worth it when both have + skill levels; Chernobog's Pillar in the off hand (block chance becomes fire damage) is the cheap version.
 - Giant's Blood triples martial weapon attribute requirements and halves the life from Strength: check both before a swap.
 Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 16; Mobalytics, Dec 18; Drelvak, Dec 20, 2026); PoB 2 item and tree data.
@@ -41,14 +42,24 @@ As of: 2026-12-20
 - With stun supports, every Heavy Stun releases the sand disks that clear packs, so don't trade stun away without a reason.
 Source: mgn.gg/poe2/duelist-builds-for-1-0 (Drelvak, Dec 20; P4wnyhof, Dec 16, 2026).
 
+## Squire Knight
+Applies: Knight | Summon Squire
+As of: 2026-12-18
+- The Squire (Esteemed Mentor) wears armour and a melee weapon of his own, so a good melee weapon that you can't use may still be an upgrade for him.
+- Give him one weapon: with two he fights badly, which players call a bug.
+- In the most played version on top of the ladder he holds Sunder and does the killing, while the Knight stacks Strength for Giant's Blood. That keystone halves the life from Strength: check life before a swap.
+- He runs into danger on some bosses, so the Knight's own life and resistances still decide the fight.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (Zizaran, Dec 15; Mobalytics, Dec 18, 2026); PoB 2 tree data.
+
 ## Slam Titan
 Applies: Titan | Sunder, Earthshatter, Forge Hammer, Earthquake
-As of: 2026-12-17
+As of: 2026-12-20
 - As much physical damage on the mace as possible, then + to Level of Attack Skills. A Perfect Essence of Battle gives it: fill all six mods first, since it replaces a suffix.
 - Two one-handed maces of about 250 DPS each killed the Arbiter of Divinity on day one.
 - Aftershock chance multiplies slam damage and can pass 100% in 1.0, so value it. Hrimnor's Hymn is a strong levelling mace for it.
+- No unique is needed: rare maces do it. Forge Hammer's aftershocks did many times the intended damage until 1.0.0b (Dec 14), so older videos show too much.
 - Crown Mace's Aftershock implicit was tested as doing nothing, with no fix in the notes up to 1.0.0c Hotfix 5.
-Source: mgn.gg/poe2/warrior-builds-for-1-0 (Dec 12 to 17, 2026); 1.0.0 patch notes (Surpassing Aftershock chance).
+Source: mgn.gg/poe2/warrior-builds-for-1-0 and meta-movers (Carnarius, Dec 15; read Dec 23, 2026); GGG's 1.0.0 notes (Surpassing Aftershock chance) and 1.0.0b (pathofexile2.com/community/post/8442).
 
 ## Shield Wall Warrior
 Applies: Warbringer, Smith of Kitava, Titan | Shield Wall
@@ -172,6 +183,16 @@ As of: 2026-12-13
 - The level of its Radiance comes from the item level it dropped at, so a low one stays weak. Compare item levels before swapping one.
 - Wand: damage gained as extra. Rings and amulet count for more on a Ritualist with Mystic Attunement. Withered now raises all damage over time, ignite included.
 Source: mgn.gg/poe2/huntress-builds-for-1-0 (KallTorak), Dec 13, 2026; 1.0.0 patch notes (Withered).
+
+## Companion Spirit Walker
+Applies: Spirit Walker | Wild Protector, Tame Beast, Companion: {0}
+As of: 2026-12-16
+- The Mórrigan's Balance gives companions 60% of the main hand weapon's damage as added attack damage: the highest weapon damage helps the beasts too, so rate it above skill levels and cast stats.
+- 1.0 made this weaker: Mighty Silverfist, Zekoa and Quadrilla Sergeant have 15% base critical chance when tamed (was 25%) and no extra critical damage. Older videos show too much.
+- The Wild Protector doesn't take the companion slot, so a tamed beast fights beside it.
+- Sylvan's Effigy (sceptre, level 62) allows any number of different companions; more companions need more Spirit.
+- Before the Wild Protector, players levelled with Explosive Spear.
+Source: mgn.gg/poe2/huntress-builds-for-1-0 (Jrad, Dec 13; poe.ninja, Dec 16, 2026); GGG's 1.0.0 notes (pathofexile2.com/community/post/683); PoB 2 item and tree data.
 
 ## Totem Druid
 Applies: Shaman, Oracle | Ancestral Warrior Totem, Bonestorm

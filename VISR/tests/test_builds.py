@@ -60,6 +60,19 @@ def test_the_build_is_matched_by_ascendancy_and_skill():
     assert title(save("Master at Arms", *both, main=1)) == "Perforate bleed Master at Arms"
     # a skill that isn't the main one still finds the build
     assert title(save("Titan", group("Infernal Cry"), group("Sunder"))) == "Slam Titan"
+    assert title(save("Spirit Walker", group("Explosive Spear"), group("Wild Protector"))) == "Companion Spirit Walker"
+    # a Knight who swings himself gets the sword notes, one whose Squire does the work gets the Squire's
+    assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=2)) == "Charged Slash Duelist"
+    assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=1)) == "Squire Knight"
+
+
+def test_keystones_named_in_the_rules_exist():
+    """An unofficial copy of the 1.0 notes had one of them wrong."""
+    nodes = {n[0] for n in DATA["tree"]["nodes"].values()}
+    root = Path(builds.__file__).parent
+    named = {(f.name, k) for f in root.glob("*_rules.md")
+             for k in re.findall(r"\bthe ((?:[A-Z][\w']+ ?)+) keystone\b", f.read_text(encoding="utf-8"))}
+    assert named and not [n for n in named if n[1].strip() not in nodes]
 
 
 def test_no_notes_rather_than_the_wrong_ones():
