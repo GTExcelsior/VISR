@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Jewel crafting with liquid emotions.** Press F3 on a jewel and Claude now knows the exact mod each emotion adds to it, such as *Concentrated Liquid Fear* for critical damage.
+- **Diamonds and Time-Lost jewels are recognised.** VISR had no facts about them, and took a Magic Time-Lost Ruby for a plain Ruby. Claude now gets the mods they can roll, and whether each counts for small or notable passives in the radius.
 - **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.
 - **Mods with two lines get their real tier.** On equipped gear, a mod such as `77% increased Physical Damage` with `+192 to Accuracy Rating` was rated as two weak mods. It's now recognised as one mod, here the best tier. Fractured and desecrated mods on equipped gear get a tier too.
 - **Open mod slots are counted right on bases that change them.** A Dusk Ring says `+1 Prefix Modifier allowed` and `-1 Suffix Modifier allowed`, but VISR counted three of each as on any Rare. It now follows such lines on rings, amulets and runes, and knows that a Rare jewel holds two of each.

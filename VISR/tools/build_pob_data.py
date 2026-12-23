@@ -170,6 +170,9 @@ def parse_mods(mod_lua: Path, spawnable_only: bool = True,
         e = _mod_entry(body)
         if not e:
             continue
+        node = re.search(r"nodeType = ([12])", body)  # Time-Lost jewels; PoB adds this when it loads them
+        if node and e["text"] and re.search("JewelRadius|AbyssModRadiusJewel", mid):
+            e["text"][0] = f"{('Small', 'Notable')[int(node.group(1)) - 1]} Passive Skills in Radius also grant {e['text'][0]}"
         if spawnable_only:
             if e["type"] not in types or not any(v > 0 for _k, v in e["weights"]):
                 continue
@@ -193,8 +196,8 @@ def parse_bases(bases_dir: Path) -> dict[str, dict]:
                 continue
             tags = re.search(r"^\ttags = \{([^}]*)\}", b, re.M)
             tag_list = re.findall(r"(\w+) = true", tags.group(1)) if tags else []
-            if "not_for_sale" in tag_list or "demigods" in tag_list:
-                continue
+            if "demigods" in tag_list or "not_for_sale" in tag_list and (typ != "Jewel" or _bool(b, "hidden")):
+                continue  # Diamonds and Time-Lost jewels aren't sold by vendors, but they drop
             e = {"type": typ, "tags": sorted(t for t in tag_list if t != "default")}
             sub = _str(b, "subType", "\t")
             if sub:
@@ -237,6 +240,24 @@ def parse_essences(ess_lua: Path, all_mods: dict[str, dict]) -> list[dict]:
             slots[slot] = {"text": mod["text"] if mod else [mid], "type": (mod or {}).get("type", ""),
                            "level": (mod or {}).get("level", 0)}
         out.append({"name": name.group(1), "level": int(lvl.group(1)) if lvl else 0, "slots": slots})
+    return out
+
+
+def parse_emotions(emo_lua: Path, jewel_mods: dict[str, dict]) -> list[dict]:
+    """Liquid emotions: the mod each one adds to a Ruby, Emerald, Sapphire or Diamond ("radius": to a
+    Time-Lost one)."""
+    out = []
+    for line in emo_lua.read_text(encoding="utf-8").splitlines():
+        m = re.search(r'name = "([^"]+)", radiusJewel = (true|false), .*?mods = \{(.*)\}, \},?\s*$', line)
+        if not m:
+            continue
+        jewels = {}
+        for jewel, body in re.findall(r'\["(\w+)"\] = \{([^{}]*)\}', m.group(3)):
+            ids = [i for i in re.findall(r'\["(?:Prefix|Suffix)"\] = "([^"]+)"', body) if i in jewel_mods]
+            if ids:
+                jewels[jewel] = [{"type": jewel_mods[i]["type"], "text": jewel_mods[i]["text"]} for i in ids]
+        if jewels:
+            out.append({"name": m.group(1), "radius": m.group(2) == "true", "jewels": jewels})
     return out
 
 
@@ -389,6 +410,8 @@ def main(argv: list[str]) -> int:
                  "corrupted_mods": pool("ModCorrupted", ("Corrupted",)),
                  "desecrated_mods": pool("ModVeiled"),
                  "essences": parse_essences(data_dir / "Essence.lua", every) if (data_dir / "Essence.lua").exists() else [],
+                 "emotions": parse_emotions(data_dir / "LiquidEmotions.lua", parse_mods(data_dir / "ModJewel.lua", False))
+                 if (data_dir / "LiquidEmotions.lua").exists() and (data_dir / "ModJewel.lua").exists() else [],
                  "runes": parse_runes(data_dir / "ModRunes.lua") if (data_dir / "ModRunes.lua").exists() else []}
     try:
         commit = subprocess.run(["git", "-C", str(root), "log", "-1", "--format=%h %cs"],
@@ -401,7 +424,7 @@ def main(argv: list[str]) -> int:
     n_sup = sum(1 for g in gems.values() if g["support"])
     print(f"{out}: {len(gems)} gems ({n_sup} supports), {len(quests)} quest rewards, "
           f"{len(items.get('mods', {}))} mods, {len(items.get('bases', {}))} bases, "
-          f"{len(items.get('essences', []))} essences, {len(items.get('runes', []))} runes, "
+          f"{len(items.get('essences', []))} essences, {len(items.get('emotions', []))} liquid emotions, {len(items.get('runes', []))} runes, "
           f"{sum(len(items.get(k, {})) for k in ('flask_mods', 'charm_mods', 'jewel_mods'))} flask/charm/jewel mods, "
           f"{len(items.get('corrupted_mods', {}))} corruption mods, {len(items.get('desecrated_mods', {}))} "
           f"desecrated mods, tree {tree.get('version')} ({len(tree.get('nodes', {}))} nodes), from {commit}")

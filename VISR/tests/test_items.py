@@ -419,3 +419,34 @@ def test_base_from_a_pob_save():
     name = "Runeforged Kalguuran Forgehammer"
     assert vi.resolve_base(name, shown, IT)["weapon"]["AttackRateBase"] == 1.75
     assert vi.resolve_base(name, shown.replace("5.00", "10.00").replace("1.75", "1.45"), IT)["weapon"]["CritChanceBase"] == 10
+
+
+def test_diamonds_and_time_lost_jewels():
+    for base in ("Diamond", "Time-Lost Ruby", "Time-Lost Emerald", "Time-Lost Sapphire", "Time-Lost Diamond"):
+        assert IT["bases"][base]["type"] == "Jewel"
+        assert "slot(s); " in "\n".join(vi.item_sections(_rare(base, "PS", cls="Jewels"), DATA, "check", 80))
+    magic = {"class": "Jewels", "rarity": "Magic", "name": "Armoured Time-Lost Ruby of Rage", "base": ""}
+    assert vi.find_base(magic, IT) == "Time-Lost Ruby"
+    regen = next(m for m in IT["jewel_mods"].values() if m["text"] == [
+        "Notable Passive Skills in Radius also grant (3-5)% increased Life Regeneration rate"])
+    item = _rare("Time-Lost Ruby", "S", cls="Jewels").replace('"X"', f'"{regen["affix"]}"').replace(
+        "+1 to something new", "Notable Passive Skills in Radius also grant 4(3-5)% increased Life Regeneration rate")
+    assert "Tier 1 of 1" in "\n".join(vi.item_sections(item, DATA, "check", 80))
+    # each kind of jewel gets its own mods
+    radius, plain = (vi.base_tags(IT["bases"][b]) for b in ("Time-Lost Diamond", "Diamond"))
+    for tags, lost in ((radius, True), (plain, False)):
+        ids = [i for i, m in IT["jewel_mods"].items() if vi.can_roll(m, tags)]
+        assert len(ids) > 100 and all(i.startswith("JewelRadius") == lost for i in ids)
+
+
+def test_liquid_emotions_on_jewels():
+    def emotions(base, mode="craft"):
+        text = "\n".join(vi.item_sections(_rare(base, "PS", cls="Jewels"), DATA, mode, 80))
+        return text.partition("## Liquid emotions")[2]
+    ruby, lost = emotions("Ruby"), emotions("Time-Lost Ruby")
+    assert "on a Rare Ruby: one use removes a random mod" in ruby and "Ancient" not in ruby
+    assert "- Diluted Liquid Ire: (12-18)% increased Armour (Prefix)" in ruby
+    assert "- Potent Liquid Contempt: +1 Suffix Modifier allowed (Prefix), or +1 Prefix Modifier allowed (Suffix)" in ruby
+    assert all(l.startswith("- Ancient ") for l in lost.strip().splitlines()[1:]) and "Upgrades Radius to Large" in lost
+    assert "increased Evasion Rating" in emotions("Emerald") and "Maximum Chaos Resistance" in emotions("Diamond")
+    assert not emotions("Ruby", "check") and not emotions("Gold Ring")
