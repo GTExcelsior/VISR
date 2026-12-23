@@ -127,7 +127,9 @@ VISR lives in `GTExcelsior/VISR`, private until it's published. To make it publi
 ## Price feed
 The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) reads poe.ninja about once an hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to the `visr-data` branch, which holds one commit and is overwritten each time. VISR downloads it from there (`SHARED_PRICES_URL`) when **Use live market prices** is on, and never calls poe.ninja itself.
 
-GitHub delays or skips many scheduled runs, so the job is scheduled three times an hour and asks poe.ninja only when the published prices are at least 50 minutes old. The repository variable `VISR_LEAGUE` picks another league. Only runs on `main` publish; run it by hand on a branch to test the fetch.
+GitHub starts only a few of the scheduled runs, often 4 to 8 hours apart. So each run on `main` also starts the next one: its `next` job waits in the environment `price-timer` and then starts the workflow again. Waiting uses no machine. The schedule only gets this going again if it ever stops, and poe.ninja is asked only when the published prices are at least 45 minutes old.
+
+This needs one setting: **Settings → Environments → New environment**, name it `price-timer`, tick **Wait timer**, enter `50` and save. Without it the `next` job shows a warning and starts nothing, and prices update only on GitHub's schedule. To stop the hourly updates, disable the workflow under **Actions**. The repository variable `VISR_LEAGUE` picks another league. Only runs on `main` publish; run it by hand on a branch to test the fetch.
 
 **Your own feed.** In a public fork, set `prices_url` in `config.json` to the same address in your fork. A private fork can publish to a secret gist instead:
 1. Create a fine-grained GitHub token with only **Gists: read and write**. Add it as the Actions secret `VISR_GIST_TOKEN`.

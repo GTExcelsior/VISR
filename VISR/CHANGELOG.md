@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Market prices update about every hour.** GitHub skipped most of the scheduled updates, so prices were often 4 to 8 hours old. Each update now starts the next one. You don't need a new VISR version for this.
+
 ## 1.0.4 (2026-12-23)
 - **VISR knows what popular 1.0 builds want from their gear.** When your Path of Building save matches one of about 20 builds (for example Eviscerate Master at Arms, Ice Shot Deadeye, trap Infiltrator or minion Infernalist), item checks, crafting plans and **What next?** use what players of that build reported: which stats come first, which uniques hold it together, and what not to swap away. Your own build profile and Path of Building's numbers still come first. If your build isn't covered, nothing changes.
 - **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.
