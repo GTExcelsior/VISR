@@ -15,6 +15,7 @@ import logging
 import math
 import os
 import shutil
+import signal
 import subprocess
 import time
 import tkinter as tk
@@ -321,14 +322,20 @@ def start_hotkeys(on_key: Callable[[str, bool], None], combos: dict[str, Callabl
     global _listener
     from pynput import keyboard as kb
     combo_sets = {frozenset(p.strip().lower() for p in c.split("+")): cb for c, cb in combos.items()}
+    mods = {"ctrl", "alt", "shift", "super"}
     down: set[str] = set()
+    last: dict[str, float] = {}
 
     def press(key) -> None:
-        name = key_name(key)
+        name, now = key_name(key), time.monotonic()
+        repeat = now - last.get(name, 0.0) < 0.6 and name in down  # a held key arrives again every ~30 ms
+        last[name] = now
         down.add(name)
-        cb = combo_sets.get(frozenset(down))
-        if cb:
-            cb()
+        if not repeat:
+            # Other keys may be down too: you walk with one, or the release of "!" came as "1".
+            for combo, cb in combo_sets.items():
+                if name in combo and combo <= down and combo & mods == down & mods:
+                    cb()
         on_key(name, True)
 
     def release(key) -> None:
@@ -440,3 +447,18 @@ def wait_for_exit(pid: int, timeout_s: float) -> None:
 
 def subprocess_flags() -> int:
     return 0
+
+
+def child_options() -> dict:
+    """For Popen: a process group of its own, so kill_tree can stop what a wrapper script started too."""
+    return {"start_new_session": True}
+
+
+def kill_tree(proc) -> None:
+    """Stop a program started with child_options, along with the programs it started."""
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()

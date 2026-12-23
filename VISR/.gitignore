@@ -2,6 +2,7 @@
 character.md
 gear.json
 config.json
+config.broken*.json
 visr.log
 __pycache__/
 *.pyc
