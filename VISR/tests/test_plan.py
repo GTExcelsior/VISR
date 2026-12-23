@@ -1,4 +1,5 @@
 """"What next?": the plan prompt, equipped-item mod tiers and the gear report."""
+import re
 import sys
 from pathlib import Path
 
@@ -69,6 +70,26 @@ def test_plan_prompt_and_skills():
     assert "## Item to evaluate" not in prompt and prompt.rstrip().endswith("rank what to do next.")
     assert core.verdict_kind("NEXT STEPS") == "other" and core.MODES["plan"][0].name == "plan_rules.md"
     assert core.MODES["plan"][0].is_file()
+
+
+def test_emotion_prices_for_a_jewel():
+    """A jewel's crafting plan sees what each emotion for it costs, and only the ones that fit it."""
+    names = [e["name"] for e in DATA["items"]["emotions"]]
+    feed = {"unit": "divine", "rates": {"exalted": 300}, "league": "L", "updated": 0,
+            "prices": {n: {"v": (i + 1) / 100, "c": "Delirium"} for i, n in enumerate(names)}}
+
+    def listed(base):
+        jewel = (f"Item Class: Jewels\nRarity: Rare\nDoom Eye\n{base}\n--------\nItem Level: 80\n--------\n"
+                 '{ Prefix Modifier "Testing" (Tier: 1) }\n10% increased Testing\n')
+        facts = items.item_sections(jewel, DATA, "craft", 90)
+        line = [x for x in core.crafting_prices_section(feed, "\n".join(facts)) if x.startswith("- Liquid emotions")]
+        return re.findall(r"(?:^|, )([A-Z][A-Za-z ]+?) ([\d.]+)(?=,|$)", line[0].split(": ", 1)[1]) if line else []
+    ruby, lost = listed("Ruby"), listed("Time-Lost Ruby")
+    assert ruby and lost and not listed("Gold Ring")
+    assert not any(n.startswith("Ancient") for n, _v in ruby) and all(n.startswith("Ancient") for n, _v in lost)
+    for got in (ruby, lost):
+        assert [v for _n, v in got] == sorted((v for _n, v in got), key=float)
+        assert all(float(v) == 3 * (names.index(n) + 1) for n, v in got)      # its own price, in Exalted Orbs
 
 
 def test_crafting_prices_section():

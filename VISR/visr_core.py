@@ -1582,7 +1582,7 @@ def _ex_text(v: float) -> str:
 
 def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = True) -> list[str]:
     """What crafting currency costs right now, in Exalted Orbs: the basic orbs and omens, plus any
-    essence, rune or soul core named in the context (the item facts), and the Abyss bones and
+    essence, rune, soul core or liquid emotion named in the context (the item facts), and the Abyss bones and
     reforging materials for the slot named by the context's "Item Class:" line. Lets "cheapest first" use real prices instead of guesses."""
     prices = (feed or {}).get("prices") or {}
     if not prices:
@@ -1617,7 +1617,10 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
     m = re.search(r"^Item Class:\s*(.+)$", context, re.M)
     slot = craft_slot(m.group(1)) if m else None
     mats = listed(SLOT_MATERIALS.get(slot, ())) if slot else []
-    if not (orbs or om or ctx or mats):
+    # by whole name: "Liquid Envy" is also part of "Ancient Liquid Envy", which costs something else
+    named = set(re.findall(r"^- ([^:\n]*Liquid [^:\n]+):", context, re.M))
+    emo = listed(n for n in named if (prices.get(n) or {}).get("c") == "Delirium")
+    if not (orbs or om or ctx or mats or emo):
         return []
     lines = [f"## What crafting options cost now (poe.ninja, in Exalted Orbs; {_one_line(feed.get('league', ''))}"
              + f"; {price_age_text(feed)})",
@@ -1630,6 +1633,8 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
         lines.append("- For this item (cheapest first): " + "; ".join(ctx))
     if mats:
         lines.append("- Abyss bones and reforging materials for this slot (cheapest first): " + ", ".join(mats))
+    if emo:
+        lines.append("- Liquid emotions for this jewel (cheapest first): " + ", ".join(emo))
     return lines
 
 
