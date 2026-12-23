@@ -528,3 +528,27 @@ def test_notes_from_any_editor(tmp_path, monkeypatch):
     assert core.read_notes().startswith("R\u00e9 ")
     core.save_profile("# Build profile\nnew\n")                     # the old one is kept as it was
     assert (tmp_path / "character.previous.md").read_bytes() == b"R\xe9 \x81"
+
+
+# The shape of PoE2 1.0's log: no "You have entered", but a scene name after placeholders.
+SCENE_LOG = """2026/12/14 21:39:50 1 a [DEBUG Client 1] Generating level 2 area "G1_2" with seed 5
+2026/12/14 21:39:51 2 a [INFO Client 1] [SCENE] Set Source [(null)]
+2026/12/14 21:39:52 3 a [INFO Client 1] [SCENE] Set Source [Act 1]
+2026/12/14 21:39:53 4 a [INFO Client 1] [SCENE] Set Source [Clearfell]
+2026/12/14 21:50:00 5 a [INFO Client 1] [SCENE] Set Source [Act 1]
+2026/12/14 21:50:01 6 a [DEBUG Client 1] Generating level 4 area "G1_4" with seed 6
+2026/12/14 21:50:02 7 a [INFO Client 1] [SCENE] Set Source [(unknown)]
+"""
+
+
+def test_area_names_from_the_1_0_log(tmp_path):
+    log = tmp_path / "Client.txt"
+    log.write_text(SCENE_LOG, encoding="utf-8")
+    s = core.read_area_state(log)
+    assert (s["area_id"], s["area_name"], s["areas_seen"]) == ("G1_4", None, ["Clearfell"])  # still loading
+    log.write_text(SCENE_LOG + "2026/12/14 21:50:03 8 a [INFO Client 1] [SCENE] Set Source [The Grelwood]\n"
+                   "2026/12/14 21:50:09 9 a [INFO Client 1] #Troll: [INFO Client 1] [SCENE] Set Source [Nowhere]\n", encoding="utf-8")
+    s = core.read_area_state(log)
+    assert (s["area_name"], s["act"], s["areas_seen"]) == ("The Grelwood", 1, ["Clearfell", "The Grelwood"])
+    quests = [{"act": 1, "area": "Clearfell", "key": "k", "stat": "+10% to Cold Resistance", "options": None, "node": "1"}]
+    assert core.missing_quest_rewards(s, {"quests": {"k": False}, "tree": {}}, quests) == quests
