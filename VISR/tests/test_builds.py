@@ -75,6 +75,12 @@ def test_keystones_named_in_the_rules_exist():
     assert named and not [n for n in named if n[1].strip() not in nodes]
 
 
+def test_reshaping_a_gem_is_never_called_free():
+    """GGG's 1.0.0c notes (post 12865): reshaping a gem with added support sockets takes it back to 2."""
+    line = next(ln for ln in core.GEM_RULES_PATH.read_text(encoding="utf-8").splitlines() if "reshape a cut gem" in ln)
+    assert "goes back to 2" in line and "Jeweller's Orbs" in line
+
+
 def test_no_notes_rather_than_the_wrong_ones():
     assert builds.build_section(None) == []
     assert builds.build_section(save("Deadeye", group("Lightning Arrow"))) == []    # another Deadeye build
