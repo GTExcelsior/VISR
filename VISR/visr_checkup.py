@@ -372,7 +372,7 @@ def pick(found: list[Fix], per_kind: int = PER_KIND) -> list[Fix]:
 
 # --------------------------------------------------------------------------- what the player and Claude read
 Row = list  # one line of the page: (text, style, action or None) pieces, like the crafting panel's
-ENEMIES = (("normal", "Enemy"), ("boss", "Boss"), ("endgame", "Endgame boss"))
+ENEMIES = (("normal", "Enemy"), ("boss", "Boss"), ("endgame", "End boss"))
 ENDGAME_LEVEL = 65   # below this area level, an endgame boss is no concern yet
 
 
