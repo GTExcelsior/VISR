@@ -339,6 +339,46 @@ def test_level_and_sync(tmp_path):
 
 
 # --------------------------------------------------------------------------- price feed (offline)
+def test_price_feed_address_and_age(tmp_path):
+    import time
+    cfg = dict(core.DEFAULT_CONFIG)
+    own = "https://example.invalid/p.json"
+    assert core.price_feed_url(cfg) == ""                                          # off by default
+    assert core.price_feed_url(dict(cfg, live_prices=True)) == core.SHARED_PRICES_URL
+    assert core.price_feed_url(dict(cfg, prices_url=own)) == own                   # as before the switch existed
+    assert core.price_feed_url(dict(cfg, prices_url=own, live_prices=True)) == own
+    assert core.price_feed_url(dict(cfg, prices_url=own, live_prices=False)) == ""
+    assert core.price_status_line(cfg, {"prices": {}}) == ""
+
+    on, cache = dict(cfg, live_prices=True), tmp_path / "cache.json"
+
+    def feed(hours):
+        f = {"prices": {"Exalted Orb": {"v": 1, "c": "Currency"}, "Headhunter": {"v": 9, "c": "UniqueAccessories"}},
+             "unit": "exalted", "league": "Test", "updated": time.time() - hours * 3600 - 5}
+        cache.write_text(json.dumps(f), encoding="utf-8")
+        return f
+    assert "not downloaded" in core.price_status_line(on, None)
+    item = "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\n"
+    fresh, old = feed(0.5), feed(9)
+    assert core.price_status_line(on, fresh) == "+ Market prices: 30 min old (Test)."
+    assert core.price_status_line(on, old).startswith("> Market prices: 9 h old (Test). Treat them as rough")
+    for f, warned in ((fresh, False), (old, True)):
+        text = "\n".join(core.price_section(core.lookup_price(f, item), item, f))
+        craft = "\n".join(core.crafting_prices_section(f))
+        assert ("say how old it is" in text) is warned and ("say how old it is" in craft) is warned
+        assert ("9 h old" in text) is warned and "about 9 " in text
+    assert core.price_age_text({"updated": "?"}) == "of unknown age"
+
+    # just downloaded, but the feed itself is behind: look again after 10 minutes, not an hour
+    now = time.time()
+    assert not core.price_feed_stale(on, cache)
+    os.utime(cache, (now - 660, now - 660))
+    assert core.price_feed_stale(on, cache) and not core.price_feed_stale(cfg, cache)
+    feed(0.2)
+    os.utime(cache, (now - 660, now - 660))
+    assert not core.price_feed_stale(on, cache)
+
+
 def test_refresh_price_feed_offline(tmp_path, monkeypatch):
     import io
     served = {"body": json.dumps({"prices": {"Divine Orb": {"v": 1}}, "unit": "divine"}).encode()}

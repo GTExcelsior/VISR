@@ -16,7 +16,7 @@ Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude a
 | Your current area, act and level | The game's `Client.txt` log |
 | Earlier steps of a crafting session, or earlier follow-ups | VISR's memory of this session |
 | Items you marked with **I equipped this** | `swaps.json` |
-| Market prices for uniques and currency | Your own price feed, if set up |
+| Market prices for uniques and currency | The price list VISR downloads, if you turned prices on |
 | VISR's instructions to Claude | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `playbook_rules.md` |
 
 **Create build profile** sends the guide links and notes you typed into Setup, plus the skill list from your PoB save.
@@ -58,7 +58,7 @@ Every run also uses:
 ## Network
 - **Claude Code → Anthropic,** for each check, through the official CLI.
 - **Your guide pages,** fetched by Claude Code during *Create build profile* only.
-- **Your price feed URL,** if set: at most once an hour, only when you press F2/F3.
+- **Market prices,** only if you tick **Use live market prices** in Setup (off by default) or set your own `prices_url`: one small file from GitHub (or your address), about once an hour while the game is in front, and every 10 minutes while the list itself is out of date. The request holds your IP address and the program name, nothing about you, your items or your character.
 - **PyPI (Python package index),** when running from source: on first start, and after updates that change `requirements*.txt`. This installs `keyboard` on Windows, and pynput, python-xlib, pystray and Pillow on Linux.
 - **GitHub, for updates:** only when you click **Check for updates now**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**. See [Updates](#updates).
 

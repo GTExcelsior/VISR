@@ -35,7 +35,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 - **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, summed small passives).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
-- **Market value** for uniques and currency, if you set up the price feed.
+- **Market value** for uniques and currency, if you turned on [market prices](#prices-optional).
 
 ## Reading an answer
 
@@ -189,11 +189,12 @@ Claude gets the same facts and corrects for them where it can. Between imports, 
 
 For uniques and currency, VISR can tell Claude what the item sells for. A non-upgrade unique then gets "sell it, worth about 3 Exalts" instead of just DOWNGRADE.
 
-poe.ninja asks desktop apps not to call its API directly, so prices come from **your own feed**:
-- A scheduled GitHub Actions job (`.github/workflows/visr-prices.yml`) fetches poe.ninja once an hour and publishes a compact `prices.json` to a secret gist.
-- VISR downloads that file at most once an hour, and only when you press F2/F3.
+**To turn them on:** tick **Use live market prices** in Setup. It's off by default.
 
-Setup is in [Development: price feed](development.md#price-feed). Then put the feed's URL in `config.json` as `prices_url`. A friend who runs a feed can share their URL with you.
+- Prices update on their own, without a new VISR version. A scheduled job in VISR's repository reads poe.ninja and publishes a small price list. VISR downloads that list about once an hour while the game is in front.
+- The start screen shows how old the prices are. GitHub sometimes runs the job late; when prices are more than 6 hours old, VISR says so there and tells Claude to treat them as rough.
+- Prices are for the current challenge league (the start screen names it).
+- To use your own list instead, see [Development: price feed](development.md#price-feed).
 
 Rares are never priced: random rares can't be priced from an index.
 

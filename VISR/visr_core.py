@@ -75,6 +75,7 @@ DEFAULT_CONFIG: dict = {
     "extra_args": [],
     "timeout_s": 90,
     "client_log_path": "",
+    "live_prices": None,  # None: only with your own prices_url; true: also without one; false: off
     "prices_url": "",
     "prices_max_age_min": 60,
     "pob_build_file": "",
@@ -1145,7 +1146,20 @@ def sync_section(state: dict | None, pob: dict | None, quests: list[dict] | None
 
 # --------------------------------------------------------------------------- prices
 # VISR never calls poe.ninja itself (poe.ninja asks desktop apps to use their own backend).
-# It reads a compact feed built by the "VISR price feed" GitHub Actions job (prices_url).
+# It reads a compact feed built by the "VISR price feed" GitHub Actions job: the shared one in VISR's
+# own repository, or your own (prices_url). Prices update there, without a new VISR.
+SHARED_PRICES_URL = "https://raw.githubusercontent.com/GTExcelsior/VISR/visr-data/prices.json"
+PRICES_OLD_HOURS = 6      # older than this and an answer has to say so
+PRICES_RECHECK_MIN = 10   # how soon to look again while the feed itself is behind
+
+
+def price_feed_url(cfg: dict) -> str:
+    """Where prices come from, or "" when they're off."""
+    if cfg.get("live_prices") is False:
+        return ""
+    return str(cfg.get("prices_url") or "").strip() or (SHARED_PRICES_URL if cfg.get("live_prices") else "")
+
+
 def load_price_feed(cache_path: Path = PRICES_CACHE_PATH) -> dict | None:
     try:
         return json.loads(cache_path.read_text(encoding="utf-8"))
@@ -1154,13 +1168,55 @@ def load_price_feed(cache_path: Path = PRICES_CACHE_PATH) -> dict | None:
 
 
 def price_feed_stale(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
-    if not cfg.get("prices_url"):
+    if not price_feed_url(cfg):
         return False
     try:
-        age = time.time() - cache_path.stat().st_mtime
+        looked = time.time() - cache_path.stat().st_mtime
     except OSError:
         return True
-    return age > 60 * float(cfg.get("prices_max_age_min", 60))
+    limit = 60 * float(cfg.get("prices_max_age_min", 60))
+    if looked > limit:
+        return True
+    # GitHub often runs the hourly job late: while the prices themselves are old, look again sooner
+    age = price_age_s(load_price_feed(cache_path))
+    return age is not None and age > limit and looked > min(limit, 60 * PRICES_RECHECK_MIN)
+
+
+def price_age_s(feed: dict | None) -> float | None:
+    """How old the prices are (not when they were downloaded)."""
+    try:
+        updated = float((feed or {}).get("updated") or 0)
+    except (TypeError, ValueError):
+        return None
+    return max(0.0, time.time() - updated) if updated else None
+
+
+def price_age_text(feed: dict | None) -> str:
+    age = price_age_s(feed)
+    if age is None:
+        return "of unknown age"
+    mins = int(age // 60)
+    return f"{mins} min old" if mins < 90 else f"{mins // 60} h old" if mins < 48 * 60 else f"{mins // 1440} days old"
+
+
+def price_age_warning(feed: dict | None) -> list[str]:
+    """For Claude: old prices are a hint, not a quote."""
+    age = price_age_s(feed)
+    if age is None or age <= 3600 * PRICES_OLD_HOURS:
+        return []
+    return [f"- These prices are {price_age_text(feed)} and may have moved: if you quote one, say how old it is."]
+
+
+def price_status_line(cfg: dict, feed: dict | None) -> str:
+    """The start screen's line about prices ("" when they're off)."""
+    if not price_feed_url(cfg):
+        return ""
+    if not feed:
+        return "> Market prices are on, but not downloaded yet."
+    line = f"Market prices: {price_age_text(feed)} ({_one_line(feed.get('league', ''))})."
+    age = price_age_s(feed)
+    old = age is None or age > 3600 * PRICES_OLD_HOURS
+    return f"> {line} Treat them as rough until the next update." if old else f"+ {line}"
 
 
 PRICE_FEED_MAX_BYTES = 8_000_000  # the real feed is well under 1 MB
@@ -1168,7 +1224,7 @@ PRICE_FEED_MAX_BYTES = 8_000_000  # the real feed is well under 1 MB
 
 def refresh_price_feed(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
     """Download the feed (one small GET). Returns True when the cache was updated."""
-    url = str(cfg.get("prices_url") or "").strip()
+    url = price_feed_url(cfg)
     if not url:
         return False
     if not url.lower().startswith("https://"):  # never file:, ftp: or plain http
@@ -1181,7 +1237,9 @@ def refresh_price_feed(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("prices"), dict):
         raise ValueError("price feed has no 'prices'")
-    cache_path.write_text(json.dumps(data), encoding="utf-8")
+    tmp = cache_path.with_name(cache_path.name + ".visr-tmp")  # an answer may be reading the old file
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, cache_path)
     return True
 
 
@@ -1222,12 +1280,11 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
 def price_section(price: dict | None, item_text: str, feed: dict | None) -> list[str]:
     h = parse_item_header(item_text)
     if price:
-        mins = int((time.time() - float(price["updated"])) // 60) if price["updated"] else None
-        age = f", updated {mins} min ago" if mins is not None else ""
+        age = f", {price_age_text(feed)}" if price["updated"] else ""
         return ["## Market value (poe.ninja via the VISR price feed)",
                 f"- {price['name']}: about {_fmt_num(str(price['value']))} {price['unit']}"
                 + (f" (~{_fmt_num(str(price['exalted']))} Exalted Orbs)" if price.get("exalted") else "")
-                + f" ({price['league']}{age})"]
+                + f" ({price['league']}{age})"] + price_age_warning(feed)
     if feed and h["rarity"] == "Unique":
         return ["## Market value", f"- No poe.ninja price found for {h['name']} (rare or low volume)."]
     return []
@@ -1335,10 +1392,9 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
     mats = listed(SLOT_MATERIALS.get(slot, ())) if slot else []
     if not (orbs or om or ctx or mats):
         return []
-    mins = int((time.time() - float(feed.get("updated") or 0)) // 60) if feed.get("updated") else None
     lines = [f"## What crafting options cost now (poe.ninja, in Exalted Orbs; {_one_line(feed.get('league', ''))}"
-             + (f", {mins} min old" if mins is not None else "") + ")",
-             "- Use these to order steps cheapest first. Prices move; treat them as rough."]
+             + f"; {price_age_text(feed)})",
+             "- Use these to order steps cheapest first. Prices move; treat them as rough."] + price_age_warning(feed)
     if orbs:
         lines.append("- Orbs (cheapest first): " + ", ".join(orbs))
     if om:
