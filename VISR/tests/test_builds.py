@@ -54,6 +54,8 @@ def test_the_build_is_matched_by_ascendancy_and_skill():
     assert title(save("Master at Arms", group("Eviscerate", "SupportX"))) == "Eviscerate Master at Arms"
     assert title(save("Deadeye", group("Ice Shot"))) == "Ice Shot Deadeye"
     assert title(save("Acolyte of Chayula", group("Ice Shot"))) == "Ice Shot Acolyte of Chayula"
+    assert title(save("Acolyte of Chayula", group("Dagger Stab"), group("Ethereal Knives"), group("Blade of Night"))) == "Dagger Acolyte of Chayula"
+    assert title(save("Assassin", group("Blade of Night"))) == "Dagger Shadow"
     # the save's main skill decides when more than one build fits
     both = (group("Perforate"), group("Cyclone"))
     assert title(save("Master at Arms", *both, main=2)) == "Cyclone Master at Arms"
