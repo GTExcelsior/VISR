@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Build note for dagger Acolytes of Chayula** (Blade of Night, Shadow Assault, Eclipse): flat elemental damage and Melee Skill levels on the daggers before increased physical damage. It arrives as new game data, without a new version.
+
 ## 1.6.1 (2026-12-23)
 - **Better supports for all your skills.** A new link on the Check-up page looks for the best other support for each of your damage skills, the basic attack included, and shows what it gains, what it does and what you'd give up. It runs only when you click it.
 - **The same support can go on several skills.** VISR still followed the old rule of one copy per character, which GGG removed in 0.3.0, so gem advice and the check-up left out supports you already use elsewhere. It also knows the few supports that belong to two families, such as Expanse.

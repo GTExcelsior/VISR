@@ -119,6 +119,17 @@ As of: 2026-12-15
 - Coward's Legacy makes you count as on Low Life, but curses you with Despair (lower chaos resistance).
 Source: mgn.gg/poe2/shadow-builds-for-1-0 (Peuget2, Mathil, Path of Evening, Lolcohol), Dec 12 to 15, 2026.
 
+## Dagger Acolyte of Chayula
+Applies: Acolyte of Chayula | Blade of Night, Shadow Assault, Eclipse, Ethereal Knives
+As of: 2026-12-19
+- Two daggers. Flat elemental damage on them beats increased physical damage: it's over 70% of the weapon damage on two endgame examples (about 490 and 520 DPS a dagger).
+- Then + to Level of all Melee or Attack Skills, also on gloves and amulet; then attack speed and critical hit chance (chance also on helmet, gloves and amulet).
+- Rings and gloves: added damage to attacks next to resistances.
+- Armour: Evasion and Energy Shield together, with life until both are good. Only then Chaos Inoculation.
+- With the Withering Disintegration keystone you deal no damage over time: poison, bleeding and ignite mods do nothing.
+- Coward's Legacy makes you count as on Low Life, but curses you with Despair. Chaos Inoculation makes that harmless.
+Source: poebuilds.cc/poe2/build/9wuITlM65Jk (KOSX_01, played, Dec 19) and VvxqSREU6qk (WINTALITY, Dec 16); pacestat.com (CaptainLance9, Dec 13, 2026); checked with PoB 2 on a level 86 character, Dec 23.
+
 ## Incendiary Shot Gemling Legionnaire
 Applies: Gemling Legionnaire | Incendiary Shot
 As of: 2026-12-12
