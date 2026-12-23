@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_core as core  # noqa: E402
 
@@ -395,3 +397,134 @@ def test_craft_session():
     assert core.verdict_kind("STOP") == "down"
     args = core.build_args("claude", dict(core.DEFAULT_CONFIG), "craft_next")
     assert "Continue the crafting session" in args[2] and str(core.CRAFT_RULES_PATH) in args
+
+
+def _ring(rarity, *names, mods=(), ilvl=31):
+    return (f"Item Class: Rings\nRarity: {rarity}\n" + "\n".join(names) + f"\n--------\nItem Level: {ilvl}\n--------\n"
+            + "".join(f'{{ {m.split(":")[0]} Modifier "{m.split(":")[1]}" (Tier: 7) }}\n+1 to something\n' for m in mods))
+
+
+PRE, SUF = "Prefix:Smouldering", "Suffix:of the Remora"
+MAGIC_RING = _ring("Magic", "Smouldering Topaz Ring of the Remora", mods=(PRE, SUF))
+
+
+def test_craft_session_that_starts_on_a_magic_or_superior_item():
+    """A Regal Orb on the Magic item you started with used to begin a new session."""
+    def goes_on(*texts):
+        s = _session(texts[0])
+        for text in texts[1:]:
+            if not core.same_craft_item(s, text, now=1100):
+                return False
+            s["steps"].append({"item": text, "answer": "PLAN: KEEP GOING"})
+        return True
+    rare = _ring("Rare", "Tempest Whorl", "Topaz Ring", mods=(PRE, SUF, "Prefix:Sanguine"))
+    one = _ring("Magic", "Smouldering Topaz Ring", mods=(PRE,))
+    assert goes_on(MAGIC_RING, rare, rare)
+    assert goes_on(_ring("Normal", "Superior Topaz Ring"), one, MAGIC_RING, rare)
+    assert goes_on(_ring("Normal", "Superior Topaz Ring"), rare)
+    assert goes_on(MAGIC_RING, one, rare)                                   # an Annulment Orb in between
+    # without the advanced copy the affixes have no names
+    plain, plain_rare = _ring("Magic", "Smouldering Topaz Ring of the Remora"), _ring("Rare", "Tempest Whorl", "Topaz Ring")
+    assert goes_on(_ring("Magic", "Smouldering Topaz Ring"), plain, plain_rare)
+    assert goes_on(_ring("Normal", "Superior Topaz Ring"), plain, plain_rare)
+
+
+def test_craft_session_does_not_take_another_item():
+    s = _session(MAGIC_RING)
+    mods = (PRE, SUF)
+    for other in (_ring("Rare", "Tempest Whorl", "Ruby Ring", mods=mods),                    # another base
+                  _ring("Rare", "Tempest Whorl", "Ring", mods=mods),                         # part of the base's name
+                  _ring("Rare", "Tempest Whorl", "Topaz Ring", mods=mods, ilvl=32),
+                  _ring("Rare", "Tempest Whorl", "Topaz Ring", mods=("Prefix:Sanguine",)),   # none of its mods
+                  _ring("Magic", "Sanguine Topaz Ring", mods=("Prefix:Sanguine",)),
+                  _ring("Normal", "Topaz Ring"),                                             # crafting never goes back
+                  _ring("Unique", "Tempest Whorl", "Topaz Ring")):
+        assert not core.same_craft_item(s, other, now=1100), other
+    rare = _session(_ring("Rare", "Tempest Whorl", "Topaz Ring", mods=mods))
+    assert not core.same_craft_item(rare, MAGIC_RING, now=1100)
+    # a Runeforged base is another base than the plain one, with or without the advanced copy
+    for given in ((SUF,), ()):
+        forged = _session(_ring("Magic", "Runeforged Topaz Ring of the Remora", mods=given))
+        assert not core.same_craft_item(forged, _ring("Rare", "Tempest Whorl", "Topaz Ring", mods=given), now=1100)
+        assert core.same_craft_item(forged, _ring("Rare", "Tempest Whorl", "Runeforged Topaz Ring", mods=given), now=1100)
+    plain = _session(_ring("Magic", "Topaz Ring of the Remora"))
+    assert not core.same_craft_item(plain, _ring("Magic", "Topaz Ring of the Fox"), now=1100)
+    assert not core.same_craft_item(plain, _ring("Rare", "Tempest Whorl", "Ruby Ring"), now=1100)
+
+
+@pytest.mark.parametrize("damaged, line", [
+    (b'{\n "model": "opus",\n "hotkey_check": "f6",\n}', "(line "),        # a comma too many
+    (b'{"model": "opus", "client_log_path": "D:\\Games\\Client.txt"}', "(line 1)"),
+    (b'{"model": "op', "(line 1)"), (b'["opus"]', ""), (b"", "(line 1)")])
+def test_damaged_config_is_kept(tmp_path, damaged, line):
+    """It used to be overwritten with the defaults, without a word."""
+    path = tmp_path / "config.json"
+    path.write_bytes(damaged)
+    assert core.load_config(path) == core.DEFAULT_CONFIG
+    assert (tmp_path / "config.broken.json").read_bytes() == damaged
+    assert line in core.config_note and "config.broken.json" in core.config_note and "\n" not in core.config_note
+    assert core.load_config(path) == core.DEFAULT_CONFIG and core.config_note == ""    # a good one again
+    path.write_bytes(b"{ another")
+    core.load_config(path)
+    path.write_bytes(b"{ another")                                                     # the same one twice: one copy
+    core.load_config(path)
+    assert (tmp_path / "config.broken.json").read_bytes() == damaged
+    assert (tmp_path / "config.broken-2.json").read_bytes() == b"{ another" and len(list(tmp_path.iterdir())) == 3
+
+
+def test_config_from_any_editor(tmp_path):
+    path = tmp_path / "config.json"
+    text = '{"model": "opus", "pob_build_dir": "C:/Spiele/Jos\u00e9", "window": null}'
+    for raw in (text.encode("utf-8-sig"), text.encode("cp1252"), text.encode("utf-16")):
+        path.write_bytes(raw)
+        cfg = core.load_config(path)
+        assert cfg["model"] == "opus" and cfg["pob_build_dir"].endswith("Jos\u00e9") and core.config_note == ""
+        assert cfg["window"] == core.DEFAULT_CONFIG["window"] and path.read_bytes() == raw
+
+
+def test_config_that_cannot_be_copied_is_left_alone(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    path.write_bytes(b"{ damaged")
+    monkeypatch.setattr(core, "_keep_broken", lambda p, raw: None)
+    assert core.load_config(path) == core.DEFAULT_CONFIG and path.read_bytes() == b"{ damaged"
+    assert "mistake" in core.config_note and "kept" not in core.config_note
+
+
+def test_a_failed_save_keeps_the_old_file(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    core.save_config({"model": "opus"}, path)
+
+    def full(fd):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(core.os, "fsync", full)
+    with pytest.raises(OSError):
+        core.save_config({"model": "haiku"}, path)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"model": "opus"}
+    assert [p.name for p in tmp_path.iterdir()] == ["config.json"]
+
+
+def test_a_save_waits_for_a_virus_scanner(tmp_path, monkeypatch):
+    path, real, tries = tmp_path / "config.json", core.os.replace, []
+
+    def busy(a, b):
+        tries.append(a)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        real(a, b)
+    monkeypatch.setattr(core.os, "replace", busy)
+    core.save_config({"model": "opus"}, path)
+    assert len(tries) == 3 and "opus" in path.read_text(encoding="utf-8")
+
+
+def test_notes_from_any_editor(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "CHARACTER_PATH", tmp_path / "character.md")
+    assert core.read_notes() == ""
+    text = "# Build profile\n- R\u00e9venant \u2013 life first\n"
+    for enc in ("utf-8", "utf-8-sig", "cp1252", "utf-16"):
+        core.CHARACTER_PATH.write_bytes(text.replace("\n", "\r\n").encode(enc))
+        assert core.read_notes() == text, enc
+        assert not core.needs_setup({})
+    core.CHARACTER_PATH.write_bytes(b"R\xe9 \x81")                 # not valid in any of them
+    assert core.read_notes().startswith("R\u00e9 ")
+    core.save_profile("# Build profile\nnew\n")                     # the old one is kept as it was
+    assert (tmp_path / "character.previous.md").read_bytes() == b"R\xe9 \x81"

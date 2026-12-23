@@ -266,7 +266,7 @@ def load_state(path: Path | None = None) -> dict:
 
 def save_state(state: dict, path: Path | None = None) -> None:
     try:
-        (path or core.APP_DIR / STATE_NAME).write_text(json.dumps(state), encoding="utf-8")
+        core.write_atomic(path or core.APP_DIR / STATE_NAME, json.dumps(state))
     except OSError:
         pass  # worst case VISR checks again after a restart
 

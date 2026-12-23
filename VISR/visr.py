@@ -21,6 +21,7 @@ import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import messagebox, simpledialog
 
+import visr_bootstrap
 import visr_core as core
 import visr_gems as gems
 import visr_items as items
@@ -29,8 +30,11 @@ import visr_pob_engine as engine_mod
 import visr_swaps as swaps_mod
 import visr_update as updates
 
-logging.basicConfig(filename=str(core.APP_DIR / "visr.log"), level=logging.INFO,
-                    format="%(asctime)s %(levelname)s %(message)s")
+try:
+    logging.basicConfig(filename=str(core.APP_DIR / "visr.log"), level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+except OSError:  # a folder VISR can't write to: main() says so
+    logging.basicConfig(handlers=[logging.NullHandler()])
 for _handler in logging.getLogger().handlers:  # nothing shaped like a key or token reaches visr.log
     _handler.setFormatter(core.RedactingFormatter("%(asctime)s %(levelname)s %(message)s"))
 log = logging.getLogger("visr")
@@ -466,12 +470,13 @@ class App:
         return widest - self.hint_lbl.winfo_reqwidth() - 48  # 48: the padding around both texts
 
     def _update_lines(self) -> str:
+        note = f"- {core.config_note}\n" if core.config_note else ""
         if self.update_note == "updated":
-            return f"+ Now running VISR {core.build_label()}.\n"
+            return note + f"+ Now running VISR {core.build_label()}.\n"
         if self.update_note == "failed":
-            return ("- Couldn't install VISR-new.exe (it was in use). Quit VISR, delete VISR.exe and "
-                    "rename VISR-new.exe to VISR.exe.\n")
-        return ""
+            return note + ("- Couldn't install VISR-new.exe (it was in use). Quit VISR, delete VISR.exe and "
+                           "rename VISR-new.exe to VISR.exe.\n")
+        return note
 
     def _price_status(self) -> str:
         line = core.price_status_line(self.cfg, core.load_price_feed())
@@ -714,9 +719,17 @@ class App:
         self.set_body("")
         self._start_working(lambda: self.start_check(item_text, mode, gem))
         try:
-            character = core.CHARACTER_PATH.read_text(encoding="utf-8")
-        except OSError:
-            character = ""
+            prompt = self._check_prompt(item_text, mode, gem)
+        except Exception as exc:  # noqa: BLE001 - say so, or the window would wait forever
+            log.exception("preparing the check failed")
+            self._show_failure(f"Couldn't prepare this check: {exc}")
+            return
+        self.current["prompt"] = prompt
+        threading.Thread(target=self._run_claude, args=(gen, prompt, mode), daemon=True).start()
+
+    def _check_prompt(self, item_text: str, mode: str, gem: dict | None) -> str:
+        """Everything Claude gets to know for this check."""
+        character = core.read_notes()
         pob = self._load_pob()
         area = self._read_area()
         data = gems.load_pob_data()
@@ -755,9 +768,7 @@ class App:
             extra += [""] + gems.gem_sections(gem, pob, data, lvl, character)
             if pob:  # only the weapons matter for gems; leave the rest of the gear out
                 gear_pob = dict(pob, slots=[(sl, t) for sl, t in pob["slots"] if sl.startswith("Weapon")])
-        prompt = core.build_prompt(item_text, character, gear_pob, extra)
-        self.current["prompt"] = prompt
-        threading.Thread(target=self._run_claude, args=(gen, prompt, mode), daemon=True).start()
+        return core.build_prompt(item_text, character, gear_pob, extra)
 
     def start_plan(self) -> None:
         """"What next?": the character's gaps against the build guide, ranked by return on effort."""
@@ -788,10 +799,7 @@ class App:
         self._run_claude(gen, prompt, "plan")
 
     def _plan_prompt(self) -> str:
-        try:
-            character = core.CHARACTER_PATH.read_text(encoding="utf-8")
-        except OSError:
-            character = ""
+        character = core.read_notes()
         pob = self._load_pob()
         area = self._read_area()
         data = gems.load_pob_data()
@@ -830,12 +838,9 @@ class App:
 
     def _sync_warnings(self, area: dict | None, pob: dict | None) -> list[str]:
         data = gems.load_pob_data()
-        try:
-            notes = core.CHARACTER_PATH.read_text(encoding="utf-8")
-        except OSError:
-            notes = ""
-        missing = gems.notes_only_skills(notes, pob, data) if pob and pob.get("skills") else []
-        return core.sync_warnings(area, pob, (data or {}).get("quests"), missing)
+        missing = gems.notes_only_skills(core.read_notes(), pob, data) if pob and pob.get("skills") else []
+        return core.sync_warnings(area, pob, (data or {}).get("quests"), missing,
+                                  patched=engine_mod.has_patched_pob(self.cfg))
 
     def _refresh_prices(self) -> bool:
         """Start downloading the price feed when it's due. False when there's nothing to wait for."""
@@ -1594,6 +1599,10 @@ def main(argv: list[str]) -> None:
     if problem:  # before any window: there's nowhere to show a message box
         log.error("%s", problem)
         print(problem, file=sys.stderr)
+        sys.exit(1)
+    problem = visr_bootstrap.folder_problem(core.APP_DIR)
+    if problem:
+        visr_bootstrap.tell(problem)
         sys.exit(1)
     if not plat.single_instance():
         log.info("another VISR is already running; exiting")

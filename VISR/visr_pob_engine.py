@@ -76,6 +76,11 @@ def install_stamp(install: Path | None) -> float:
     return max(stamps, default=0.0)
 
 
+def has_patched_pob(cfg: dict) -> bool:
+    """Is one of the PoB2 copies here the patched one (pob2-patch/), which refreshes when VISR asks?"""
+    return any((p / "Modules" / "ImportRefreshAll.lua").is_file() for p in install_candidates(cfg))
+
+
 class PobEngine:
     """One worker thread owns the Lua runtime; other threads send it jobs."""
 
