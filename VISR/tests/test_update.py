@@ -5,6 +5,7 @@ import email.message
 import hashlib
 import io
 import json
+import re
 import ssl
 import sys
 import time
@@ -166,6 +167,19 @@ def test_clean_notes():
     assert text == "Title\n- Bold and code, a link[31m\n\nend"
     long = up.clean_notes("word " * 1000)
     assert len(long) <= up.NOTES_MAX_CHARS + 2 and long.endswith("word \u2026") and up.clean_notes(None) == ""
+
+
+def test_long_notes_end_after_a_whole_entry():
+    notes = "\n".join(f"- **Change {n}.** " + "It works better now. " * 10 for n in range(1, 13))
+    shown = up.clean_notes(notes)
+    assert len(shown) <= up.NOTES_MAX_CHARS
+    *entries, last = [ln for ln in shown.split("\n") if ln]
+    assert entries and all(re.fullmatch(r"- Change \d+\.( It works better now\.)+ ?", e) for e in entries)
+    assert last == f"\u2026 and {12 - len(entries)} more changes: see VISR's releases page on GitHub."
+    one = up.clean_notes("- " + "a " * 400 + "end\n- " + "b " * 400 + "end")
+    assert one.endswith("a end\n\n\u2026 and 1 more change: see VISR's releases page on GitHub.")
+    short = "- One.\n- Two."
+    assert up.clean_notes(short) == short
 
 
 # --------------------------------------------------------------------------- addresses
