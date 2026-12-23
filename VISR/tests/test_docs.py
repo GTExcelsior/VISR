@@ -74,3 +74,14 @@ def test_links_lead_somewhere(page):
         if not file.exists() or (anchor and anchor not in anchors(file)):
             broken.append(target)
     assert broken == []
+
+
+def test_pages_in_the_github_folder_use_full_links():
+    """GitHub also shows them on the front page's tabs, where a relative link loses its branch and gives a 404."""
+    ours, bad = "https://github.com/GTExcelsior/VISR/blob/main/", []
+    for page in (APP.parent / ".github").glob("**/*.md"):
+        for link in re.findall(r"\]\(([^)\s]+)\)", read(page)):
+            here = APP.parent / link.removeprefix(ours).partition("#")[0]
+            if not link.startswith("http") or (link.startswith(ours) and not here.exists()):
+                bad.append(f"{page.name}: {link}")
+    assert bad == []
