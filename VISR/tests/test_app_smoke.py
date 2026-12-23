@@ -722,6 +722,7 @@ def click(a, label):
     x, y, w, h = a.text.bbox(at)
     a.text.event_generate("<Motion>", x=x + w // 2, y=y + h // 2)
     a.text.event_generate("<Button-1>", x=x + w // 2, y=y + h // 2)
+    a.text.event_generate("<ButtonRelease-1>", x=x + w // 2, y=y + h // 2)
     a.root.update()
     return tag
 
@@ -1556,7 +1557,7 @@ def test_crafting_screen(crafting, monkeypatch):
     app._finish("PLAN: EQUIP IT\nDone.\n> Wear them.", {})
     monkeypatch.setattr(visr.simpledialog, "askstring", lambda *a, **k: "7,5")
     _click(app, "Ex spent", app.plan_box)
-    assert app.craft["spent"] == 7.5 and "7.5 Ex spent, 42 left" in _panel(app).replace("43", "42")
+    assert app.craft["spent"] == 7.5 and "7.5 Ex spent, 42.5 left" in _panel(app)
 
     # other pages hide the panel; ending the session removes it
     app.show_history()
@@ -1600,3 +1601,32 @@ def test_a_step_before_claude_answered_keeps_the_session(crafting, monkeypatch):
     app._after_copy("craft")
     _settle(app)
     assert app.craft is not session and not app.craft["picked"] and app.craft["spent"] == 0
+
+
+def test_typing_in_a_box_gives_the_keyboard_back(app, monkeypatch):
+    """After the budget, spent and flag boxes, F2 and F3 must work without a click on the game (found on Windows)."""
+    given = []
+    monkeypatch.setattr(app, "_give_back_focus", given.append)
+    monkeypatch.setattr(app, "last_front", 4242)
+    for typed in ("40", None):
+        given.clear()
+        monkeypatch.setattr(visr.simpledialog, "askstring", lambda *a, **k: typed)
+        assert app._ask_text("Title", "Question?") == typed
+        _settle(app, 0.4)
+        assert given == [4242, 4242]
+
+
+def test_a_click_that_changes_the_page_selects_nothing(app):
+    done = []
+    app.open_page("Page", "one")
+    app._show_choices([("first line", lambda: (done.append(1), app.set_body("a new page\nwith text")))])
+    _settle(app)
+    x, y, w, h = app.text.bbox("1.2")
+    app.text.event_generate("<Motion>", x=x, y=y)
+    app.text.event_generate("<Button-1>", x=x, y=y)
+    app.root.update()
+    assert not done                                              # not while the button is still down
+    app.text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    app.root.update()
+    assert done == [1] and not app.text.tag_ranges("sel")
+    app.go_home()

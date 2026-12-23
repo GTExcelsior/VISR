@@ -232,7 +232,7 @@ def as_budget(v) -> float | None:
 
 
 def money(v: float) -> str:
-    return f"{v:.1f}".removesuffix(".0") if v < 10 else f"{v:,.0f}"
+    return f"{v:.1f}".removesuffix(".0") if v < 100 else f"{v:,.0f}"
 
 
 def percent(v: float) -> str:

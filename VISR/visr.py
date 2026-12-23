@@ -509,8 +509,7 @@ class App:
             t.insert("end", label, ("link", tag))
             t.tag_configure("link", foreground=DIM, underline=True)
             t.tag_configure("dimtext", foreground=DIM)
-            t.tag_unbind(tag, "<Button-1>")
-            t.tag_bind(tag, "<Button-1>", lambda _e, cb=callback: cb())
+            self._on_click(t, tag, callback)
         self._fit_body()
 
     def _fit_body(self) -> None:
@@ -1109,9 +1108,14 @@ class App:
         self._fit_body()
 
     @staticmethod
+    def _on_click(box: tk.Text, tag: str, action) -> None:
+        """When the button comes up: a new page under a button that's still down would get text selected in it."""
+        box.tag_bind(tag, "<ButtonRelease-1>", lambda _e: action())
+
+    @staticmethod
     def _clickable(box: tk.Text, tag: str, action) -> None:
         box.tag_configure(tag, underline=True)
-        box.tag_bind(tag, "<Button-1>", lambda _e: action())
+        App._on_click(box, tag, action)
         box.tag_bind(tag, "<Enter>", lambda _e: box.tag_configure(tag, foreground=GOLD))
         box.tag_bind(tag, "<Leave>", lambda _e: box.tag_configure(tag, foreground=""))
 
@@ -1160,7 +1164,7 @@ class App:
                            + [("", None), ("Another amount", self._type_budget), ("Back", self.back_to_craft)])
 
     def _type_budget(self) -> None:
-        text = simpledialog.askstring("Crafting budget", "How many Exalted Orbs may one item cost?", parent=self.root)
+        text = self._ask_text("Crafting budget", "How many Exalted Orbs may one item cost?")
         if text is None:
             return
         v = craft_plan.as_budget(text)
@@ -1172,8 +1176,8 @@ class App:
     def _correct_spent(self) -> None:
         """VISR works out the cost of each step from the item; the player knows better."""
         c = self.craft
-        text = simpledialog.askstring("Spent so far", "How many Exalted Orbs have you spent on this item?",
-                                      initialvalue=craft_plan.money(c["spent"]).replace(",", ""), parent=self.root)
+        text = self._ask_text("Spent so far", "How many Exalted Orbs have you spent on this item?",
+                              craft_plan.money(c["spent"]).replace(",", ""))
         if text is None:
             return
         v = 0.0 if text.strip() in ("0", "0.0") else craft_plan.as_budget(text)
@@ -1234,7 +1238,7 @@ class App:
                 tag = f"pick{i}"
                 self.text.tag_add(tag, f"{i + 1}.0", f"{i + 1}.end")
                 self.text.tag_configure(tag, foreground=GOLD, underline=False)
-                self.text.tag_bind(tag, "<Button-1>", lambda _e, do=do: do())
+                self._on_click(self.text, tag, do)
                 self.text.tag_bind(tag, "<Enter>", lambda _e, t=tag: self.text.tag_configure(t, underline=True))
                 self.text.tag_bind(tag, "<Leave>", lambda _e, t=tag: self.text.tag_configure(t, underline=False))
 
@@ -1501,12 +1505,22 @@ class App:
         self._engine_preloaded = None  # reload PoB's engine with the new gear in the background
         self.root.after(50, self._engine_preload)
 
+    def _ask_text(self, title: str, question: str, value: str = "") -> str | None:
+        """A small box to type in; None when cancelled. Then the keyboard goes back to the window you came from:
+        Windows would leave it with VISR, where F2 and F3 do nothing."""
+        front = self.last_front
+        try:
+            return simpledialog.askstring(title, question, initialvalue=value, parent=self.root)
+        finally:
+            self._give_back_focus(front)
+            self.root.after(150, self._give_back_focus, front)  # Tk can take it once more while the box closes
+
     def flag_answer(self) -> None:
         """Save this check (item, what VISR sent, the answer) so bad answers can become test cases."""
         cur = self.current
         if not cur or not cur.get("prompt"):
             return
-        note = simpledialog.askstring("Flag this answer", "What was wrong with it? (optional)", parent=self.root)
+        note = self._ask_text("Flag this answer", "What was wrong with it? (optional)")
         if note is None:
             return  # cancelled
         path = core.save_flag(cur, note, self.model_name)
