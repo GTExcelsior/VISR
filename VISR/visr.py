@@ -21,6 +21,7 @@ import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import messagebox, simpledialog
 
+import visr_builds as builds
 import visr_core as core
 import visr_gems as gems
 import visr_items as items
@@ -737,9 +738,9 @@ class App:
                 costs = self._craft_cost_lines("\n".join(facts) + "\n" + item_text, omens=mode != "check")
                 if costs:
                     extra += [""] + costs
-            book = core.playbook_section()
-            if book:
-                extra += [""] + book
+            for sec in (builds.build_section(pob), core.playbook_section()):
+                if sec:
+                    extra += [""] + sec
             calc = self._pob_calc(pob, item_text)
             if calc:
                 extra += [""] + calc
@@ -807,7 +808,7 @@ class App:
         for sec in (core.skills_section(pob), tree_mod.tree_section(pob, data),
                     items.gear_report_section(pob, data, contrib, lvl, (area or {}).get("area_level")),
                     swaps_mod.prompt_section((pob or {}).get("swaps") or []),
-                    self._craft_cost_lines("", omens=False), core.playbook_section()):
+                    self._craft_cost_lines("", omens=False), builds.build_section(pob), core.playbook_section()):
             if sec:
                 extra += [""] + sec
         return core.build_plan_prompt(character, pob, extra)
