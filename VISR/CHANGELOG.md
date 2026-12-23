@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Missed-reward warnings name the right places for 1.0.** The +40 Spirit and 5% life rewards moved from the old interludes to Act 5 (Blighted Crypt and The Cisterns), but VISR still sent you to Kriar Village and Khari Crossing. The warning now also comes as soon as you've been to those two areas.
+
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
 - **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.

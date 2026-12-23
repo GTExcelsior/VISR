@@ -1049,6 +1049,10 @@ def _no_quest_rewards_saved(pob: dict, quests: list[dict]) -> bool:
     return not pob.get("quests") and not _quest_nodes_used(pob, quests)
 
 
+def _area_key(name: str | None) -> str:
+    return (name or "").lower().removeprefix("the ")
+
+
 def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dict]) -> list[dict]:
     """Quest rewards PoB doesn't count although you're past them (earlier act, or you've been
     in the area). Since 0.27 PoB2 keeps them as nodes on the passive tree. Older saves have them in
@@ -1057,12 +1061,12 @@ def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dic
     if not state or not pob or not quests:
         return []
     act, endgame = state.get("act") or 0, bool(state.get("endgame"))
-    seen = {a.lower() for a in state.get("areas_seen") or []}
+    seen = {_area_key(a) for a in state.get("areas_seen") or []}
     have = pob.get("quests") or {}
     on_tree = _quest_nodes_used(pob, quests)
     out = []
     for q in quests:
-        past = endgame or (q.get("act") or 99) < act or (q.get("area") or "").lower() in seen
+        past = endgame or (q.get("act") or 99) < act or _area_key(q.get("area")) in seen
         if not past:
             continue
         val = have.get(q.get("key"))
