@@ -417,7 +417,7 @@ class SetupWindow:
     def _place(self):
         """Open in the middle of the room left of VISR's own window, every time."""
         w = self.win
-        room = self.app.root.winfo_rootx() if self.app.visible else w.winfo_screenwidth()
+        room = self.app._dock_pos()[0] if self.app.visible else w.winfo_screenwidth()
         w.geometry(f"+{max(0, (room - w.winfo_reqwidth()) // 2)}"
                    f"+{max(0, min(40, w.winfo_screenheight() - 80 - w.winfo_reqheight()))}")
 

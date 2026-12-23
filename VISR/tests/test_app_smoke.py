@@ -113,6 +113,20 @@ def test_setup_gives_the_keyboard_back_when_it_closes(app, tmp_path, monkeypatch
     assert given == []
 
 
+def test_hotkey_in_setup_says_to_click_the_game(app, monkeypatch):
+    own = [False]
+    monkeypatch.setattr(visr, "foreground_title", lambda: "VISR setup")
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: own[0])
+    monkeypatch.setattr(visr, "clipboard_clear", lambda: pytest.fail("it must not copy anything"))
+    app.set_status("before")
+    app._on_hotkey("check")                                    # another program: VISR keeps quiet
+    assert app.status_lbl.cget("text") == "before"
+    own[0] = True
+    app._on_hotkey("check")
+    assert app.status_lbl.cget("text").startswith("Click the game")
+    app.set_status("")
+
+
 def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
     if app.setup_win:
@@ -120,9 +134,11 @@ def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     app.show()
     app.root.update()
     spots = []
-    for _ in range(3):
+    for inventory in (False, True, False):
+        app.set_inventory_open(inventory)                      # F2 moves VISR beside the inventory
         app.open_setup()
-        app.root.update()
+        for _ in range(3):
+            app.root.update()
         w = app.setup_win.win
         spots.append((w.winfo_x(), w.winfo_y()))
         room = app.root.winfo_rootx()
