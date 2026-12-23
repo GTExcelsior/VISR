@@ -1,5 +1,6 @@
 """tools/patch_notes.py: which patches count as new, and their text. No network."""
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,15 @@ def test_a_list_that_cannot_be_trusted_is_an_error(ids):
     """Empty, ending before the last patch checked, or starting after it (some were missed)."""
     with pytest.raises(SystemExit):
         patch_notes.newer(answer(*ids), 20)
+
+
+def test_the_last_days():
+    posts = {"data": [{"id": i, "createTime": f"2026-12-{day}T03:00:28+00:00"} for i, day in ((3, 18), (2, 16), (1, 10))]}
+    now = datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp()
+    assert [p["id"] for p in patch_notes.recent(posts, 3, now)] == [2, 3]
+    assert patch_notes.recent(posts, 0.1, now) == []
+    with pytest.raises(SystemExit):                            # older ones may be missing
+        patch_notes.recent(posts, 30, now)
 
 
 def test_text_keeps_headings_and_nested_lists():

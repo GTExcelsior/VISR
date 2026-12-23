@@ -81,17 +81,18 @@ The same step lists the measured mods that differ in today's game data (`weights
 The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied, or with `tools/test_pob_patch.sh <PoB2 checkout>` on Linux.
 
 ## When GGG releases a patch
-`python tools/patch_notes.py <last post id>` prints every patch note newer than the last one checked. Claude runs it a few times a day (a scheduled task, outside this repository) and follows these steps. They work by hand too.
+`python tools/patch_notes.py <last post id>` prints every patch note newer than the last one checked; `--days 3` prints those of the last three days. Claude runs it regularly (set up outside this repository) and follows these steps. They work by hand too.
 
-1. **Read all of it** and compare each line with what VISR says or does:
+1. **Is it handled already?** Look for a pull request, open or closed, that names the post's number.
+2. **Read all of it** and compare each line with what VISR says or does:
    - Numbers, names or mechanics in the rules files (`playbook_rules.md`, `crafting_rules.md`, `gem_rules.md`, `rules.md`): search them for every changed skill, ailment, currency and keystone.
    - Builds in `builds_rules.md`: a nerf, buff or fix to a skill, passive, support or unique they name. Update the text and its `As of:` date.
    - Crafting: orbs, omens, essences, bones and benches (`visr_craft.py`, `visr_items.py`, `SLOT_MATERIALS`).
    - The game's own text: item copy, `Client.txt`, windows and hotkeys. These can break VISR's code.
    - Bases, mods, gems and passives: these come from PoB2, so nothing is edited by hand. Wait for PoB2's dev branch to have the patch, then rebuild.
-2. **Nothing affected** (most hotfixes only fix crashes): change nothing.
-3. **Something affected:** fix exactly that in one pull request, with the post's number and date as the source, a test where code or data changes, and the docs. Notes describe what GGG meant to change; if the game data disagrees, say so instead of guessing.
-4. **Release** when the fix matters to players, after the owner's OK.
+3. **Nothing affected** (most hotfixes only fix crashes): change nothing.
+4. **Something affected:** fix exactly that in one pull request, with the post's number and date as the source, a test where code or data changes, and the docs. Notes describe what GGG meant to change; if the game data disagrees, say so instead of guessing.
+5. **Release** when the fix matters to players, after the owner's OK.
 
 ## Builds and releases
 The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every push to `VISR/**`, weekly (Wednesday), and on demand:
