@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Cheaper crafting routes with the Omen of Greater Exaltation.** One Greater Exalted Orb plus this omen adds two mods and currently costs less than two orbs. VISR now plays these routes too, shows them when they're worth it, and counts their cost right when you press F3 after the step.
+- **Crafting plans follow the order most players use.** Essence or Regal, when a bone comes last, and which omens save money: checked against the wiki's crafting guide, today's prices and the game data.
 - **Fix: two wrong facts in VISR's game notes.** Poison lasts 4 seconds, not 3, and the new Withered keystone is called Withering Disintegration. VISR also knows the new numbers for ignite, bleeding and Exposure now. All of it is checked against GGG's own patch notes.
 - **Build notes for two more builds.** Knights with a Squire and Spirit Walkers with companions now get gear advice made for them. The notes for Eviscerate and slam Titans are up to date with December 20.
 

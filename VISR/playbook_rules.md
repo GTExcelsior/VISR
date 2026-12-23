@@ -12,11 +12,12 @@ prices separately. Keep it short; every line costs tokens.
 - Weapon damage is set mostly by the base: a weapon with good mods on an early base falls behind a fresh base from a vendor or drop; check vendors every few levels.
 
 ## Crafting routes that work
-- White base: Transmutation, then Augmentation; Regal only when both mods are good (a Regal on a one-mod Magic item gives a weak Rare). Then Exalted Orbs into open slots, steered by Sinistral/Dextral Exaltation omens when the side matters.
-- Essences on a Magic item with one good mod give a guaranteed second. An item holds only one crafted mod, and an essence's mod counts, so start with a Regal Orb if a Perfect Essence is planned later.
-- Example (early league): 30% movement speed boots with resistances cost about 15-35 Exalted Orbs to craft: Magic boots with movement speed and one resistance, a Greater Essence for a second resistance, Sinistral Exaltation omen plus Exalt for a life prefix, more Exalts for the rest, socket and rune last.
+- Standard order: Transmutation, Augmentation, and go on only with two good mods; an essence for the third; two Exalts; a bone for the last slot; Forgemarks on the bad mods; quality and socket.
+- Regal instead of the essence when a Perfect Essence comes later (one crafted mod per item), or when no essence has the mod (Spirit and skill levels on amulets).
+- Omen of Greater Exaltation (two mods from one orb) pays when it costs less than the orb: with Greater and Perfect Exalts, not plain ones.
+- Steer the Exalts with Sinistral/Dextral Exaltation so the side you want stays open for the bone: Necromancy omens cost several times more.
 - Reforging: put Forgemarks on the worst mods, never the best; an Upgrading Forgemark (Sanguar Resin/Thread/Oil, item level 35 or lower) goes on the best mod instead. One reforge per item.
-- Desecration: a bone on a full item first removes a random mod, so desecrate before the last slot is filled. Gnawed bones stop at item level 64.
+- A bone on a full item first removes a random mod. Gnawed bones stop at item level 64.
 - Don't: spam Chaos Orbs in the campaign (they can remove the best mod), Alchemy a good Magic item (it deletes its mods), use Greater/Perfect orbs on low item level bases, exalt a weak early weapon a better base will replace soon, or corrupt before sockets and quality.
 
 ## Changed in 1.0
@@ -36,4 +37,5 @@ prices separately. Keep it short; every line costs tokens.
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
 - GGG's patch notes, pathofexile2.com/community, read 2026-12-23: 1.0.0 (post 683, 2026-12-07) for "Changed in 1.0"; 1.0.0c (post 12865) for the Sanguar names.
+- poe2wiki.net Solo Self Found Guide (2026-12-22) and its Reddit thread (loopuleasa, 2026-12-17): standard order.
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.

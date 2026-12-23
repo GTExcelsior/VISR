@@ -278,11 +278,15 @@ def used_between(before: str, after: str, advice: str, data: dict | None) -> lis
     if end == 2:
         more = len(new) - n
         if more > 0:
-            use("Exalted Orb", more)
+            pair = start == 2 and more == 2 and craft.PAIR_OMEN in advice
+            if pair:
+                out.append(craft.PAIR_OMEN)
+            uses = 1 if pair else more
+            use("Exalted Orb", uses)
             if start == 2:
                 for side, omen in craft.OMEN.items():
                     if omen in advice:
-                        out.extend([omen] * min(more, sum(m[0] == side for m in came)))
+                        out.extend([omen] * min(uses, sum(m[0] == side for m in came)))
         elif more < 0:
             use("Orb of Annulment", -more)
         elif start == 2 and came:
@@ -389,6 +393,8 @@ def picked_route(answer: str, plan: Plan | None) -> int | None:
 
 SHORT = (("Orb of Transmutation", "Transmutation"), ("Orb of Augmentation", "Augmentation"), ("Regal Orb", "Regal"),
          (" with the Exaltation omen for the side you still need", " with side omens"),
+         (" and the Exaltation omen for the side you still need", " and side omens"),
+         ("Exalted Orbs for two mods at once with the Omen of Greater Exaltation", "Exalts, two mods each (Greater Exaltation omen)"),
          ("Exalted Orbs one at a time", "Exalts, one at a time"), ("Chaos Orbs one at a time", "Chaos Orbs, one at a time"))
 
 

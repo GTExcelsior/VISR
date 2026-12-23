@@ -4,7 +4,7 @@ with the community's measured odds and today's prices, and reports the chance an
 A route is a list of plain rules a player can follow: fill the Magic item, make it Rare (Regal Orb or an
 essence), then one kind of orb until the goal is met, can't be met any more, or the budget is gone.
 Covered: Transmutation, Augmentation, Regal, Exalted and Chaos Orbs (with their Greater and Perfect
-versions), essences, and the Exaltation omens. Not covered: bones, Forgemarks, alloys and jewels.
+versions), essences, and the Exaltation omens (a side, or two mods at once). Not covered: bones, Forgemarks, alloys and jewels.
 The goals, the budget and what the player sees are in visr_craft_plan.py. Everything here is the same on
 Windows and Linux: no UI and no game access."""
 from __future__ import annotations
@@ -28,6 +28,7 @@ DEFAULT_BUDGET = 25  # Exalted Orbs
 FLOORS = {"early": {"": 0, "Greater ": 44, "Perfect ": 70}, "late": {"": 0, "Greater ": 35, "Perfect ": 50}}
 SIDES = ("Prefix", "Suffix")
 OMEN = {"Prefix": "Omen of Sinistral Exaltation", "Suffix": "Omen of Dextral Exaltation"}
+PAIR_OMEN = "Omen of Greater Exaltation"  # one Exalted Orb adds two mods
 
 
 @dataclass(frozen=True, eq=False)  # compared by identity, which keeps thousands of tries fast
@@ -55,6 +56,7 @@ class Route:
     rare: str | None      # "Regal Orb", an essence's name, or None when it's Rare already
     finish: str | None    # "Exalted Orb", "Chaos Orb", ... or None
     omen: bool = False    # force the side the goal still needs
+    pair: bool = False    # two mods per orb with PAIR_OMEN, while two slots are open
 
     def steps(self, rarity: str, full: bool) -> list[str]:
         out = []
@@ -66,7 +68,8 @@ class Route:
         if self.rare:
             out.append(self.rare)
         if self.finish:
-            out.append(f"{self.finish}s one at a time" + (" with the Exaltation omen for the side you still need" if self.omen else ""))
+            out.append(f"{self.finish}s " + (f"for two mods at once with the {PAIR_OMEN}" if self.pair else "one at a time")
+                       + ((" and" if self.pair else " with") + " the Exaltation omen for the side you still need" if self.omen else ""))
         return out
 
 
@@ -217,17 +220,23 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
     chaos, floor = route.finish.endswith("Chaos Orb"), _floor(route.finish)
     while not met and (chaos or possible):
         side = only if route.omen else None
-        if not (pay(route.finish, OMEN[side]) if side else pay(route.finish)):
+        prefixes = sum(m.side == "Prefix" for m in mods)
+        room = sum(odds.limits[s] - n for s, n in (("Prefix", prefixes), ("Suffix", len(mods) - prefixes)) if side in (None, s))
+        pair = route.pair and room >= 2
+        if not pay(route.finish, *([OMEN[side]] if side else []), *([PAIR_OMEN] if pair else [])):
             break
         if chaos:
             loose = [m for m in mods if not m.fixed]
             if not loose:
                 break
             mods.remove(rng.choice(loose))
-        got = odds.draw(mods, odds.limits, rng, side=side, floor=floor)
-        if not got:
+        before = len(mods)
+        for _ in range(2 if pair else 1):
+            got = odds.draw(mods, odds.limits, rng, side=side, floor=floor)
+            if got:
+                mods.append(got)
+        if len(mods) == before:
             break
-        mods.append(got)
         met, possible, only = goal.judge(mods)
     return met, spent
 
@@ -248,11 +257,13 @@ def candidates(start: list[Mod], rarity: str, wants: list[Want], odds: Odds, pri
         fills = [None] if rarity == "Magic" and len(start) >= 2 else fills
         useful = [n for n, m in essences.items() if n in prices and any(w.met_by(m) for w in missing(wants, start))]
         rares = [v + "Regal Orb" for v in versions if v + "Regal Orb" in prices] + useful
-    ends = [(v + "Exalted Orb", False) for v in versions if v + "Exalted Orb" in prices]
+    ends = [(v + "Exalted Orb", False, False) for v in versions if v + "Exalted Orb" in prices]
+    # Two mods from one orb only pay when the omen is cheaper than the second orb.
+    ends += [(e, False, True) for e, _, _ in ends if prices.get(PAIR_OMEN, prices[e]) < prices[e]]
     if all(o in prices for o in OMEN.values()):
-        ends += [(e, True) for e, _ in list(ends)]
+        ends += [(e, True, two) for e, _, two in list(ends)]
     if rarity == "Rare" and not reachable(missing(wants, start), start, odds.limits):
-        ends = [(v + "Chaos Orb", False) for v in versions if v + "Chaos Orb" in prices]
+        ends = [(v + "Chaos Orb", False, False) for v in versions if v + "Chaos Orb" in prices]
     out = []
     for f in fills:
         for r in rares:
@@ -262,8 +273,8 @@ def candidates(start: list[Mod], rarity: str, wants: list[Want], odds: Odds, pri
                 continue
             if r:
                 out.append(Route(f, r, None))
-            out += [Route(f, r, e, o) for e, o in ends
-                    if before + prices[e] + (min(prices[n] for n in OMEN.values()) if o else 0) <= budget]
+            out += [Route(f, r, e, o, two) for e, o, two in ends
+                    if before + prices[e] + (min(prices[n] for n in OMEN.values()) if o else 0) + (prices[PAIR_OMEN] if two else 0) <= budget]
     return out
 
 
