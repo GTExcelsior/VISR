@@ -1724,7 +1724,7 @@ class RedactingFormatter(logging.Formatter):
 # --------------------------------------------------------------------------- stream parsing
 def parse_stream_line(line: str):
     """One line of stream-json -> ('delta', text) | ('assistant', text) |
-    ('final', text, meta) | ('error', text) | None."""
+    ('final', text, meta) | ('error', text) | ('retry', HTTP status or None) | None."""
     line = line.strip()
     if not line:
         return None
@@ -1749,7 +1749,45 @@ def parse_stream_line(line: str):
             return ("error", str(obj.get("result") or obj.get("subtype") or "Claude returned an error"))
         meta = {"cost": obj.get("total_cost_usd"), "ms": obj.get("duration_ms")}
         return ("final", obj.get("result") or "", meta)
+    if t == "system" and obj.get("subtype") == "api_retry":   # a request failed; Claude tries again by itself
+        status = obj.get("error_status")
+        return ("retry", status if isinstance(status, int) else None)
     return None
+
+
+# --------------------------------------------------------------------------- when Claude can't answer
+def retry_text(status: int | None) -> str:
+    """What's holding Claude up while it keeps trying (the status line)."""
+    if status is None:
+        return "Can't reach Claude, trying again"
+    if status == 429:
+        return "Claude is limiting requests, trying again"
+    if status >= 500:
+        return "Claude is busy, trying again"
+    return f"Claude's service answered with error {status}, trying again"
+
+
+FAILURES = (  # (pattern in the message, verdict line, what to do about it, does Setup help?)
+    (r"CLI not found|couldn't start claude", "CLAUDE CODE NOT FOUND",
+     "Install Claude Code and sign in, or show VISR where it is in Setup.", True),
+    (r"not logged in|/login\b|oauth|authentication|invalid api key|\b401\b", "NOT SIGNED IN TO CLAUDE",
+     "Open a terminal, run claude, sign in, then try again.", True),
+    (r"(usage|session|weekly|hour|opus|sonnet|your) limit|limit reached|credit balance", "CLAUDE LIMIT REACHED",
+     "Your Claude plan's limit covers VISR's checks too. Try again after it resets.", False),
+    (r"can't reach claude|connection error|unable to connect|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|fetch failed",
+     "CAN'T REACH CLAUDE", "Check your internet connection, then try again.", False),
+    (r"overloaded|claude is (busy|limiting)|rate.?limit|\b(429|5\d\d)\b", "CLAUDE IS BUSY",
+     "This is on Claude's side and usually passes. Try again in a minute.", False),
+    (r"no answer within", "NO ANSWER IN TIME", "Try again. If it keeps happening, pick a faster model in Setup.", True),
+)
+
+
+def explain_failure(message: str) -> tuple[str, str, bool]:
+    """An error from a Claude run -> (verdict line, what to do, offer Setup?)."""
+    for pattern, title, advice, setup in FAILURES:
+        if re.search(pattern, message, re.IGNORECASE):
+            return title, advice, setup
+    return "SOMETHING WENT WRONG", "Try again. If it keeps happening, visr.log has the details.", False
 
 
 # --------------------------------------------------------------------------- answer formatting

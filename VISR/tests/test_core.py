@@ -64,6 +64,27 @@ def test_stream_parsing():
     err = {"type": "result", "is_error": True, "result": "Not logged in"}
     assert core.parse_stream_line(json.dumps(err)) == ("error", "Not logged in")
     assert core.parse_stream_line("not json") is None
+    retry = {"type": "system", "subtype": "api_retry", "attempt": 1, "error_status": None, "error": "unknown"}
+    assert core.parse_stream_line(json.dumps(retry)) == ("retry", None)      # as sent without a connection
+    assert core.parse_stream_line(json.dumps({**retry, "error_status": 529})) == ("retry", 529)
+    assert core.parse_stream_line(json.dumps({"type": "system", "subtype": "init"})) is None
+
+
+def test_failures_say_what_to_do():
+    for message, title, setup in (
+            ("Claude Code CLI not found. Install it and log in, or set claude_path in config.json.", "NOT FOUND", True),
+            ("Not logged in \u00b7 Please run /login", "NOT SIGNED IN", True),
+            ("API Error: 401 authentication_error", "NOT SIGNED IN", True),
+            ("You've hit your session limit \u00b7 resets 3pm", "LIMIT", False),
+            ("Claude AI usage limit reached", "LIMIT", False),
+            (core.retry_text(None) + " for 90s without an answer.", "CAN'T REACH", False),
+            ("API Error: Connection error.", "CAN'T REACH", False),
+            (core.retry_text(529) + " for 90s without an answer.", "BUSY", False),
+            (core.retry_text(429) + " for 90s without an answer.", "BUSY", False),
+            ("No answer within 90s (timeout_s in config.json).", "IN TIME", True),
+            ("Claude stopped (code 3) without an answer.", "SOMETHING WENT WRONG", False)):
+        got = core.explain_failure(message)
+        assert title in got[0] and got[1] and got[2] is setup, (message, got)
 
 
 def test_secrets_stay_out_of_the_log(tmp_path):
