@@ -1577,3 +1577,26 @@ def test_a_new_goal_replaces_a_question_still_running(crafting):
     app.set_aims(app.craft["plan"].aims[:1])
     _settle(app)
     assert app.gen > gen and len(app.prompts) == 2 and app.working
+
+
+def test_a_step_before_claude_answered_keeps_the_session(crafting, monkeypatch):
+    """The routes show at once, so you may craft on before the answer is there: goals and spending must stay."""
+    import test_craft
+    app = crafting
+    app.begin_craft(test_craft.BOOTS)
+    _settle(app)
+    app.set_aims(app.craft["plan"].aims[:2])
+    _settle(app)
+    goal, session = app.craft["aims"], app.craft
+    assert app.working and app.craft["steps"] == []
+    after = test_craft._boots("Magic", test_craft.SPEED, test_craft.DEX)
+    monkeypatch.setattr(visr, "clipboard_text", lambda: after)
+    app._after_copy("craft")
+    _settle(app)
+    assert app.craft is session and app.craft["aims"] == goal and app.craft["picked"] and app.craft["spent"] > 0
+    assert app.prompts[-1][0] == "craft" and "Goal the player picked" in app.prompts[-1][1]
+    other = test_craft._item("Boots", "Lizardscale Boots", "Magic", 60, test_craft.SPEED)      # another pair: a new session
+    monkeypatch.setattr(visr, "clipboard_text", lambda: other)
+    app._after_copy("craft")
+    _settle(app)
+    assert app.craft is not session and not app.craft["picked"] and app.craft["spent"] == 0

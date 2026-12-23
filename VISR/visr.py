@@ -781,7 +781,7 @@ class App:
             self.start_check(text, mode="gem", gem=gem)
             return
         if action == "craft":
-            if core.same_craft_item(self.craft, text):
+            if self._same_craft(text):
                 self.start_check(text, mode="craft_next" if self._steps_before(text) else "craft")
             else:
                 self.begin_craft(text)
@@ -1002,6 +1002,17 @@ class App:
             return []
 
     # ------------------------------------------------------------------ crafting: goals, budget and routes
+    def _same_craft(self, item_text: str) -> bool:
+        """Is this the session's item, one step on? Also when Claude hadn't answered (or failed) before the step:
+        the item as it was at the last F3 counts too."""
+        c = self.craft
+        if not c:
+            return False
+        steps, seen = c["steps"], c.get("seen")
+        if seen and (not steps or steps[-1]["item"] != seen):
+            steps = steps + [{"item": seen, "answer": ""}]
+        return core.same_craft_item(dict(c, steps=steps), item_text)
+
     def _steps_before(self, item_text: str) -> list[dict]:
         """The session's steps, without the last one when the item hasn't changed since."""
         steps = self.craft["steps"] if self.craft else []
@@ -1019,6 +1030,7 @@ class App:
             log.info("crafting step: %s", ", ".join(used) or "nothing recognised")
         except Exception:  # noqa: BLE001 - only the "spent" figure
             log.exception("working out the step's cost failed")
+        c["last"] = time.time()
         plan = c.get("plan")
         c["before"] = plan.best if plan and plan.wants and not plan.why_not else None
         c["seen"] = item_text
