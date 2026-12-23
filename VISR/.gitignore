@@ -27,3 +27,4 @@ VISR-previous/
 *.visr-tmp
 flagged/
 swaps.json
+game_data/

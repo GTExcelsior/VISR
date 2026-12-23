@@ -121,11 +121,13 @@ VISR can get an update for you, or you can add the file yourself. It works the s
 2. If there's a new version, VISR shows its release notes. Press **Download and install**.
 3. VISR downloads it from its GitHub page, checks it, and restarts as the new version. If you're waiting for an answer, it doesn't restart: use the tray's **Restart to install update** when you're ready.
 
+**New game data:** when there's no new version, the same check looks for newer item, gem and passive data, game notes and build notes, for example after a patch. VISR shows what changed. Press **Get it** (about 0.3 MB) and it's used from your next check on, without a restart. **Skip this one** stops the daily check from mentioning it.
+
 **Skip this version** stops the daily check from offering that version.
 
-**Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version is out, and still downloads nothing until you click.
+**Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version or new game data is out, and still downloads nothing until you click.
 
-**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. A new version then appears as a link on VISR's welcome screen.
+**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. It then appears as a link on VISR's welcome screen.
 
 **Going back:** **Updates > Go back to the previous version** restarts VISR as the version you had before. The current one is kept, so you can switch back the same way.
 

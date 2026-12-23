@@ -288,7 +288,7 @@ ACCEPT_PATTERNS = BUNDLE_PATTERNS + ("*.py", "*.md", "*.json", "*.txt", "*.png",
 # The player's own files, which an update must never contain (it would overwrite them).
 USER_FILE_PATTERNS = ("config.json", "config.broken*.json", "character.md", "character.previous.md", "gear.json", "history.json",
                       "swaps.json", "prices_cache.json", "pob_data.new.json", "pob_selftest.txt", "*.log",
-                      "update_state.json", "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
+                      "update_state.json", "game_data/*", "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
 
 
 def is_game_title(title: str, configured: str = "Path of Exile 2") -> bool:
@@ -346,6 +346,8 @@ def bundle_files(root: Path) -> list[str]:
         if not f.is_file() or "__pycache__" in f.parts:
             continue
         rel = f.relative_to(root).as_posix()
+        if any(fnmatch.fnmatchcase(rel, pat) for pat in USER_FILE_PATTERNS):
+            continue  # a * also matches folders: game_data/playbook_rules.md isn't an app file
         if any(fnmatch.fnmatchcase(rel, pat) for pat in BUNDLE_PATTERNS) and rel.count("/") <= 2:
             out.append(rel)
     return out

@@ -14,6 +14,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,14 @@ def build_stamp(commit: str, version: str = "", today: str | None = None) -> dic
     return {**info, "version": version} if version else info
 
 
+def data_stamp(root: Path) -> dict:
+    """Which game facts this build has, to tell later ones apart (visr_data.py). Stamp after refreshing them."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import visr_data
+    texts = {n: (root / n).read_text(encoding="utf-8") for n in visr_data.FILES}
+    return {"built": int(time.time()), "digest": visr_data.digest(texts)}
+
+
 def output_lines(values: dict[str, str]) -> str:
     """name<<DELIMITER blocks for GITHUB_OUTPUT. The delimiter is random, so no text can end a block early."""
     out = ""
@@ -85,6 +94,7 @@ def main(argv: list[str]) -> int:
         print(f"release {version}" if version else "not a release")
     elif argv == ["stamp"]:
         info = build_stamp(os.environ["GITHUB_SHA"], os.environ.get("VERSION", ""))
+        info["data"] = data_stamp(ROOT)
         (ROOT / "build_info.json").write_text(json.dumps(info) + "\n", encoding="ascii")
         print(json.dumps(info))
     else:

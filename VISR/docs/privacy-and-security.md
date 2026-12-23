@@ -49,7 +49,7 @@ Every run also uses:
 - **The end of the game's `Client.txt`:** the area you're in, its level, your level-ups and your deaths. Only lines the game itself wrote are used. The file also records chat; VISR ignores chat lines, so nothing another player types can pass for a game line or reach Claude.
 
 ## What VISR writes
-- **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), `update_state.json` (when VISR last looked for an update, and a version you skipped), and `VISR-previous/` (packaged builds: `VISR-previous(.exe)`) after an update.
+- **Its own folder:** `config.json`, `character.md`, `history.json`, `swaps.json`, `visr.log`, `prices_cache.json`, `flagged/` (answers you flag), `update_state.json` (when VISR last looked for an update, and what you skipped), `game_data/` (game data you downloaded), and `VISR-previous/` (packaged builds: `VISR-previous(.exe)`) after an update.
 - **No keys or tokens in the log:** VISR never reads your Claude login. When Claude Code or another program fails, VISR records its error message, and anything in it shaped like an API key, login token or password is replaced with `[redacted]` before it reaches `visr.log`, the HUD or Setup.
 - **No user name from paths in the log:** your own folder (`C:\Users\you` or `/home/you`) is written as `~`.
 - **One request file next to your PoB build,** when the game log shows the build's character levelled past the save: `<build>.xml.refresh` (one line of text). The patched PoB2 deletes it and refreshes the build; a normal PoB2 ignores it. Turn this off with `"pob_auto_refresh": false`.
@@ -61,7 +61,7 @@ Every run also uses:
 - **Your guide pages,** fetched by Claude Code during *Create build profile* only.
 - **Market prices,** only if you tick **Use live market prices** in Setup (off by default) or set your own `prices_url`: one small file from GitHub (or your address), about once an hour while the game is in front, and every 10 minutes while the list itself is out of date. The request holds your IP address and the program name, nothing about you, your items or your character.
 - **PyPI (Python package index),** when running from source: on first start, and after updates that change `requirements*.txt`. This installs `keyboard` on Windows, and pynput, python-xlib, pystray and Pillow on Linux.
-- **GitHub, for updates:** only when you click **Check for updates now**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**. See [Updates](#updates).
+- **GitHub, for updates:** only when you click **Check for updates now**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**, new game data only when you click **Get it**. See [Updates](#updates).
 
 There's no telemetry, and VISR never contacts the game's servers either: with the optional patched PoB2, the character download is PoB2's own, with PoB2's sign-in.
 
@@ -73,7 +73,7 @@ VISR can look for a new version on its [GitHub Releases page](https://github.com
 **When VISR goes online for this**
 - **Never by itself unless you turn it on.** **Check once a day** (tray menu > Updates, or the box in Setup) is off by default. When it's on, it only looks and tells you.
 - **Nothing is downloaded or installed without a click.** You see the version and its release notes first.
-- **What GitHub sees:** a request for VISR's latest release, with your IP address and the program name "VISR". It holds no account, token, ID, version number or anything about your character.
+- **What GitHub sees:** a request for VISR's latest release and one for the description of its newest game data, with your IP address and the program name "VISR". It holds no account, token, ID, version number or anything about your character.
 
 **What VISR checks before it installs a download**
 - **Where it comes from:** `GTExcelsior/VISR` on GitHub, fixed in the code. No setting can change it. Only `https` and GitHub's own download servers are accepted, for redirects too.
@@ -84,7 +84,13 @@ VISR can look for a new version on its [GitHub Releases page](https://github.com
 
 If any check fails, the download is deleted and VISR stays as it is.
 
-**What this can't protect against:** someone who takes over the GitHub account that publishes VISR could publish a release that passes every check. The builds aren't code-signed.
+**New game data** (item, gem and passive data, game notes and build notes) is a separate small file, for when the facts changed but the program didn't:
+- It comes from the `visr-dist` branch of the same repository, which every build of VISR overwrites. So unlike a release it isn't locked by GitHub; the address is fixed in the code and only `https` is accepted.
+- It holds text and numbers for exactly three files, never program code or VISR's instructions to Claude. The notes in it do become part of what Claude reads, and Claude has no tools during a check.
+- VISR checks its size, SHA-256 checksum, contents and age, and leaves data alone that needs a newer VISR. If anything is wrong, VISR keeps using the data it has.
+- It's kept in `game_data/`. Delete that folder and restart VISR to go back to the built-in data.
+
+**What this can't protect against:** someone who takes over the GitHub account that publishes VISR could publish a release or game data that passes every check. The builds aren't code-signed.
 
 **Update files you add yourself**
 - A source update (`VISR-new.zip`) is only installed if every file in it is one of VISR's own app files. No paths outside the folder are allowed, and your files can't be overwritten. The previous version is kept in `VISR-previous/`.

@@ -102,9 +102,10 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `visr.log` | What VISR did, and any errors | yes |
 | `prices_cache.json` | Last downloaded price feed | yes |
 | `pob_selftest.txt` | Output of `--pob-selftest` | yes |
-| `update_state.json` | When VISR last looked for an update, and a version you skipped | yes |
+| `update_state.json` | When VISR last looked for an update, and what you skipped | yes |
+| `game_data/` | Newer game data you downloaded. Delete it to go back to the built-in data | yes |
 | `VISR-previous/` | The version before the last update | yes |
-| `*.py`, `VISR.pyw`, `*_rules.md`, `playbook_rules.md`, `builds_rules.md`, `pob_data.json`, `pob_headless/`, `assets/` | VISR itself. Updates replace these. | no |
+| `*.py`, `VISR.pyw`, `*_rules.md`, `playbook_rules.md`, `builds_rules.md`, `pob_data.json`, `pob_headless/`, `assets/` | VISR itself. Updates replace these. Next to a prebuilt VISR, your own copy of a rules file or `pob_data.json` is used instead of the built-in or downloaded one | no |
 
 Updates never touch the files marked *yours*.
 
