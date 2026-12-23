@@ -5,6 +5,8 @@ Releases have a version number; builds between releases are named by commit. The
 ## Unreleased
 - **Missed-reward warnings name the right places for 1.0.** The +40 Spirit and 5% life rewards moved from the old interludes to Act 5 (Blighted Crypt and The Cisterns), but VISR still sent you to Kriar Village and Khari Crossing. The warning now also comes as soon as you've been to those two areas.
 - **Unstable Ground is only suggested for Slams.** The game data VISR ships was incomplete for this support, so it was offered for every skill. The same gap hid what Sulphite Grenade, Blazing Vortex, Werewolf Pack and Abyssal Pact are, so few supports were suggested for them.
+- **The passive tree shows your class's own nodes.** Some nodes are different for a Shadow, Witch, Huntress, Druid, Duelist or Abyssal Lich, and VISR told Claude about the wrong ones: a Shadow's *Assassinate* was read as *Crashing Wave*.
+- **Weapon-set passives are no longer added together.** Only one weapon set is active at a time, but VISR summed both, so two 10% passives in each set looked like 40%. Claude now gets the shared total plus what each set adds, also for the third set of a Master at Arms.
 
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.

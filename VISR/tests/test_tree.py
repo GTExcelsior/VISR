@@ -46,7 +46,9 @@ def test_save_parsing(tmp_path):
     out = "\n".join(vt.tree_section(pob, DATA))
     assert "Ascendancy (Acolyte of Chayula): Threads of Chaos: Unravelling: Grants Unravelling" in out
     assert "Attribute nodes (+5 each): 2 Dex, 1 Str" in out
-    assert "30% increased Evasion Rating" in out                       # two 15% nodes summed
+    # one of the two 15% nodes is in weapon set 1: PoB counts it only while that set is active
+    assert "Small passives add up to: 15% increased Evasion Rating" in out
+    assert "Extra while weapon set 1 is active: 15% increased Evasion Rating" in out
     assert "1 allocated node(s) aren't in the tree data" in out
     assert vt.tree_section(dict(pob, tree=None), DATA) == [] and vt.tree_section(pob, None) == []
 
@@ -55,3 +57,30 @@ def test_sum_keeps_signs():
     k = vt._sum_key("+7% to Chaos Resistance")
     assert k == ("+#% to Chaos Resistance", 7.0) and vt._fmt(k[0], 14) == "+14% to Chaos Resistance"
     assert vt._sum_key("Adds 1 to 4 Physical Damage") is None
+
+
+def _section(nodes, cls="", asc="", **spec):
+    tree = {"version": "1_0", "nodes": nodes, "weapon_sets": {}, "attributes": {}, "variants": {}}
+    return "\n".join(vt.tree_section({"class": cls, "ascendancy": asc, "tree": dict(tree, **spec)}, DATA))
+
+
+def test_nodes_swapped_for_a_class_or_ascendancy():
+    """PoB gives some nodes another name and other stats for a class, or else for an ascendancy."""
+    assert "Assassinate: 10% increased Critical Hit Chance against targets that are on Low Life" in _section(["34168"], "Shadow")
+    assert "Crashing Wave: 35% increased Damage" in _section(["34168"], "Monk")
+    assert "Power of the Dead: Minions deal 20%" in _section(["3823"], "Witch", "Lich")
+    assert "Elemental Force: +3%" in _section(["3823"], "Shadow")
+    assert "Steward of Kulemak" in _section(["2516"], "Witch", "Abyssal Lich")
+    assert "Price of Power" in _section(["2516"], "Witch", "Lich")
+
+
+def test_weapon_set_passives_are_not_summed_together():
+    small = _ids(lambda v: v[1] == "small" and not v[3] and v[2] == ["10% increased Attack Damage"], 7)
+    att = _ids(lambda v: v[1] == "attribute", 2)
+    out = _section(small + att, weapon_sets={"1": small[1:3], "2": small[3:5] + att[1:], "3": small[5:]},
+                   attributes={att[0]: "Str", att[1]: "Dex"}).splitlines()
+    assert "- Small passives add up to: 10% increased Attack Damage" in out
+    assert "- Attribute nodes (+5 each): 1 Str" in out
+    assert "- Extra while weapon set 1 is active: 20% increased Attack Damage" in out
+    assert "- Extra while weapon set 2 is active: 20% increased Attack Damage; attribute nodes (+5 each): 1 Dex" in out
+    assert "- Extra while weapon set 3 is active: 20% increased Attack Damage" in out    # Master at Arms
