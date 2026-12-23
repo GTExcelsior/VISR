@@ -456,3 +456,51 @@ def test_bundle_made_on_windows_starts_on_linux(tmp_path):
         r = subprocess.run([str(sh)], env={"PATH": os.environ["PATH"], "PYTHON": "no-such-python"},
                            capture_output=True, text=True)
         assert r.returncode == 1 and "Python 3 not found" in r.stdout              # the script itself runs
+
+
+def test_damaged_update_zip_is_ignored(tmp_path):
+    """Damage inside a file raises zlib.error, which stopped VISR at every start."""
+    app = _app(tmp_path)
+    code = "".join(chr(97 + i * i % 23) for i in range(9000)) + os.urandom(6000).hex()
+    z = _bundle(app / core.SOURCE_UPDATE_NAME, {"visr.py": code, "VISR.pyw": "x"})
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
+        f.writestr("visr.py", code)
+        f.writestr("VISR.pyw", "x")
+    good = z.read_bytes()
+    assert core.pending_source_update(app, min_age_s=0) == z
+    for start in range(60, 3000, 300):
+        z.write_bytes(good[:start] + b"\xff" * 40 + good[start + 40:])
+        assert core.pending_source_update(app, min_age_s=0) is None and not core.apply_source_update(app, z)
+
+
+def test_folder_visr_cannot_write_to(tmp_path):
+    """Without a window or a word, it stopped at its log file."""
+    import shutil
+    import subprocess
+    assert boot.folder_problem(tmp_path) is None and [p.name for p in tmp_path.iterdir()] == ["visr.log"]
+    assert "can't save files" in boot.folder_problem(tmp_path / "gone")
+    app = tmp_path / "app"
+    app.mkdir()
+    for f in [*ROOT.glob("visr*.py"), ROOT / "VISR.pyw", boot.requirements_file(ROOT)]:
+        shutil.copy2(f, app / f.name)
+    (app / "visr.log").mkdir()                       # nobody, not even root, can write a log here
+    told = "import sys; sys.path.insert(0, sys.argv[1]); import visr_bootstrap as b; b.tell = print; "
+    for start in ("import runpy; b._install = lambda d: print('pip'); runpy.run_path(sys.argv[1] + '/VISR.pyw')",
+                  "import visr; visr.plat.display_problem = lambda: None; visr.main([])"):   # the packaged builds
+        r = subprocess.run([sys.executable, "-c", told + start, str(app)], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 1 and "can't save files" in r.stdout and "Move VISR" in r.stdout, r.stdout + r.stderr
+        assert "pip" not in r.stdout.split() and "Traceback" not in r.stderr
+
+
+def test_start_sh_says_when_its_folder_is_read_only(tmp_path):
+    import subprocess
+    import pytest
+    if not sys.platform.startswith("linux"):
+        pytest.skip("start.sh is for Linux")
+    sh = tmp_path / "start.sh"
+    # root can write anywhere, so the test's bash says no instead
+    sh.write_text('[() { if [[ "$*" == "! -w . ]" ]]; then return 0; fi; builtin [ "$@"; }\n'
+                  + (ROOT / "start.sh").read_text(encoding="utf-8"), encoding="utf-8")
+    r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "can't save files" in r.stdout and str(tmp_path) in r.stdout
+    assert [p.name for p in tmp_path.iterdir()] == ["start.sh"]

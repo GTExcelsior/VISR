@@ -711,3 +711,37 @@ def test_pob_install_falls_back_to_the_patched_clone(tmp_path, monkeypatch):
     (src / "Modules" / "Calcs.lua").write_text("", encoding="utf-8")
     assert eng.find_pob_install({}) == src
     assert eng.find_pob_install({"pob_install_dir": str(tmp_path / "nowhere")}) is None
+
+
+def test_other_characters_do_not_set_your_level(tmp_path):
+    """PoB knows which character the build is from, and the log also has your other ones."""
+    import hashlib
+    log = tmp_path / "Client.txt"
+    log.write_text(LEVEL_LOG, encoding="utf-8")
+    st = core.read_area_state(log)
+    f = tmp_path / "ExileOne.xml"
+    f.write_text(POB_SKILLS_XML, encoding="utf-8")
+    pob = dict(core.load_pob_build(f), level="20")
+    assert core.game_level(st, pob) == 35
+    pob["char_hash"] = hashlib.sha1(b"NotInLog").hexdigest()
+    assert core.game_level(st, pob) is None
+    assert "Character level" not in " ".join(core.area_section(st, pob))
+    assert "you're Lv" not in " ".join(core.sync_warnings(st, pob))
+    assert "game log says" not in " ".join(core.sync_section(st, pob))
+
+
+def test_only_the_patched_pob_is_said_to_refresh_itself(tmp_path):
+    import visr_pob_engine as eng
+    f = tmp_path / "1.0.xml"
+    (tmp_path / "1.0.xml.refresh").write_text("", encoding="utf-8")
+    st, pob = {"char_level": 12, "levels": {}}, {"level": "10", "path": str(f), "res_penalty": -60}
+    assert "patched PoB2" in core.sync_warnings(st, pob, patched=True)[0]
+    plain = core.sync_warnings(st, pob, patched=False)[0]
+    assert "re-import in PoB" in plain and "patched" not in plain
+    cfg = {"pob_install_dir": str(tmp_path / "PoB")}
+    (tmp_path / "PoB" / "Modules").mkdir(parents=True)
+    assert not eng.has_patched_pob(cfg)
+    (tmp_path / "PoB" / "Modules" / "ImportRefreshAll.lua").write_text("", encoding="utf-8")
+    assert eng.has_patched_pob(cfg)
+    patch = next((Path(__file__).resolve().parents[1] / "pob2-patch").glob("*.patch")).read_text(encoding="utf-8")
+    assert "+++ b/src/Modules/ImportRefreshAll.lua" in patch            # what tells the patched one apart
