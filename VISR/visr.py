@@ -2040,7 +2040,7 @@ class App:
                       "restarts. Your files are kept, and you can go back from the tray menu.",
                       [(f"Download and install ({rel.size / 1e6:.1f} MB)", self.download_update),
                        ("Skip this version", self.skip_update),
-                       ("Read it on GitHub", lambda: plat.open_url(updates.RELEASES_PAGE))])
+                       ("Full notes", lambda: plat.open_url(updates.RELEASES_PAGE))])
 
     def skip_update(self) -> None:
         if self.update_offer:

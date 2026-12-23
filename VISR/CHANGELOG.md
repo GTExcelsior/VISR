@@ -3,7 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
-- **The update page links to the full release notes.** Long notes are cut there, and **Read it on GitHub** opens the rest in your browser. While it restarts, the version from source no longer says it's already the new one.
+- **The update page links to the full release notes.** Long notes are cut there, and **Full notes** opens the rest in your browser. While it restarts, the version from source no longer says it's already the new one.
 
 ## 1.4.0 (2026-12-23)
 - **Cheaper crafting routes with the Omen of Greater Exaltation.** One Greater Exalted Orb plus this omen adds two mods and currently costs less than two orbs. VISR now plays these routes too, shows them when they're worth it, and counts their cost right when you press F3 after the step.

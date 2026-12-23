@@ -755,7 +755,7 @@ def test_the_update_page_links_to_all_release_notes(app, upd, monkeypatch):
     app.update_offer = NEW
     app.show_update()
     assert app.status_lbl.cget("text") == ""                   # not the page before's
-    click(app, "Read it on GitHub")
+    click(app, "Full notes")
     assert opened == ["https://github.com/GTExcelsior/VISR/releases"] and upd.log == []
 
 
