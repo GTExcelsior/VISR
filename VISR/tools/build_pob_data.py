@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 ENTRY_RE = re.compile(r'^\t\["(Metadata/[^"]+)"\] = \{\n(.*?)^\t\},?$', re.S | re.M)
-SKILL_RE = re.compile(r'^skills\["([^"]+)"\] = \{\n(.*?)^\}$', re.S | re.M)
+SKILL_RE = re.compile(r'^skills\["([^"]+)"\] = \{\n(.*?)^\}', re.S | re.M)  # the last one in a file ends "}end"
 
 
 def _str(block: str, key: str, indent: str = "\t\t") -> str | None:
@@ -86,13 +86,18 @@ def parse_skills(skills_dir: Path) -> dict[str, dict]:
 
 
 def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
+    """Gems by name. Where several share one, it's the version you can cut, or else the first that isn't
+    a triggered one (what a unique grants); "by_skill" has what differs in the others, by PoB skill id."""
     src = gems_lua.read_text(encoding="utf-8")
-    gems: dict[str, dict] = {}
+    found: dict[str, list[tuple[str, dict]]] = {}
     for _gid, block in ENTRY_RE.findall(src):
         name = _str(block, "name")
         if not name:
             continue
-        effect = skills.get(_str(block, "grantedEffectId") or "", {})
+        skill_id = _str(block, "grantedEffectId") or ""
+        if skill_id not in skills:
+            print(f"no skill data for {name} ({skill_id})")
+        effect = skills.get(skill_id, {})
         gem_type = _str(block, "gemType") or ""
         support = gem_type == "Support" or effect.get("support", False)
         entry = {
@@ -121,11 +126,13 @@ def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
             weapons = _str(block, "weaponRequirements")
             if weapons:
                 entry["weapons"] = weapons
-        prev = gems.get(name)
-        if prev and not support:  # variants of the same skill (e.g. Dagger Stab): merge types
-            prev["types"] = sorted(set(prev.get("types", [])) | set(entry.get("types", [])))
-            continue
-        gems[name] = entry
+        found.setdefault(name, []).append((skill_id, entry))
+    gems: dict[str, dict] = {}
+    for name, entries in found.items():
+        main_id, main = max(entries, key=lambda e: (e[1]["tier"], "Trigger" not in e[1]["tags"].split(", ")))
+        others = {sid: {k: v for k, v in e.items() if main.get(k) != v} for sid, e in entries if sid != main_id}
+        others = {sid: diff for sid, diff in others.items() if diff}
+        gems[name] = dict(main, by_skill=others) if others else main
     return gems
 
 
@@ -175,13 +182,14 @@ BASE_RE = re.compile(r'^itemBases\["([^"]+)"\] = \{\n(.*?)^\}', re.S | re.M)
 
 
 def parse_bases(bases_dir: Path) -> dict[str, dict]:
-    """Base items by name. Where two bases share a name (league variants), the first wins."""
-    out: dict[str, dict] = {}
+    """Base items by name. Where several share one, it's PoB's default (lowest level, unique-only bases
+    last) and "same_name" has the others; these have an "id", which PoB saves with the item."""
+    found: dict[str, list[tuple[tuple, dict]]] = {}
     for f in sorted(bases_dir.glob("*.lua")):
-        for _gid, b in BASE_RE.findall(f.read_text(encoding="utf-8")):
+        for gid, b in BASE_RE.findall(f.read_text(encoding="utf-8")):
             name = _str(b, "name", "\t")
             typ = _str(b, "type", "\t")
-            if not name or not typ or name in out:
+            if not name or not typ:
                 continue
             tags = re.search(r"^\ttags = \{([^}]*)\}", b, re.M)
             tag_list = re.findall(r"(\w+) = true", tags.group(1)) if tags else []
@@ -202,7 +210,16 @@ def parse_bases(bases_dir: Path) -> dict[str, dict]:
             imp = re.search(r'^\timplicit = "((?:[^"\\]|\\.)*)"', b, re.M)
             if imp:
                 e["implicit"] = imp.group(1).replace("\\n", "; ")
-            out[name] = e
+            order = (_bool(b, "hidden"), e.get("req_level", 1), gid)
+            found.setdefault(name, []).append((order, e))
+    out: dict[str, dict] = {}
+    for name, entries in found.items():
+        if len(entries) > 1:
+            entries.sort(key=lambda x: x[0])
+            for (_hidden, _level, gid), e in entries:
+                e["id"] = gid.rsplit("/", 1)[-1]
+            entries[0][1]["same_name"] = [e for _order, e in entries[1:]]
+        out[name] = entries[0][1]
     return out
 
 
@@ -245,6 +262,7 @@ def parse_runes(runes_lua: Path) -> list[dict]:
 
 
 TREE_NODE_RE = re.compile(r"^\t\t\[(\d+)\]=\{\n(.*?)^\t\t\},?$", re.S | re.M)
+SWITCH_RE = re.compile(r'^\t\t\t\t(?:\[")?([A-Za-z][\w ]*)(?:"\])?=\{\n(.*?)^\t\t\t\t\}', re.S | re.M)
 
 
 def _stat_lines(block: str) -> list[str]:
@@ -260,8 +278,9 @@ def latest_tree_dir(tree_root: Path) -> Path | None:
 
 
 def parse_tree(tree_lua: Path) -> dict:
-    """Passive tree nodes: id -> [name, kind, stats, ascendancy]. kind: keystone / notable /
-    jewel / attribute / small."""
+    """Passive tree nodes: id -> [name, kind, stats, ascendancy, options]. kind: keystone / notable /
+    jewel / attribute / small. options, where a node has them: effect id, or the class or ascendancy
+    that gets another node there -> [name, stats]."""
     src = tree_lua.read_text(encoding="utf-8")
     a, b = src.index("\n\tnodes={"), src.find("\n\tspriteCoords={")
     nodes = {}
@@ -278,6 +297,12 @@ def parse_tree(tree_lua: Path) -> dict:
                 ost = re.search(r"stats=\{\n(.*?)^\t+\}", ob, re.S | re.M)
                 if eid:
                     options[eid.group(1)] = [oname.group(1) if oname else "", _stat_lines(ost.group(1)) if ost else []]
+            for who, ob in SWITCH_RE.findall(opt_m.group(1)) if "isSwitchable=true" in body else ():
+                oname = re.search(r'name="((?:[^"\\]|\\.)*)"', ob)
+                ost = re.search(r"stats=\{\n(.*?)^\t+\}", ob, re.S | re.M)
+                other = [oname.group(1) if oname else name.group(1), _stat_lines(ost.group(1)) if ost else stats]
+                if other != [name.group(1), stats]:  # some only get another icon
+                    options[who] = other
         asc = re.search(r'^\t\t\tascendancyName="([^"]*)"', body, re.M)
         kind = ("keystone" if "isKeystone=true" in body else "notable" if "isNotable=true" in body
                 else "jewel" if "isJewelSocket=true" in body else "attribute" if "isAttribute=true" in body

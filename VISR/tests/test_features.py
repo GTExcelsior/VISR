@@ -601,6 +601,49 @@ skills["SupportBarPlayerTwo"] = {
     assert venom["act"] == 3 and venom["options"] == ["25% increased Stun Threshold", "25% increased Mana Regeneration Rate"]
 
 
+def test_build_pob_data_same_names(tmp_path):
+    """Skills whose block ends "}end", and skills, bases and passives that share a name or place."""
+    import build_pob_data as bpd
+    skill = 'skills["%s"] = {\n\tname = "Zap",\n\tskillTypes = { [SkillType.%s] = true, },\n}'
+    (tmp_path / "act_int.lua").write_text(
+        skill % ("ZapPlayer", "Spell") + "\n" + skill % ("UniqueZapPlayer", "Triggered") + "end\n", encoding="utf-8")
+    skills = bpd.parse_skills(tmp_path)
+    assert skills["UniqueZapPlayer"]["types"] == ["Triggered"]
+    gem = ('\t["Metadata/Items/Gems/%s"] = {\n\t\tname = "Zap",\n\t\tgrantedEffectId = "%s",\n\t\tgemType = "Spell",\n'
+           '\t\ttagString = "%s",\n\t\tTier = %d,\n\t},\n')
+    (tmp_path / "Gems.lua").write_text("return {\n" + gem % ("U", "UniqueZapPlayer", "Trigger, Cold", 0)
+                                       + gem % ("Z", "ZapPlayer", "Lightning", 3) + "}\n", encoding="utf-8")
+    zap = bpd.parse_gems(tmp_path / "Gems.lua", skills)["Zap"]
+    assert zap["types"] == ["Spell"] and zap["tier"] == 3
+    assert zap["by_skill"] == {"UniqueZapPlayer": {"types": ["Triggered"], "tier": 0, "tags": "Trigger, Cold"}}
+
+    base = 'itemBases["Metadata/Items/%s"] = {\n\tname = "Boots",\n\ttype = "Boots",\n%s\treq = { level = %d, },\n}\n'
+    (tmp_path / "bases").mkdir()
+    (tmp_path / "bases" / "boots.lua").write_text(
+        base % ("B/High", "", 54) + base % ("B/Unique", "\thidden = true,\n", 1) + base % ("B/Low", "", 28), encoding="utf-8")
+    boots = bpd.parse_bases(tmp_path / "bases")["Boots"]
+    assert (boots["id"], [b["id"] for b in boots["same_name"]]) == ("Low", ["High", "Unique"])
+
+    node = ('return {\n\tnodes={\n\t\t[7]={\n\t\t\tisSwitchable=true,\n\t\t\tname="Wave",\n\t\t\toptions={\n'
+            '\t\t\t\tShadow={\n\t\t\t\t\tid=8,\n\t\t\t\t\tname="Stab",\n\t\t\t\t\tstats={\n\t\t\t\t\t\t[1]="+1 Life"\n\t\t\t\t\t}\n\t\t\t\t},\n'
+            '\t\t\t\t["Abyssal Lich"]={\n\t\t\t\t\tname="Rot"\n\t\t\t\t},\n'
+            '\t\t\t\tWarrior={\n\t\t\t\t\ticon="x.dds",\n\t\t\t\t\tname="Wave"\n\t\t\t\t}\n'
+            '\t\t\t},\n\t\t\tstats={\n\t\t\t\t[1]="+2 Mana"\n\t\t\t}\n\t\t}\n\t},\n\tspriteCoords={\n\t}\n}\n')
+    (tmp_path / "tree.lua").write_text(node, encoding="utf-8")
+    assert bpd.parse_tree(tmp_path / "tree.lua")["7"] == [
+        "Wave", "small", ["+2 Mana"], "", {"Shadow": ["Stab", ["+1 Life"]], "Abyssal Lich": ["Rot", ["+2 Mana"]]}]
+
+
+def test_every_gem_has_skill_data():
+    empty = [n for n, g in DATA["gems"].items() if not (g["desc"] if g.get("support") else g["types"])]
+    assert empty == []
+    ground = DATA["gems"]["Unstable Ground"]
+    assert ground["req"] == ["Slam"]
+    assert not gems.support_fits(ground, set(DATA["gems"]["Fireball"]["types"]))
+    assert gems.support_fits(ground, set(DATA["gems"]["Sunder"]["types"]))
+    assert "Grenade" in DATA["gems"]["Sulphite Grenade"]["types"]
+
+
 def test_notes_only_skills():
     text = ("- Main skills: Dagger Stab, Shadow Assault, Blade of Night, Ethereal Knives, Shroud, "
             "Whispers of the Damned, Into the Breach\n- Spirit: Jagged Edge reserves 30\n")
