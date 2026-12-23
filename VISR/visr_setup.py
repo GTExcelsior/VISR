@@ -78,6 +78,9 @@ class SetupWindow:
         self.procs: dict[str, subprocess.Popen] = {}  # the Claude runs going on: "check" and "profile"
         self.running: set[str] = set()
         self.closed = False
+        self.on_top = True
+        self.had_keyboard = False
+        self.wants_notes = False  # the message that asks for them is showing
         self.profile_text = ""
         w = self.win = tk.Toplevel(app.root)
         w.title("VISR setup")
@@ -358,6 +361,7 @@ class SetupWindow:
             return
         if not text:
             self._set(self.profile_status, "Paste a guide link into the box above first, or type a few lines.", False)
+            self.wants_notes = True
             return
         cfg = self._current_cfg()
         build = core.find_pob_build(cfg)
@@ -467,6 +471,9 @@ class SetupWindow:
         except queue.Empty:
             pass
         if self.win.winfo_exists():
+            if self.wants_notes and self.notes.get("1.0", "end").strip() not in ("", PLACEHOLDER.strip()):
+                self.wants_notes = False
+                self._set(self.profile_status, "")
             if self.body.winfo_reqheight() != self._body_height:  # a status text got longer or shorter
                 self._fit()
             engine = getattr(self.app, "engine", None)  # it starts in the background: keep its row true
@@ -520,6 +527,28 @@ class SetupWindow:
                 why = self._why(err or "", "Press Create build profile to try again.")
                 log.warning("creating the build profile failed (exit %s): %s", code, why)
                 self._set(self.profile_status, f"No profile came back: {why}", False)
+
+    # ------------------------------------------------------------------ above the game, not above your browser
+    def front_changed(self, own: bool, front: int, game: bool):
+        """Called while Setup is open with who has the keyboard. Setup stays above the game, but once
+        you go to another program (to copy a guide link, say) it doesn't cover that one."""
+        if own:
+            self.had_keyboard = True
+            if not self.on_top:
+                self.on_top = True
+                self.win.attributes("-topmost", True)
+        elif self.on_top and self.had_keyboard and front and not game:
+            import visr_platform as plat
+            self.on_top = False
+            plat.win_put_behind(self.win, front)
+
+    def bring_back(self):
+        """The Setup button, while it's already open."""
+        self.on_top = True
+        self.win.deiconify()  # it may be minimised
+        self.win.attributes("-topmost", True)
+        self.win.lift()
+        self.win.focus_force()
 
     # ------------------------------------------------------------------ closing
     def _leave(self, close):

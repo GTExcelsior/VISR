@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Setup no longer covers your browser.** It stayed on top of every program, so it was in the way while you copied a guide link, and **Open profile** opened behind it. It still stays above the game, and the **Setup** button brings it back.
+- **Setup always has the keyboard when it opens.** After F2, the click on **Setup** could end up on the game, and you had to click into Setup before you could type.
 - **Market prices update about every hour.** GitHub skipped most of the scheduled updates, so prices were often 4 to 8 hours old. Each update now starts the next one. You don't need a new VISR version for this.
 
 ## 1.0.4 (2026-12-23)

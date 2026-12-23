@@ -149,6 +149,33 @@ def test_linux_knows_its_own_windows(app, tmp_path, monkeypatch):
     d.close()
 
 
+def test_setup_does_not_cover_the_browser(app, tmp_path, monkeypatch):
+    """You copy guide links from there, and Setup used to stay above every program."""
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    front = {"title": "My browser", "own": False}
+    behind = []
+    monkeypatch.setattr(visr, "foreground_title", lambda: front["title"])
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: front["own"])
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: 7)
+    monkeypatch.setattr(visr.plat, "win_put_behind", lambda win, w: behind.append(w))
+    if app.setup_win:
+        app.setup_win.close()
+    app.open_setup()
+    app._note_front()
+    assert behind == []                                        # just opened: it hasn't had the keyboard yet
+    for title, own, expected in (("VISR setup", True, []), ("Path of Exile 2", False, []),   # above the game
+                                 ("", False, []), ("My browser", False, [7]), ("My browser", False, [7]),
+                                 ("Path of Exile 2", False, [7]), ("VISR setup", True, [7]),
+                                 ("My browser", False, [7, 7])):
+        front.update(title=title, own=own)
+        app._note_front()
+        assert behind == expected, title
+    assert not app.setup_win.on_top
+    app.open_setup()                                           # the Setup button brings it back
+    assert app.setup_win.on_top
+    app.setup_win.close()
+
+
 def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
     if app.setup_win:
@@ -347,7 +374,11 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     sw.win.geometry(f"+40+{max(0, screen - sw.win.winfo_reqheight() - 90)}")  # near the bottom, and it's about to grow
     app.root.update()
     sw._clear_placeholder()
+    sw._pump()
+    assert "box above" in sw.profile_status.cget("text")
     sw.notes.insert("1.0", "https://example.com/guide\nLeague start, self-found.")
+    sw._pump()
+    assert sw.profile_status.cget("text") == ""                # done as asked
     sw.create_profile()
     import time as _t
     end = _t.time() + 20
