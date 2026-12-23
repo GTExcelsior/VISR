@@ -233,7 +233,7 @@ class App:
         for key, text, cmd in (("quit", "✕", self.quit), ("hide", "–", self.hide),
                                ("clear", "Clear", self.clear), ("setup", "Setup", self.open_setup),
                                ("char", "Char", self.open_character), ("gear", "Gear", self.show_gear),
-                               ("hist", "History", self.show_history), ("next", "Next", self.start_plan),
+                               ("hist", "History", self.show_history),
                                ("checkup", "Check-up", self.start_checkup)):
             b = tk.Label(tb, text=text, bg=TITLE_BG, fg=DIM, font=(self.serif, 9), cursor="hand2")
             b.pack(side="right", padx=6)
@@ -972,7 +972,7 @@ class App:
         self.check_n += 1  # a check-up that's still running stops trying things
         self.check_page = self.page
         n, eng, pob = self.check_n, self._use_engine(), self._load_pob()
-        again = ("Check again", lambda: self.start_checkup(group, killer))
+        again = [("Check again", lambda: self.start_checkup(group, killer)), ("Compare with your build guide", self.start_plan)]
         if not pob:
             self.checkup = None
             self.set_body("- The check-up needs your character in Path of Building 2.\n"
@@ -1023,12 +1023,14 @@ class App:
         pob, area, check = c["pob"], c["area"], c["check"]
         level = check.enemy["level"] if check else (area or {}).get("area_level")
         self.base_lbl.config(text=f"{core.pob_short(pob)}" + (f" \u00b7 area level {level}" if level else ""))
-        again = ("Check again", lambda: self.start_checkup(c["group"], c["killer"]))
+        links = [("Compare with your build guide", self.start_plan)]
+        if c["error"]:
+            links.insert(0, ("Check again", lambda: self.start_checkup(c["group"], c["killer"])))
         self.set_status(f"Measured at {c['at']}" if check else "")
         if not check:
             self.set_body(f"- Path of Building couldn't measure this build: {c['error']}" if c["error"]
                           else "Path of Building's engine is starting, then it measures your build. This takes about 15 seconds\u2026"
-                          if self.engine.state == "starting" else "Path of Building is measuring your build\u2026", again if c["error"] else None)
+                          if self.engine.state == "starting" else "Path of Building is measuring your build\u2026", links)
             return
         # The check-up corrects the resistance penalty itself, so that warning would only confuse.
         notes = [w for w in self._sync_warnings(area, pob) if w != core.penalty_mismatch(area, pob)][:1]
@@ -1036,7 +1038,8 @@ class App:
         line, style = checkup_mod.verdict(check)
         self.set_verdict(line, PLAN_COLOURS[style])
         if not c["searching"]:
-            rows.append([("Enemy hits are Path of Building's estimates.   ", "dim", None), ("Check again", "link", ("again",))])
+            rows.append([("Check again", "link", ("again",)), ("  \u00b7  ", "dim", None),
+                         ("Compare with your build guide", "link", ("plan",))])
         if c["error"]:
             rows.append([(f"\u2212 Trying changes failed: {c['error']}", "bad", None)])
         self._expand()
@@ -1046,6 +1049,8 @@ class App:
     def _checkup_click(self, action: tuple) -> None:
         if action[0] == "ask":
             self.ask_checkup()
+        elif action[0] == "plan":
+            self.start_plan()
         elif action[0] == "again":
             self.start_checkup(self.checkup["group"], self.checkup["killer"])
         elif action[0] == "killer":
@@ -1836,8 +1841,7 @@ class App:
             Item("Restart to install update", "update", visible=lambda: self.update_ready is not None),
             Item("Update available: see what's new", "update_show",
                  visible=lambda: self.update_offer is not None and self.update_ready is None),
-            Item("What next? (gaps and upgrades)", "plan"),
-            Item("Check-up (why you die, what helps)", "checkup"),
+            Item("Check-up (why you die, what to do next)", "checkup"),
             Item("History", "history"),
             Item("Setup (Claude, PoB, build profile)", "setup"),
             Item("Auto-hide", submenu=[hide_secs(n) for n in (0, 15, 30, 60)]),
@@ -1865,8 +1869,6 @@ class App:
             self.toggle()
         elif action == "history":
             self.show_history()
-        elif action == "plan":
-            self.start_plan()
         elif action == "checkup":
             self.start_checkup()
         elif action == "autohide":

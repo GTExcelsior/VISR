@@ -3,7 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
-- **About 60 MB of memory while you're not playing.** Path of Building's engine now starts when the game comes to the front and stops half an hour after you leave it. Check-up and Next start it by themselves when they need it, so they work without the game too; the first one then takes about 10 seconds longer.
+- **About 60 MB of memory while you're not playing.** Path of Building's engine now starts when the game comes to the front and stops half an hour after you leave it. The Check-up page starts it by itself, so it works without the game too; it then takes about 10 seconds longer.
+- **One button fewer.** **Next** is now **Compare with your build guide** on the Check-up page, so everything about "what should I improve?" is in one place. It works right away, also while the check-up is still measuring, and the window is a bit narrower again.
 
 ## 1.2.0 (2026-12-23)
 - **New: Check-up, why you die and what helps most.** Click **Check-up** in the title bar. VISR measures your saved character with Path of Building's own engine and shows the biggest hit you survive for each damage type next to what an enemy, a boss and an endgame boss hit for (Path of Building's estimates), what causes it, and what holds your damage back, down to what each support gem really adds. Then it tries real changes (a mod on each item, a better support, passives within 5 points) and lists the five that help most, with the measured gain and a rough cost. Claude is only asked when you click **Ask Claude which first**.

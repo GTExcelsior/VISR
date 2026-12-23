@@ -243,7 +243,7 @@ def _effort(g: _Gear, mod: dict, kind: str) -> tuple[float, str]:
     if not odds:
         return EASE[kind], "an open slot, F3 on the item shows how to fill it"
     return (EASE[kind] * min(1.0, odds / FAIR_ODDS) ** 0.3,
-            f"open slot, about 1 in {max(1, round(1 / odds))} per Exalted Orb")
+            f"open slot, about 1 in {max(1, round(1 / odds))} per Exalt")
 
 
 def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
@@ -372,7 +372,7 @@ def pick(found: list[Fix], per_kind: int = PER_KIND) -> list[Fix]:
 
 # --------------------------------------------------------------------------- what the player and Claude read
 Row = list  # one line of the page: (text, style, action or None) pieces, like the crafting panel's
-ENEMIES = (("normal", "Enemy"), ("boss", "Boss"), ("endgame", "Endgame boss"))
+ENEMIES = (("normal", "Enemy"), ("boss", "Boss"), ("endgame", "End boss"))
 ENDGAME_LEVEL = 65   # below this area level, an endgame boss is no concern yet
 
 
@@ -410,7 +410,7 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     raw, e = check.raw, check.enemy
     kinds = _enemies(check)
     rows: list[Row] = [[("\u2212 " + n, "bad", None)] for n in notes or []]
-    rows.append([("WHY YOU DIE", "head", None), ("   the biggest hit you survive, and one big hit from:", "dim", None)])
+    rows.append([("WHY YOU DIE", "head", None), ("   biggest hit you survive, estimated big hit from:", "dim", None)])
     rows.append([("\tYou" + "".join(f"\t{label} {_n(e[k])}" for k, label in kinds), "dim", None)])
     for t, hit in check.hits:
         row = [(f"{t}\t{_n(hit) if hit < 1e8 else 'any'}", "text", None)]
@@ -425,7 +425,7 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
         asked += [(", ", "dim", None)] * bool(i) + [(t, "pick" if t == check.killer else "link", ("killer", "" if t == check.killer else t))]
     rows.append(asked)
     more = [("   ", "dim", None), ("change", "link", ("skill",))] if len(raw["skills"]) > 1 else []
-    rows.append([("WHY YOUR DAMAGE IS LOW", "head", None), (f"   {raw['skill'] or 'Main skill'}, {_n(raw['dps'])} a second", "text", None), *more])
+    rows.append([("WHY YOUR DAMAGE IS LOW", "head", None), (f"   {raw['skill'] or 'Main skill'}, {_n(raw['dps'])} DPS", "text", None), *more])
     got = [(n, v) for n, v in adds(check) if v >= USELESS]
     if got:
         rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
