@@ -1,0 +1,234 @@
+"""The build check-up (visr_checkup): the ranking with a made-up engine, and the whole thing on a level 90
+character with PoB's real one (skipped without PoB's code, like the tests in test_pob_engine.py)."""
+import json
+import math
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import visr_checkup as cu  # noqa: E402
+import visr_core as core  # noqa: E402
+import visr_gems as gems  # noqa: E402
+import visr_pob_engine as pe  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+CHARACTER = HERE / "e2e" / "pob_checkup_build.xml"
+AREA = {"expected_penalty": -60, "area_level": 80}
+ENEMY = {"level": 80, "normal": 501, "boss": 2003, "endgame": 4005}
+
+
+def vit(dps=1000.0, ehp=5000.0, **hits):
+    return {"dps": dps, "ehp": ehp, "hits": {**dict.fromkeys(cu.HITS, 3000.0), **hits}}
+
+
+def raw(stats=None, supports=(), dps=1000.0, **hits):
+    return {"vitals": vit(dps, **hits), "stats": {"Life": 2000, "LifeRegenRecovery": 100, "EvadeChance": 50, "FireResist": 75,
+            "ColdResist": 75, "LightningResist": 75, "ChaosResist": 0, **(stats or {})},
+            "enemy": ENEMY, "skill": "Lightning Arrow", "group": 1, "skills": [], "supports": list(supports), "dps": dps, "setup": "x"}
+
+
+def fix(where="Gloves", score=0.1, aim="survival", gain=0.3, **kw):
+    return cu.Fix(kw.pop("kind", "craft"), where, "add something", [("fire hit survived", gain)], aim, score, **kw)
+
+
+# --------------------------------------------------------------------------- how it stands
+def test_hits_come_weakest_first_with_what_they_survive():
+    c = cu.Check(raw(Fire=400.0, Chaos=1500.0, Cold=2500.0, Physical=9000.0, Lightning=2003.0))
+    assert [t for t, _h in c.hits] == ["Fire", "Chaos", "Lightning", "Cold", "Physical"]
+    assert [c.survives(h) for _t, h in c.hits] == ["", "normal", "boss", "boss", "endgame"]
+
+
+def test_causes_name_the_biggest_hole_first():
+    got = cu.causes_of_death(raw({"FireResist": 60, "ColdResist": 10, "EvadeChance": 5, "LifeRegenRecovery": 8}, Chaos=900.0))
+    assert got[0].startswith("Cold resistance is 10%, 65% under") and got[1].startswith("Fire resistance is 60%, 15% under")
+    text = "\n".join(got)
+    assert "Lightning" not in text and "Chaos resistance is 0%" in text
+    assert "evasion 5%" in text and "0.4% of your life" in text
+
+
+def test_causes_respect_a_raised_maximum_and_a_healthy_build():
+    assert cu.causes_of_death(raw({"FireResist": 75, "FireResistMax": 80})) == ["Fire resistance is 75%, 5% under its maximum"]
+    assert cu.causes_of_death(raw()) == []
+
+
+def test_empty_slots_are_only_named_when_the_gear_is_known():
+    worn = {"slots": [(s, "x") for s in cu.ARMOUR_SLOTS if s != "Belt"]}
+    assert cu.causes_of_death(raw(), worn) == ["Nothing equipped in: Belt"]
+    assert cu.causes_of_death(raw(), {"slots": []}) == []
+
+
+def test_damage_leaks():
+    got = "\n".join(cu.damage_leaks(raw(
+        {"HitChance": 80, "ManaCost": 50, "Speed": 2, "ManaRegenRecovery": 20, "ManaUnreserved": 400, "Dex": 90, "ReqDex": 120, "SpiritUnreserved": -20},
+        [{"gem": 2, "name": "Pierce II", "without": 1000.0}, {"gem": 3, "name": "Rapid Attacks II", "without": 800.0}])))
+    assert "20% of your hits miss" in got and "+25% damage" in got
+    assert "in 5 seconds (100 a second spent, 20 recovered)" in got
+    assert "No damage from Pierce II" in got and "Rapid" not in got
+    assert "Dexterity is 90, but your gear and gems need 120" in got and "need 20 more Spirit" in got
+    assert cu.damage_leaks(raw({"HitChance": 100})) == []
+
+
+# --------------------------------------------------------------------------- ranking
+def test_the_weakest_hit_counts_most():
+    old = vit(Fire=500.0)
+    assert cu._toughness(vit(Fire=1000.0)) > cu._toughness(vit(Fire=500.0, Physical=6000.0)) > cu._toughness(old)
+
+
+def test_survival_counts_more_while_a_boss_can_kill_you():
+    old, new = vit(Fire=1000.0), vit(Fire=1300.0)
+    weak, strong = cu.Check(raw(Fire=1000.0)), cu.Check(raw(Fire=5000.0, **{t: 5000.0 for t in cu.HITS if t != "Fire"}))
+    assert cu._judge(weak, old, new, 1.0)[0] > cu._judge(strong, old, new, 1.0)[0]
+    assert cu._judge(strong, old, vit(2000.0, Fire=1000.0), 1.0) == (pytest.approx(math.log(2)), "damage")
+
+
+def test_gains_are_put_together_when_every_hit_gets_better():
+    assert cu._gains(vit(), vit(**dict.fromkeys(cu.HITS, 3300.0))) == [("every hit survived", pytest.approx(0.1))]
+    assert cu._gains(vit(), vit(900.0, Cold=4500.0)) == [("cold hit survived", 0.5), ("damage", pytest.approx(-0.1))]
+
+
+def test_pick_gives_five_different_changes_for_both_goals():
+    found = [fix("Boots", 0.9, key="cold"), fix("Belt", 0.8, key="cold"), fix("Gloves", 0.3, key="cold"), fix("Boots", 0.7, key="fire"),
+             fix("Ring 1", 0.6, key="fire"), fix("Belt", 0.5, key="life"), fix("Helmet", 0.45, key="all"),
+             fix("Agile Succession", 0.2, "damage", kind="passive"), fix("Tiny", 0.1, "damage", gain=0.01), fix("Worse", -0.1, "damage")]
+    got = cu.pick(found)
+    assert [(f.where, f.key) for f in got] == [("Boots", "cold"), ("Ring 1", "fire"), ("Belt", "life"), ("Agile Succession", "")]
+    assert got[0].also == []  # the Belt has a fix of its own, and on the Gloves it helps far less
+    assert cu.pick([fix("Boots", 0.9, key="cold"), fix("Belt", 0.8, key="cold")])[0].also == ["Belt"]
+
+
+# --------------------------------------------------------------------------- the real thing
+@pytest.fixture(scope="module")
+def engine():
+    src = os.environ.get("VISR_POB_SRC")
+    if not src or not Path(src, "Launch.lua").exists():
+        pytest.skip("no Path of Building 2 code (set VISR_POB_SRC)")
+    eng = pe.PobEngine({"pob_install_dir": src})
+    eng.start()
+    deadline = time.time() + 120
+    while eng.state == "starting" and time.time() < deadline:
+        time.sleep(0.1)
+    assert eng.state == "ready", eng.error
+    return eng
+
+
+@pytest.fixture(scope="module")
+def character(engine):
+    pob = core.load_pob_build(CHARACTER)
+    return pob, cu.examine(engine, pob, AREA)
+
+
+def test_examine_a_real_character(character):
+    _pob, c = character
+    assert c.raw["skill"] == "Lightning Arrow" and c.raw["dps"] > 1000
+    assert {s["name"] for s in c.raw["skills"]} >= {"Lightning Arrow", "Lightning Rod"}
+    assert len(c.hits) == 5 and 0 < c.hits[0][1] <= c.hits[-1][1]
+    e = c.enemy
+    assert e["level"] == 80 and e["boss"] == pytest.approx(4 * e["normal"], rel=0.01) and e["endgame"] == pytest.approx(8 * e["normal"], rel=0.01)
+    s = c.raw["stats"]
+    assert s["LightningResist"] < 75 == s["LightningResistMax"]
+    adds = {x["name"]: 1 - x["without"] / c.raw["dps"] for x in c.raw["supports"]}
+    assert adds["Rapid Attacks II"] > 0.05 and adds["Pierce II"] == pytest.approx(0)
+
+
+def test_the_check_up_leaves_the_build_as_it_was(engine, character):
+    pob, c = character
+    cu.find_fixes(engine, pob, gems.load_pob_data(), c, AREA)
+    assert cu.examine(engine, pob, AREA).raw == c.raw
+
+
+def test_another_skill_and_another_penalty(engine, character):
+    pob, c = character
+    rod = next(s["group"] for s in c.raw["skills"] if s["name"] == "Lightning Rod")
+    other = cu.examine(engine, pob, AREA, group=rod).raw
+    assert other["skill"] == "Lightning Rod" and [x["name"] for x in other["supports"]] == ["Rapid Attacks I"]
+    early = cu.examine(engine, pob, {"expected_penalty": 0, "area_level": 20}).raw
+    assert early["stats"]["LightningResistTotal"] == c.raw["stats"]["LightningResistTotal"] + 60
+    assert early["enemy"]["normal"] < c.enemy["normal"] / 3
+
+
+def test_other_checks_never_see_the_check_ups_settings(engine, character):
+    """An F2 check in between gets the build as saved, and the check-up carries on afterwards."""
+    pob, c = character
+    fresh = pe.PobEngine._key(pob, None)
+    engine.loaded_key = None
+    before = engine.gear_report(pob)
+    cu.examine(engine, pob, {"expected_penalty": 0, "area_level": 1})
+    assert engine.gear_report(pob) == before and engine.loaded_key == fresh
+    assert engine.try_out(pob, None, c.raw, "passives", points=4)
+    assert cu.examine(engine, pob, AREA).raw == c.raw
+
+
+def test_a_check_that_was_replaced_is_refused(engine, character):
+    pob, c = character
+    cu.examine(engine, pob, AREA)
+    with pytest.raises(RuntimeError, match="in between"):
+        engine._call(engine._json_call, "visr_try_passives", json.dumps({"setup": "another", "points": 3}), timeout=20)
+
+
+def test_fixes_are_measured_and_come_true(engine, character, tmp_path):
+    """The fixes' numbers hold when the change is really made in the save."""
+    pob, c = character
+    data = gems.load_pob_data()
+    if not data:
+        pytest.skip("no pob_data.json")
+    got = cu.find_fixes(engine, pob, data, c, AREA)
+    assert 3 <= len(got) <= cu.MAX_FIXES and {f.aim for f in got} == {"survival", "damage"}
+    assert len({f.where for f in got}) == len(got) and all(f.cost and f.gains[0][1] >= cu.MIN_GAIN for f in got)
+    swap = next(f for f in got if f.kind == "support")
+    new, old = swap.do.split(" instead of ")
+    assert old in ("Living Lightning II", "Pierce II", "Prolonged Duration I")
+    gear = next(f for f in got if f.kind == "craft")
+    last = dict(pob["slots"])[gear.where].strip().splitlines()[-1].strip()
+    save = CHARACTER.read_text(encoding="utf-8")
+    kind = {"Ring 1": "Ring", "Ring 2": "Ring"}.get(gear.where, gear.where)
+    start = save.index("Test " + kind)
+    end = save.index(last, start) + len(last)
+    changed = tmp_path / "changed.xml"
+    changed.write_text(save[:end] + "\n" + gear.do.removeprefix("add ") + save[end:], encoding="utf-8")
+    after = cu.examine(engine, core.load_pob_build(changed), AREA).raw["vitals"]
+    assert dict(cu._gains(c.raw["vitals"], after)) == pytest.approx(dict(gear.gains))
+
+
+def test_runes_and_quality_stay_on_a_changed_item(engine, character):
+    pob, c = character
+    data = gems.load_pob_data()
+    text = dict(pob["slots"])["Body Armour"]
+    assert "Rune: Desert Rune" in text and "Quality: 20" in text
+    g = cu._gear("Body Armour", text, data, 90)
+    if not g:
+        pytest.skip("no pob_data.json")
+    life = next(ls for _m, ls in g.affixes if "maximum Life" in ls[0]["line"])
+    less = g.item(drop=life)
+    assert "+140 to maximum Life" not in less and "Rune: Desert Rune" in less and len(less.splitlines()) == len(g.item().splitlines()) - 1
+    same, without = engine.try_out(pob, None, c.raw, "items", tries=[{"slot": g.slot, "item": t} for t in (g.item(), less)])
+    assert same == c.raw["vitals"] and without["hits"]["Physical"] < same["hits"]["Physical"]
+
+
+def test_broken_tries_are_skipped_not_fatal(engine, character):
+    pob, c = character
+    got = engine.try_out(pob, None, c.raw, "items", tries=[{"slot": "Gloves", "item": "nonsense"}, {"slot": "Nowhere", "item": dict(pob["slots"])["Gloves"]}])
+    assert got == [False, False]
+    gem = c.raw["supports"][0]["gem"]
+    assert engine.try_out(pob, None, c.raw, "supports", gem=gem, names=["No Such Gem"]) == [False]
+    assert engine.try_out(pob, None, c.raw, "supports", gem=99, names=["Pierce II"]) == []
+
+
+def test_nobody_waiting_means_no_more_tries(character):
+    class Never:
+        def try_out(self, *a, **k):
+            raise AssertionError("tried something nobody waits for")
+    pob, c = character
+    assert cu.find_fixes(Never(), pob, {}, c, AREA, wanted=lambda: False) == []
+
+
+def test_unique_and_corrupted_items_are_left_alone(character):
+    pob, _c = character
+    text = dict(pob["slots"])["Gloves"]
+    data = gems.load_pob_data()
+    assert cu._gear("Gloves", text + "\nCorrupted", data, 90) is None
+    assert cu._gear("Gloves", re.sub("Rarity: RARE", "Rarity: UNIQUE", text), data, 90) is None
