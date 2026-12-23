@@ -45,6 +45,7 @@ user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetParent.argtypes = [wintypes.HWND]
 user32.GetParent.restype = wintypes.HWND
@@ -94,12 +95,22 @@ def clipboard_text() -> str:
     finally:
         user32.CloseClipboard()
 
+# The desktop, the taskbar and the box with the hidden tray icons: nobody works in those.
+_SHELL_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
+                  "TopLevelWindowForOverflowXamlIsland"}
+
+
 def foreground_title() -> str:
+    """The title of the window you're in, "" on the desktop, the taskbar and the tray."""
     hwnd = user32.GetForegroundWindow()
+    cls = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, cls, 256)
+    if cls.value in _SHELL_CLASSES:
+        return ""
     n = user32.GetWindowTextLengthW(hwnd)
     buf = ctypes.create_unicode_buffer(n + 1)
     user32.GetWindowTextW(hwnd, buf, n + 1)
-    return "" if buf.value == "Program Manager" else buf.value  # that's the desktop
+    return buf.value
 
 def foreground_window() -> int:
     """The window that has the keyboard now, to give it back later with win_release_focus."""
