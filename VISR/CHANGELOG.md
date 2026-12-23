@@ -2,7 +2,7 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Unreleased
+## 1.5.0 (2026-12-23)
 - **Ready for patch 1.0.1 (December 23).** Rings' elemental and chaos damage and amulets' spell damage have the new, higher ranges, and the crafting odds count how much more or less often GGG made ring and amulet mods roll. Eight build notes say what the patch changed for them: Cyclone, Squire, slam Titans, poison bows, traps, lightning crossbows, minion Infernalists and Stormweavers.
 - **New game data without a new VISR version.** After a patch, **Updates > Check for updates now** can offer newer item, gem and passive data, game notes and build notes: about 0.3 MB, downloaded when you click, used from your next check on, no restart. The daily check, off by default, mentions them too.
 - **What the daily check finds is one click away.** The start screen shows the link by itself, and without a tray icon VISR no longer sends you to one.
