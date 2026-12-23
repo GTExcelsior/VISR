@@ -149,7 +149,9 @@ def test_an_update_says_visr_comes_back(app, monkeypatch, tmp_path):
     monkeypatch.setattr(app, "update_ready", tmp_path / "VISR-new.exe")
     monkeypatch.setattr(app, "_restarting", False)
     app.visible = False
+    app.set_status("Update ready: tray icon > Restart to install")
     app.install_update()
+    assert app.status_lbl.cget("text").startswith("Restarting")
     app.install_update()                                       # a second click changes nothing
     assert steps == ["swap"] and "comes back by itself" in body(app) and app.visible
     end = time.monotonic() + 3

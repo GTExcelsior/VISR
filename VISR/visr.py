@@ -1625,6 +1625,7 @@ class App:
         self.open_page("Restarting VISR", f"You're on VISR {core.build_label()}")
         self.set_body("> VISR closes now and comes back by itself in about 10 seconds.\n"
                       "+ You don't need to start it again.")
+        self.set_status("Restarting...")  # it said an update is ready
         self.show()  # you may have picked it in the tray menu while VISR was hidden
         self.root.after(RESTART_NOTICE_MS, self.quit)
 
