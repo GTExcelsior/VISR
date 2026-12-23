@@ -139,6 +139,10 @@ def main() -> int:
             sh("xdotool", "mousemove", str(spot[0]), str(spot[1]), "click", "1")
             check(wait_for(lambda: in_front() == "VISR setup", 5), "the Setup button opens Setup")
             time.sleep(0.5)
+            sh("xdotool", "key", "F2")
+            check(wait_for(lambda: "you're in VISR's own window" in (work / "visr.log").read_text(), 5),
+                  "F2 in Setup knows it's VISR's own window")
+            time.sleep(0.7)  # VISR takes a second press within 0.6 s for the same one
             sh("xdotool", "key", "alt+F4")  # the window manager's own way to close it
             check(wait_for(lambda: not window_id("VISR setup"), 5), "Setup closes")
             check(wait_for(lambda: in_front() == "Path of Exile 2", 3), "after Setup the game has the keyboard again")

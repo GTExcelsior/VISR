@@ -127,6 +127,28 @@ def test_hotkey_in_setup_says_to_click_the_game(app, monkeypatch):
     app.set_status("")
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Windows asks for the process id")
+def test_linux_knows_its_own_windows(app, tmp_path, monkeypatch):
+    """Tk sets no process id on them, so Setup and dialogs counted as another program."""
+    import visr_linux
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    if app.setup_win:
+        app.setup_win.close()
+    app.open_setup()
+    app.root.update()
+    active = [app.setup_win.win.winfo_id()]
+    monkeypatch.setattr(visr_linux, "_active_window_id", lambda: active[0])
+    assert visr_linux.foreground_is_own()
+    app.setup_win.close()
+    from Xlib import display
+    d = display.Display()                                      # another program
+    other = d.screen().root.create_window(0, 0, 9, 9, 0, d.screen().root_depth)
+    d.sync()
+    active[0] = other.id
+    assert not visr_linux.foreground_is_own()
+    d.close()
+
+
 def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
     if app.setup_win:

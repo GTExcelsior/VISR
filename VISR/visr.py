@@ -705,6 +705,7 @@ class App:
         if not self._game_focused():
             log.info("ignored %s: game window not focused", action)  # titles stay out of the log
             if plat.foreground_is_own():  # you're in Setup or the follow-up box, and see VISR
+                log.info("you're in VISR's own window")
                 self.set_status("Click the game first, then press the key again")
             return
         if self.busy_copy and time.time() < self._copy_until:
