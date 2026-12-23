@@ -62,7 +62,7 @@ Language models misremember game details: support tiers, mod ranges, what can ro
 
 ## Keeping the PoB save current
 
-VISR reads your save; it never fetches your character itself. To spot a stale save, it matches level-ups in `Client.txt` to the build's character by the SHA-1 of the name that PoB stores (`lastCharacterHash`), so an alt levelling doesn't count. When the build's character is above the save's level and `pob_auto_refresh` is on, VISR writes `<build>.xml.refresh` next to the save (at most once per level every 10 minutes, and not while one is waiting). The optional [patched PoB2](../pob2-patch/README.md) checks for that file while the build is open, deletes it and runs Refresh Everything with its own sign-in; VISR reads the new save on its next check. A normal PoB2 ignores the file, and the sync warning tells you to re-import.
+VISR reads your save; it never fetches your character itself. To spot a stale save, it matches level-ups in `Client.txt` to the build's character by the SHA-1 of the name that PoB stores (`lastCharacterHash`), so an alt levelling doesn't count. When the build's character is above the save's level and `pob_auto_refresh` is on, VISR writes `<build>.xml.refresh` next to the save (at most once per level every 10 minutes, and not while one is waiting). The optional [patched PoB2](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md) checks for that file while the build is open, deletes it and runs Refresh Everything with its own sign-in; VISR reads the new save on its next check. A normal PoB2 ignores the file, and the sync warning tells you to re-import.
 
 ## The Path of Building engine
 

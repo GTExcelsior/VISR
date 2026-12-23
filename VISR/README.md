@@ -52,6 +52,6 @@ Hotkeys only work while the game window is focused.
 
 ## Licence
 
-VISR is released under the [MIT licence](LICENSE). Parts it includes or loads keep their own licences; see [NOTICE.md](NOTICE.md).
+VISR is released under the [MIT licence](https://github.com/GTExcelsior/VISR/blob/main/VISR/LICENSE). Parts it includes or loads keep their own licences; see [NOTICE.md](NOTICE.md).
 
 VISR is a fan project. It is not affiliated with or endorsed by Grinding Gear Games, Anthropic, Microsoft or the Path of Building team. See [NOTICE.md](NOTICE.md).

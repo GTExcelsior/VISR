@@ -103,7 +103,7 @@ VISR's advice is only as current as your PoB save. After level-ups, gear swaps o
 
 You don't need to restart VISR. It re-reads the save on every F2.
 
-**Less clicking (optional):** the [patched PoB2](../pob2-patch/README.md) adds a **Refresh Everything** button that imports and saves in one click, keeps the penalty and quest rewards you set through imports, and refreshes the open build by itself when VISR sees you level. If you use it, point VISR at the folder that PoB saves to (Setup, or `pob_build_dir`).
+**Less clicking (optional):** the [patched PoB2](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md) adds a **Refresh Everything** button that imports and saves in one click, keeps the penalty and quest rewards you set through imports, and refreshes the open build by itself when VISR sees you level. If you use it, point VISR at the folder that PoB saves to (Setup, or `pob_build_dir`).
 
 To always use one specific build instead of the newest save, set `pob_build_file` in `config.json`.
 

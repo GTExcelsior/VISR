@@ -32,7 +32,7 @@ There's no need to restart VISR after saving. It reads the save again on every F
 ## Resistances or numbers look wrong
 - **Resistance penalty:** importing into PoB replaces *Elemental Resistance penalty* with an estimate. Set it to your act in PoB's **Configuration** tab and save. VISR warns about this, and Claude corrects for it where it can.
 - **Quest rewards:** allocate the ones you've earned on PoB's passive tree (e.g. *Head of the Winter Wolf*, +10% cold resistance). They're separate nodes since PoB2 0.27; older versions have tick boxes in Configuration. VISR warns about rewards from areas you've cleared that PoB is missing.
-- **Level:** if the game says you've levelled past your PoB save, re-import and save. With the [patched PoB2](../pob2-patch/README.md) this happens by itself; if it doesn't:
+- **Level:** if the game says you've levelled past your PoB save, re-import and save. With the [patched PoB2](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md) this happens by itself; if it doesn't:
   - **Is PoB open on that build?** The request (`<build>.xml.refresh` next to the save) waits until the build is open.
   - **Is it the folder PoB saves to?** If PoB's Options set a build path, VISR's `pob_build_dir` must be the same folder. Otherwise VISR reads an old copy and asks for a refresh next to it.
   - **What does PoB's import status say?** "VISR asked for a refresh: …" names what it's waiting for: unsaved changes, signing in, or a character that isn't in the list.
@@ -72,7 +72,7 @@ Open **Setup** and look at row 3:
 When PoB updates itself, VISR notices and restarts its engine automatically.
 
 ## PoB2 opens a blank build named "Download information not found"
-This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](../pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
+This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
 
 ## Windows: VISR is blocked or won't start
 - **"Smart App Control blocked…" on `VISR.exe`:** run VISR from source instead (`VISR.pyw`), which works with Smart App Control on; see [Install](install.md#windows).
