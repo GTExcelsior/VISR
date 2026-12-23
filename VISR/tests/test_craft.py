@@ -25,7 +25,7 @@ LIFE = Want("life", (("Prefix", "Life", 60),))
 FIRE = Want("fire", (("Suffix", "Fire", 1),))
 PRICES = {"Orb of Transmutation": 0.2, "Orb of Augmentation": 0.2, "Regal Orb": 0.8, "Exalted Orb": 1.0,
           "Greater Exalted Orb": 8.0, "Perfect Exalted Orb": 800.0, "Chaos Orb": 11.0, "Essence of the Body": 0.5,
-          "Omen of Sinistral Exaltation": 15.0, "Omen of Dextral Exaltation": 14.0}
+          "Omen of Sinistral Exaltation": 15.0, "Omen of Dextral Exaltation": 14.0, "Omen of Greater Exaltation": 5.0}
 N = 20000
 
 
@@ -96,6 +96,27 @@ def test_never_over_budget_and_omens_cost_extra():
     r = chance(Route(None, None, "Exalted Orb", omen=True), [], "Rare", [FIRE], budget=20)
     near(r.chance, 0.4)                                        # one suffix: 200 of 500
     assert r.most == r.average == 15                           # orb 1 + omen 14; a second pair doesn't fit
+
+
+def test_two_mods_from_one_orb():
+    greater = "Greater Exalted Orb"
+    one_by_one = chance(Route(None, None, greater), [], "Rare", [LIFE, FIRE], budget=16)     # two orbs
+    pair = chance(Route(None, None, greater, pair=True), [], "Rare", [LIFE, FIRE], budget=16)
+    near(pair.chance, one_by_one.chance)                       # the same two mods, for an orb and the omen
+    assert pair.average == pair.most == 13 and one_by_one.most == 16
+    # only one slot open: the omen has nothing to do, so it isn't used up
+    full = [Mod("Prefix", "a"), Mod("Prefix", "b"), Mod("Suffix", "c"), Mod("Suffix", "d"), Mod("Suffix", "e")]
+    assert chance(Route(None, None, greater, pair=True), full, "Rare", [LIFE]).most == 8
+    # with a side omen both mods go to that side: fire is one of the two suffixes for sure
+    r = chance(Route(None, None, greater, omen=True, pair=True), [], "Rare", [FIRE], budget=27)
+    assert (r.chance, r.most) == (1, 27)
+
+    def ends(price):
+        odds = Odds(list(ENTRIES), dict(LIMITS))
+        return {(r.finish, r.pair) for r in craft.candidates([], "Rare", [LIFE], odds, dict(PRICES, **{craft.PAIR_OMEN: price}), {}, 2000)}
+    # offered only where the omen costs less than the orb it saves
+    assert (greater, True) in ends(5) and ("Perfect Exalted Orb", True) in ends(5) and ("Exalted Orb", True) not in ends(5)
+    assert (greater, True) not in ends(9)
 
 
 def test_one_mod_counts_once():
@@ -224,6 +245,10 @@ SPEED, LIFE_T, FIRE_T, COLD_T, DEX = "MovementVelocity5", "IncreasedLife7", "Fir
     (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, FIRE_T), "Exalted Orb with an Omen of Dextral Exaltation",
      ["Exalted Orb", "Omen of Dextral Exaltation"]),
     (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, LIFE_T), "Exalted Orb with an Omen of Dextral Exaltation", ["Exalted Orb"]),
+    (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, LIFE_T, FIRE_T), "Greater Exalted Orb with the Omen of Greater Exaltation",
+     ["Omen of Greater Exaltation", "Greater Exalted Orb"]),
+    (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, FIRE_T), "Greater Exalted Orb with the Omen of Greater Exaltation",
+     ["Greater Exalted Orb"]),
     (_boots("Rare", SPEED, DEX, FIRE_T), _boots("Rare", SPEED, COLD_T, FIRE_T), "Chaos Orb", ["Chaos Orb"]),
     (_boots("Rare", SPEED, DEX, FIRE_T), _boots("Rare", SPEED, FIRE_T), "", ["Orb of Annulment"]),
     (_boots("Normal"), _boots("Rare", SPEED, DEX, FIRE_T, LIFE_T), "Orb of Alchemy", ["Orb of Alchemy"]),
