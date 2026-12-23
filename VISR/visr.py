@@ -50,6 +50,7 @@ BORDER_OUT = "#2a2116"
 BORDER_IN = "#9c7f52"
 BG = "#0c0a08"
 TITLE_BG = "#18130d"
+SCREEN_GAP = 8   # pixels kept free below the window
 VERDICT_BG = "#120e0a"
 GOLD = "#d8bd86"
 TEXT = "#cfc8bb"
@@ -72,6 +73,8 @@ class App:
         self._update_check_at = 0.0
         self.update_offer: updates.Release | None = None  # a newer release on GitHub, not downloaded
         self._update_busy = False      # a check or download is running
+        self._update_page = -1         # the page waiting for its result, see self.page
+        self.page = 0                  # counts up with every page shown, to notice that you moved on
         self.home, self.home_save, self.home_notices = False, None, 0  # is the start screen up, and what it showed
         self._online_check_at = 0.0    # no daily check before this time
         self._prices_done = threading.Event()  # cleared while the price feed downloads
@@ -84,10 +87,12 @@ class App:
         self.gen = 0
         self.proc: subprocess.Popen | None = None
         self.busy_copy = False
+        self._copy_until = 0.0
         self.started_at = 0.0
         self.holdup = ""     # what's delaying the running answer, e.g. no connection
         self.try_again = None
         self.working = False
+        self.viewing = False  # another page is up while an answer is still on its way
         self.visible = True
         self._focus_hidden = False  # hidden because another program is in front (not by you)
         self._game_seen = False     # only hide for other programs once the game has been in front
@@ -283,7 +288,8 @@ class App:
         r = self.root
         x = core.dock_x(r.winfo_screenwidth(), r.winfo_screenheight(), r.winfo_reqwidth(),
                         self.inventory_open, self.cfg["window"])
-        return x, int(self.cfg["window"].get("y", 140))
+        y = int(self.cfg["window"].get("y", 140))
+        return x, max(0, min(y, r.winfo_screenheight() - r.winfo_reqheight() - SCREEN_GAP))
 
     def reposition(self) -> None:
         if self.visible and not self._focus_hidden:
@@ -310,7 +316,8 @@ class App:
 
     def toggle(self) -> None:
         log.info("toggle: visible=%s geometry=%s", self.visible, self.root.geometry())
-        self.hide() if self.visible else self.show()
+        # behind another program it's out of sight already: the first click must bring it back
+        self.hide() if self.visible and not self._focus_hidden else self.show()
         log.info("after toggle: visible=%s", self.visible)
 
     # ------------------------------------------------------------------ follow-up box
@@ -345,6 +352,7 @@ class App:
         prev, self.focus_prev = self.focus_prev, 0
         if prev or not refocus:
             win_release_focus(self.root, prev if refocus else 0)
+            self._schedule_auto_hide()  # typing had stopped it
 
     def _ask_send(self, _e=None):
         q = self.ask_var.get().strip()
@@ -373,9 +381,30 @@ class App:
     def _start_working(self, again) -> None:
         """An answer is on its way; again() asks the same thing once more if it fails."""
         self.working = True
+        self.viewing = False
         self.started_at = time.time()
         self.holdup = ""
         self.try_again = again
+        self._schedule_auto_hide()  # the time counts from the answer, so stop a running one
+
+    def open_page(self, name: str, base: str, colour: str = GOLD) -> None:
+        """Show something that isn't the answer (gear, history, updates). A check that is still running
+        goes on; its answer comes back with its own title."""
+        self.show()
+        self.hide_ask()
+        self.viewing = self.working
+        self.set_header(name, base, colour)
+        self.set_verdict("")
+
+    def _back_to_answer(self) -> None:
+        """From another page to the check that is (or was) running."""
+        if self.viewing and self.current:
+            self.set_header(*self.current["header"])
+            verdict = core.split_verdict(self.current["answer"])[0] if self.followup_q else None
+            self.set_verdict(verdict or core.MODES[self.mode][2],
+                             VERDICT_COLOURS[core.verdict_kind(verdict)] if verdict else GOLD)
+            self.set_body(f"Q: {self.followup_q}" if self.followup_q else "")
+        self.viewing = False
 
     def _schedule_auto_hide(self) -> None:
         if self.hide_job:
@@ -387,6 +416,7 @@ class App:
 
     def set_header(self, name: str, base: str, colour: str = GOLD) -> None:
         self.home = False
+        self.page += 1
         self._expand()
         self.name_lbl.config(text=name, fg=colour)
         self.base_lbl.config(text=base)
@@ -397,7 +427,7 @@ class App:
         if self.working:
             self._kill_proc()
             self.gen += 1  # ignore anything the stopped run still sends
-            self.working = False
+            self.working = self.viewing = False
         self.hide_ask()
         self.followup_q = None
         for w in (self.base_lbl, self.verdict_lbl, self.text):
@@ -453,8 +483,16 @@ class App:
             n = n[0] if isinstance(n, tuple) else int(n or 1)
         except (tk.TclError, TypeError):
             n = text.count("\n") + 1
-        t.configure(height=max(2, min(n, int(self.cfg["window"].get("max_body_lines", 22)))),
-                    state="disabled")
+        n = max(2, min(n, int(self.cfg["window"].get("max_body_lines", 22))))
+        t.configure(height=n, state="disabled")
+        # On a low screen, scroll a long answer rather than push the follow-up box off the bottom.
+        self.root.update_idletasks()
+        over = self.root.winfo_reqheight() + SCREEN_GAP - self.root.winfo_screenheight()
+        if not self.ask_frame.winfo_manager():
+            over += self.ask_frame.winfo_reqheight()
+        if over > 0:
+            line = max(1, t.winfo_reqheight() // n)
+            t.configure(height=max(4, n - over // line - 1))
         self.root.after_idle(self.reposition)
 
     def set_status(self, text: str) -> None:
@@ -526,8 +564,11 @@ class App:
         return (pob["path"], pob.get("mtime")) if pob else None
 
     def go_home(self) -> None:
-        """Back to the start screen (click on the title). A running check is left alone."""
-        if not self.working and not self._update_busy:
+        """Back to the start screen (click on the title). A running check is left alone: from another
+        page, the click goes back to it."""
+        if self.working:
+            self._back_to_answer()
+        elif not self._update_busy:
             self._show_welcome()
 
     def recheck_home(self) -> None:
@@ -635,12 +676,14 @@ class App:
         if not self._game_focused():
             log.info("ignored %s: game window not focused", action)  # titles stay out of the log
             return
-        if self.busy_copy:
+        if self.busy_copy and time.time() < self._copy_until:
             return
         self.chat_open = False
         self.set_inventory_open(True)  # items can only be copied from an open inventory/stash/vendor
         # One manual key press -> exactly one keystroke sent to the game -> one clipboard read.
         self.busy_copy = True
+        deadline = time.time() + int(self.cfg.get("copy_timeout_ms", 800)) / 1000.0
+        self._copy_until = deadline + 2  # if this copy goes wrong, the hotkeys work again after that
         clipboard_clear()
         seq = clipboard_seq()
         combo = self.cfg["copy_keys"]
@@ -652,7 +695,6 @@ class App:
             plat.send_copy(combo)
             self.root.after(int(self.cfg.get("modifier_release_ms", 60)),
                             lambda: release_modifiers(combo))
-        deadline = time.time() + int(self.cfg.get("copy_timeout_ms", 800)) / 1000.0
         self.root.after(int(self.cfg.get("copy_delay_ms", 60)),
                         lambda: self._wait_for_copy(action, seq, deadline))
 
@@ -667,9 +709,7 @@ class App:
         self.busy_copy = False
         text = clipboard_text()
         if not core.looks_like_item(text):
-            self.show()
-            self.set_header("No item copied", "Hover an item and try again", GOLD)
-            self.set_verdict("")
+            self.open_page("No item copied", "Hover an item and try again")
             self.set_body("- Nothing came back from the game's item copy.\n"
                           "- The game doesn't copy items sitting in a crafting window such as the "
                           "Reforging Bench: move the item to your inventory, check it, then put it back.\n"
@@ -704,12 +744,13 @@ class App:
         self.gen += 1
         gen = self.gen
         h = core.parse_item_header(item_text)
+        header = (h["name"] or "Item", " · ".join(x for x in (h["base"], h["class"]) if x),
+                  RARITY.get(h["rarity"], GOLD))
         self.show()
-        self.set_header(h["name"] or "Item", " · ".join(x for x in (h["base"], h["class"]) if x),
-                        RARITY.get(h["rarity"], GOLD))
+        self.set_header(*header)
         self.mode = mode
         self.current = {"item": item_text, "name": h["name"], "base": h["base"], "class": h["class"],
-                        "rarity": h["rarity"], "mode": mode}
+                        "rarity": h["rarity"], "mode": mode, "header": header}
         self.set_verdict(core.MODES[mode][2], GOLD)
         self.set_body("")
         self._start_working(lambda: self.start_check(item_text, mode, gem))
@@ -766,10 +807,12 @@ class App:
         self.hide_ask()
         self.gen += 1
         gen = self.gen
+        header = ("What next?", "Your gaps against your build guide, best return first", GOLD)
         self.show()
-        self.set_header("What next?", "Your gaps against your build guide, best return first", GOLD)
+        self.set_header(*header)
         self.mode = "plan"
-        self.current = {"item": "", "name": "What next?", "base": "", "class": "", "rarity": "", "mode": "plan"}
+        self.current = {"item": "", "name": "What next?", "base": "", "class": "", "rarity": "", "mode": "plan",
+                        "header": header}
         self.set_verdict(core.MODES["plan"][2], GOLD)
         self.set_body("")
         self._start_working(self.start_plan)
@@ -944,11 +987,8 @@ class App:
 
     def _kill_proc(self) -> None:
         p = self.proc
-        if p and p.poll() is None:
-            try:
-                p.kill()
-            except OSError:
-                pass
+        if p:
+            plat.kill_tree(p)
         self.proc = None
 
     def _run_claude(self, gen: int, prompt: str, mode: str = "check", followup: bool = False) -> None:
@@ -958,11 +998,9 @@ class App:
                                       "or set claude_path in config.json."))
             return
         args = core.build_args(exe, self.cfg, mode, core.FOLLOWUP_INSTRUCTION if followup else None)
-        flags = plat.subprocess_flags()  # Windows: no console window for claude
         try:
             proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, cwd=str(core.APP_DIR),
-                                    creationflags=flags)
+                                    stderr=subprocess.PIPE, cwd=str(core.APP_DIR), **plat.child_options())
         except OSError as exc:
             self.q.put(("error", gen, f"Couldn't start Claude Code: {exc}"))
             return
@@ -973,7 +1011,7 @@ class App:
 
         def _timeout() -> None:
             timed_out.append(True)
-            proc.kill()
+            plat.kill_tree(proc)
 
         timer = threading.Timer(float(self.cfg.get("timeout_s", 90)), _timeout)
         timer.start()
@@ -1009,6 +1047,8 @@ class App:
             proc.wait(timeout=10)
         except (OSError, subprocess.TimeoutExpired, ValueError):
             pass
+        except Exception:  # noqa: BLE001 - say that it failed, or the window would wait forever
+            log.exception("reading Claude's answer failed")
         finally:
             timer.cancel()
         if gen != self.gen:
@@ -1034,37 +1074,46 @@ class App:
         try:
             while True:
                 msg = self.q.get_nowait()
-                kind = msg[0]
-                if kind == "hotkey":
-                    self._on_hotkey(msg[1])
-                elif kind == "key":
-                    self._on_game_key(msg[1])
-                elif kind == "tray":
-                    self._on_tray(*msg[1:])
-                elif kind == "update":
-                    self._on_update(*msg[1:])
-                elif msg[1] != self.gen:
-                    continue  # stale answer from an older check
-                elif kind == "text":
-                    latest = msg[2]
-                elif kind == "holdup":
-                    self.holdup = msg[2]
-                elif kind == "done":
-                    latest = None
-                    self._finish(msg[2], msg[3])
-                elif kind == "error":
-                    latest = None
-                    self._show_failure(*msg[2:])
+                try:
+                    if msg[0] == "text":
+                        latest = msg[2] if msg[1] == self.gen else latest
+                    else:
+                        latest = None if msg[0] in ("done", "error") and msg[1] == self.gen else latest
+                        self._handle(msg)
+                except Exception:  # noqa: BLE001 - one bad message must not stop hotkeys and answers for good
+                    log.exception("handling %s failed", msg[0])
         except queue.Empty:
             pass
-        if latest is not None and self.working:
-            self._render_answer(latest, partial=True)
-        self.root.after(40, self._pump)
+        try:
+            if latest is not None and self.working and not self.viewing:
+                self._render_answer(latest, partial=True)
+        finally:
+            self.root.after(40, self._pump)
+
+    def _handle(self, msg: tuple) -> None:
+        kind = msg[0]
+        if kind == "hotkey":
+            self._on_hotkey(msg[1])
+        elif kind == "key":
+            self._on_game_key(msg[1])
+        elif kind == "tray":
+            self._on_tray(*msg[1:])
+        elif kind == "update":
+            self._on_update(*msg[1:])
+        elif msg[1] != self.gen:
+            return  # stale answer from an older check
+        elif kind == "holdup":
+            self.holdup = msg[2]
+        elif kind == "done":
+            self._finish(msg[2], msg[3])
+        elif kind == "error":
+            self._show_failure(*msg[2:])
 
     def _show_failure(self, message: str, partial: str = "") -> None:
         """Say what went wrong and what to do. The first part of an answer stays readable, but is
         marked as cut off and isn't kept in History."""
         self.working = False
+        self._back_to_answer()
         title, advice, setup = core.explain_failure(message)
         body = f"- {message}\n> {advice}"
         if partial.strip():
@@ -1076,19 +1125,23 @@ class App:
             links.append(("Open Setup", self.open_setup))
         self.set_body(body, links)
         self.set_status("Not answered \u00b7 details in visr.log")
+        self._schedule_auto_hide()
 
-    def _render_answer(self, text: str, partial: bool, actions: bool = True) -> None:
+    def _render_answer(self, text: str, partial: bool, stored: bool = False) -> None:
+        """stored: an answer from History, without the links and question of the current one."""
         if partial and "\n" not in text:
             return  # wait until the verdict line is complete
         verdict, body = core.split_verdict(text)
         if verdict:
             self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])
-        if not partial:
+        q = None if stored else self.followup_q
+        if not verdict and not partial and not q:
+            self.set_verdict("")  # not "Consulting Claude" over a finished answer
+        if not partial and not stored:
             self._last_text = text
-        q = getattr(self, "followup_q", None)
         links = []
         mode = getattr(self, "mode", "")
-        if not partial and actions:
+        if not partial and not stored:
             if self.craft and mode in ("craft", "craft_next"):
                 links.append(("End this crafting session", self.end_craft))
             elif mode == "check" and verdict and core.verdict_kind(verdict) == "craft" and self.current:
@@ -1144,6 +1197,7 @@ class App:
 
     def _finish(self, text: str, meta: dict) -> None:
         self.working = False
+        self._back_to_answer()
         self._render_answer(text, partial=False)
         secs = time.time() - self.started_at
         pob = self._load_pob()
@@ -1153,16 +1207,16 @@ class App:
             src = f"PoB Lv {pob['level']} < Lv {lvl}: re-import"
         self.set_status(f"{self.model_name} · {secs:.1f}s · {src}")
         if self.current is not None:
-            q = getattr(self, "followup_q", None)
+            q = self.followup_q
             if q:
                 self.current.setdefault("followups", []).append((q, text))
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in")}
+                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in", "header")}
                 entry.update(name="↳ " + (self.current.get("name") or "Item"), answer=f"Q: {q}\n{text}")
             else:
                 self.current["answer"] = text
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in")}
+                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header")}
                 if self.current.get("mode") in ("craft", "craft_next") and self.craft is not None:
                     self.craft["steps"].append({"item": self.current["item"], "answer": text})
                     self.craft["last"] = time.time()
@@ -1175,7 +1229,14 @@ class App:
         self._schedule_auto_hide()
 
     def _tick(self) -> None:
-        now = time.time()
+        try:
+            self._every_moment(time.time())
+        except Exception:  # noqa: BLE001 - see _pump
+            log.exception("the regular checks failed")
+        finally:
+            self.root.after(250, self._tick)
+
+    def _every_moment(self, now: float) -> None:
         if now >= self._update_check_at:
             self._update_check_at = now + 30
             self._check_for_update()
@@ -1193,16 +1254,12 @@ class App:
             if self.verdict_lbl.cget("text").startswith(label):
                 self.set_verdict(f"{label} {dots}", GOLD)
             self.set_status(f"{self.holdup or self.model_name} · {secs:.0f}s")
-        self.root.after(250, self._tick)
 
     # ------------------------------------------------------------------ buttons
     def show_gear(self) -> None:
-        self.show()
-        self.hide_ask()
         pob = self._load_pob()
         if pob and pob["slots"]:
-            self.set_header("Equipped gear (Path of Building)", core.pob_summary(pob))
-            self.set_verdict("")
+            self.open_page("Equipped gear (Path of Building)", core.pob_summary(pob))
             swapped = {s["slot_id"] for s in pob.get("swaps", [])}
             lines = [f"{slot}: {swaps_mod.item_name(text)}" + ("  (marked in VISR)" if slot in swapped else "")
                      for slot, text in pob["slots"]]
@@ -1217,8 +1274,7 @@ class App:
                 link.append(("Undo the items marked in VISR", self.clear_swaps))
             self.set_body(body + "\n\n> After gear changes: in PoB, Import Items & Skills, then save.", link)
             return
-        self.set_header("Equipped gear", "No Path of Building 2 save found")
-        self.set_verdict("")
+        self.open_page("Equipped gear", "No Path of Building 2 save found")
         self.set_body("- VISR reads your equipped gear from your latest PoB2 save.\n"
                       "> In PoB2: Import/Export Build > import your character, then Ctrl+S.")
 
@@ -1230,10 +1286,7 @@ class App:
         self.set_status("Back to the gear in your PoB save")
 
     def show_history(self) -> None:
-        self.show()
-        self.hide_ask()
-        self.set_header("History", f"Your last {core.HISTORY_MAX} answers · click one to open it")
-        self.set_verdict("")
+        self.open_page("History", f"Your last {core.HISTORY_MAX} answers · click one to open it")
         if not self.history:
             self.set_body("Nothing yet. Press F2 or F3 over an item.")
             return
@@ -1256,12 +1309,10 @@ class App:
     def open_history(self, n: int) -> None:
         if n >= len(self.history):
             return
-        self.hide_ask()
-        self.followup_q = None
         e = self.history[n]
-        self.set_header(e.get("name") or "Item", " · ".join(x for x in (e.get("base"), e.get("class")) if x),
-                        RARITY.get(e.get("rarity", ""), GOLD))
-        self._render_answer(e.get("answer", ""), partial=False, actions=False)
+        self.open_page(e.get("name") or "Item", " · ".join(x for x in (e.get("base"), e.get("class")) if x),
+                       RARITY.get(e.get("rarity", ""), GOLD))
+        self._render_answer(e.get("answer", ""), partial=False, stored=True)
         self.set_status("From history · " + time.strftime("%H:%M", time.localtime(e.get("time", 0))))
 
     # ------------------------------------------------------------------ tray icon
@@ -1369,10 +1420,8 @@ class App:
         self._start_update_check(manual=False)
 
     def check_updates_now(self) -> None:
-        self.show()
-        self.hide_ask()
-        self.set_header("Updates", f"You're on VISR {core.build_label()}")
-        self.set_verdict("")
+        self.open_page("Updates", f"You're on VISR {core.build_label()}")
+        self._update_page = self.page
         if not core.build_info().get("built"):
             self.set_body("- This is a development copy, which VISR doesn't update.\n> Update it with git pull.")
             return
@@ -1401,6 +1450,8 @@ class App:
             self.set_status(f"Downloading the update: {arg}%")
             return
         self._update_busy = False
+        waiting = self._update_page == self.page and not self.working  # still looking at "Asking GitHub"
+        manual = manual or waiting
         now = time.time()
         if what == "checked":
             state = updates.load_state()
@@ -1412,7 +1463,7 @@ class App:
             self.update_offer = arg if manual or not arg or arg.version != state.get("skip") else None
             if self.tray:
                 self.tray.update_menu()
-            if manual and not self.working:
+            if waiting:
                 if arg:
                     self.show_update()
                 else:
@@ -1424,7 +1475,7 @@ class App:
         elif what == "check_failed":
             log.info("update check failed: %s", arg)
             self._online_check_at = now + updates.RETRY_AFTER_S
-            if manual and not self.working:  # don't write over an answer
+            if waiting:  # don't write over an answer or another page
                 why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
                 self.set_body(f"- Couldn't check for updates: {why}.\n> Try again later, or look at "
                               f"{updates.RELEASES_PAGE}")
@@ -1457,11 +1508,8 @@ class App:
         rel = self.update_offer
         if rel is None:
             return
-        self.show()
-        self.hide_ask()
-        self.set_header(f"VISR {rel.version} is available", f"Released {rel.published} \u00b7 you're on "
-                        f"{core.build_label()}")
-        self.set_verdict("")
+        self.open_page(f"VISR {rel.version} is available", f"Released {rel.published} \u00b7 you're on "
+                       f"{core.build_label()}")
         # a leading "-" would be coloured like a downside
         notes = re.sub(r"^(\s*)[-+~>]\s+", "\\1\u2022 ", rel.notes, flags=re.M) or "No release notes."
         self.set_body(f"{notes}\n\n> VISR downloads it from its GitHub page, checks it against GitHub's checksum and "
@@ -1504,13 +1552,10 @@ class App:
         name = updates.previous_version()
         if name is None:
             return
-        self.show()
-        self.hide_ask()
-        self.set_header("Go back a version", f"You're on VISR {core.build_label()}")
-        self.set_verdict("")
+        self.open_page("Go back a version", f"You're on VISR {core.build_label()}")
         self.set_body(f"> VISR restarts as {name}. Your files stay as they are.\n"
                       "+ The current version is kept, so you can switch back the same way.",
-                      [("Go back and restart", self.go_back), ("Cancel", self._show_welcome)])
+                      [("Go back and restart", self.go_back), ("Cancel", self.go_home)])
 
     def go_back(self) -> None:
         staged = updates.stage_previous()

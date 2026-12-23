@@ -494,4 +494,5 @@ class SetupWindow:
                 pass
         self.app.setup_win = None
         self.win.destroy()
-        self.app._show_welcome()
+        if self.app.home:  # with what you just set; an answer or another page stays
+            self.app._show_welcome()

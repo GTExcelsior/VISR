@@ -1731,6 +1731,8 @@ def parse_stream_line(line: str):
         obj = json.loads(line)
     except ValueError:
         return None
+    if not isinstance(obj, dict):
+        return None
     t = obj.get("type")
     if t == "stream_event":
         ev = obj.get("event") or {}
@@ -1794,15 +1796,13 @@ VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
 
 
 def split_verdict(text: str) -> tuple[str | None, str]:
-    """Pull the 'VERDICT: X' line out of the answer. Returns (verdict, body)."""
+    """Pull the 'VERDICT: X' line out of the answer. Returns (verdict, body). It should come first, but
+    sometimes Claude writes a sentence or two before it."""
     lines = text.replace("**", "").replace("\r", "").split("\n")
-    for i, line in enumerate(lines):
-        if not line.strip():
-            continue
-        m = VERDICT_RE.match(line)
+    for i in [i for i, line in enumerate(lines) if line.strip()][:5]:
+        m = VERDICT_RE.match(lines[i])
         if m:
             return m.group(1).strip().upper(), "\n".join(lines[:i] + lines[i + 1:]).strip("\n")
-        break
     return None, "\n".join(lines).strip("\n")
 
 

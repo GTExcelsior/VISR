@@ -7,6 +7,16 @@ Releases have a version number; builds between releases are named by commit. The
 - **Half an answer no longer looks finished.** When Claude was cut off partway, the first part was shown and kept in History like a normal answer. It's now marked **ANSWER CUT OFF** and not kept.
 - **Long release notes** in the update window end after a whole entry and say how many more changes there are.
 
+- **An answer never lands under another item's name.** Opening History, Gear or the update page while Claude was working could put the new verdict under the old item. The page you opened now stays until the answer is there, and the answer brings its own title back. Clicking the **V I S R** title returns to the running check.
+- **Auto-hide counts from the answer.** With a short auto-hide time, the window could disappear while you were still waiting.
+- **Closing Setup keeps the answer you were reading.**
+- **The verdict shows even when Claude writes a sentence before it.** The window used to keep saying *Consulting Claude* over a finished answer.
+- **One error no longer stops the hotkeys.** An unexpected error, for example a settings file that couldn't be saved, could leave VISR open but deaf to every key until a restart.
+- **Stopping a check really stops Claude.** When Claude Code was installed through npm, a cancelled or timed-out check kept running in the background and using your plan.
+- **Linux:** key combinations such as `ctrl+f2` work while you hold another key, for example to walk, and no longer fire again and again while held. The normal F2, F3 and F4 were never affected.
+- **Low screens:** the window stays on the screen with the follow-up box in view, and long answers scroll.
+- **Show / hide in the tray** works on the first click after another program was in front.
+
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
 - **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.

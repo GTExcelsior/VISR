@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest  # noqa: E402
 import visr_core as core  # noqa: E402
 
 
@@ -131,3 +132,33 @@ def test_linux_layer_pure_parts():
     assert lx.hotkeys_available() is None or "X11" in lx.hotkeys_available() or "pynput" in lx.hotkeys_available()
     import visr_platform as plat
     assert plat.NAME == "Linux" and plat.subprocess_flags() == 0
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux hotkeys")
+def test_linux_key_combinations(monkeypatch):
+    pytest.importorskip("pynput")
+    from pynput import keyboard as kb
+    import visr_linux as lx
+
+    class Listener:
+        def __init__(self, on_press, on_release):
+            self.press, self.release = on_press, on_release
+
+        def start(self):
+            pass
+    monkeypatch.setattr(kb, "Listener", Listener)
+    monkeypatch.setattr(lx, "_listener", None)
+    hits = []
+    lx.start_hotkeys(lambda name, down: None, {"ctrl+f2": lambda: hits.append(1)})
+    k = lx._listener
+    ctrl, f2, shift = kb.Key.ctrl_l, kb.Key.f2, kb.Key.shift
+    k.press(shift), k.press(kb.KeyCode.from_char("!")), k.release(shift), k.release(kb.KeyCode.from_char("1"))
+    k.press(kb.KeyCode.from_char("w"))                       # walking
+    k.press(ctrl), k.press(f2)
+    assert hits == [1]
+    k.press(f2), k.press(f2)                                 # held down
+    assert hits == [1]
+    k.release(f2), k.press(f2)
+    assert hits == [1, 1]
+    k.release(f2), k.press(shift), k.press(f2)               # another combination
+    assert hits == [1, 1]
