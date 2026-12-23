@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import visr_core as core  # noqa: E402
 import visr_luapatch as lp  # noqa: E402
 import visr_pob_engine as pe  # noqa: E402
 
@@ -338,3 +339,19 @@ def test_rune_slots_match_pob(engine):
     assert len(out) > 1000
     for name, broad, own in out:
         assert [k for k in vi.rune_keys(bases[name]) if k != "sword"] == [k for k in (own, broad) if k], name
+
+
+def test_engine_ranks_weapon_mods(engine):
+    """Crafting goals for a weapon come from this build's damage in PoB (visr_craft_plan)."""
+    import visr_craft as craft
+    import visr_craft_plan as cp
+    import visr_gems as gems
+    data = gems.load_pob_data()
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    text = "Item Class: Daggers\nRarity: Normal\nGlass Shank\n--------\nItem Level: 82\n--------\n"
+    damage = cp.damage_by_pob(lambda t: engine.compare(pob, t, timeout=20), text, data)
+    plain, fire = damage([]), damage(["Adds 25 to 38 Fire Damage"])
+    assert plain is not None and fire > plain
+    item, _why = craft.read_item(text, data)
+    aims = cp.suggest_aims(item, pob, data, damage)
+    assert 1 <= len(aims) <= 2 and aims[0].keys[0][0] == "Prefix" and "Damage" in aims[0].keys[0][1]
