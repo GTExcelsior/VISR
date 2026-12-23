@@ -304,7 +304,7 @@ class App:
             self.text.tag_configure(kind, foreground=colour)
         for style, colour in PLAN_COLOURS.items():
             self.text.tag_configure(style, foreground=colour)
-        self.text.configure(state="disabled", tabs=[int(self.width * f) for f in (0.18, 0.31, 0.49, 0.71)])
+        self.text.configure(state="disabled", tabs=[int(self.width * f) for f in (0.17, 0.28, 0.48, 0.7)])
         self.text.tag_configure("head", spacing1=7)
 
         # The title bar can need more than the configured width. Tk only knows the real width after a
