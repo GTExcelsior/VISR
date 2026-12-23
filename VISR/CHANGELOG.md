@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Crafting plans come with real chances and costs.** With market prices on, F3 on armour and jewellery works out the possible routes itself: it plays each one thousands of times with the measured odds and today's prices. Claude then explains which route fits your character. Until now Claude estimated the total on its own. The most a plan may cost is `craft_budget` in `config.json` (25 Exalted Orbs).
+- **Greater and Perfect orbs are described correctly.** VISR said they might have nothing to roll on a low item level base. They can always roll something, but it's mostly a waste there.
 - **Crafting odds say how far to trust them.** The odds were measured on patch 0.4. VISR now compares every measured mod with today's game data and marks the ones that changed since, so a plan can say when its odds are less sure.
 - **Crafting plans leave out omens nobody sells.** VISR could plan with the Homogenising, Coronation, Alchemy and Greater Annulment omens, which have no seller this league. It now uses an omen only if it has a current price or you hold one.
 

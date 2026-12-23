@@ -1426,3 +1426,27 @@ def test_text_colours_are_readable():
                      *visr.LINE_COLOURS.values()):
             assert contrast(text, back) >= 4.5, (text, back)
     assert contrast(visr.DIM, visr.TITLE_BG) < contrast(visr.TEXT, visr.TITLE_BG)  # still the quieter of the two
+
+
+def test_craft_plan_gets_the_routes(app, monkeypatch):
+    """F3 sends the routes VISR worked out; F2 doesn't need them, and with prices off nothing changes."""
+    from test_craft import BOOTS, FEED, POB
+    pob = dict(core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml"), **POB)
+    monkeypatch.setattr(app, "_load_pob", lambda: pob)
+    monkeypatch.setattr(app, "_read_area", lambda: None)
+    monkeypatch.setattr(app, "_pob_calc", lambda *a: [])
+    monkeypatch.setattr(core, "load_price_feed", lambda *a: dict(FEED, updated=time.time()))
+    monkeypatch.setitem(app.cfg, "live_prices", True)
+    monkeypatch.setitem(app.cfg, "craft_budget", 12)
+    prompt = app._check_prompt(BOOTS, "craft", None)
+    assert "Crafting routes (calculated by VISR)" in prompt and "Budget: 12 Exalted Orbs" in prompt
+    assert prompt.index("What crafting options cost now") < prompt.index("Crafting routes (calculated")
+    assert "Crafting routes (calculated" not in app._check_prompt(BOOTS, "check", None)
+    monkeypatch.setitem(app.cfg, "live_prices", False)
+    assert "Crafting routes (calculated" not in app._check_prompt(BOOTS, "craft", None)
+    monkeypatch.setitem(app.cfg, "live_prices", True)
+    monkeypatch.setattr(visr.craft, "routes_section", lambda *a: 1 / 0)
+    logged = []
+    monkeypatch.setattr(visr.log, "exception", lambda msg, *a: logged.append(msg))      # the app fixture fails on these
+    assert "What crafting options cost now" in app._check_prompt(BOOTS, "craft", None)   # a bug there can't stop the plan
+    assert logged == ["crafting routes failed"]

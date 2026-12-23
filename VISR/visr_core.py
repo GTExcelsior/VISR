@@ -82,6 +82,7 @@ DEFAULT_CONFIG: dict = {
     "live_prices": None,  # None: only with your own prices_url; true: also without one; false: off
     "prices_url": "",
     "prices_max_age_min": 60,
+    "craft_budget": 25,  # Exalted Orbs a crafting plan may cost
     "pob_build_file": "",
     "pob_build_dir": "",
     "auto_hide_s": 0,

@@ -66,6 +66,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `live_prices` | `null` | `true` uses VISR's shared price list, `false` turns prices off. Untouched (`null`), prices are off unless `prices_url` is set. Same as **Use live market prices** in Setup. |
 | `prices_url` | `""` | Your own `prices.json` feed instead of the shared one (see [Development: price feed](development.md#price-feed)). It must start with `https://`. |
 | `prices_max_age_min` | `60` | Download the feed again after this many minutes (only while you play). If the prices in it are already older than this, VISR looks again after 10 minutes |
+| `craft_budget` | `25` | The most a crafting plan (F3) may cost, in Exalted Orbs. VISR only works out routes that fit |
 
 ## Window (`"window": { ... }`)
 
