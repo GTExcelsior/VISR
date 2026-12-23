@@ -720,7 +720,7 @@ class App:
         extra += self._price_lines(item_text)
         if mode in ("check", "craft", "craft_next"):
             lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
-            facts = items.item_sections(item_text, data, mode, lvl)
+            facts = items.item_sections(item_text, data, mode, lvl, items.attributes(pob))
             aff = core.affix_section(item_text, with_tiers=not facts)
             if aff:
                 extra += [""] + aff

@@ -101,8 +101,18 @@ def _base_score(base: dict) -> float:
     return (w.get("PhysicalMin", 0) + w.get("PhysicalMax", 0)) / 2 * (w.get("AttackRateBase") or 1)
 
 
-def better_bases(name: str, base: dict, it: dict, max_level: int | None) -> list[str]:
-    """Same item type and defence type, wearable at max_level, with clearly higher base numbers."""
+ATTR_IN_REACH = 20  # missing Str/Dex/Int that a ring or a few passives can give
+
+
+def attributes(pob: dict | None) -> dict[str, int] | None:
+    """The character's Str, Dex and Int in the PoB save."""
+    stats = (pob or {}).get("stats") or {}
+    return {k: core._int(stats[k]) for k in ("Str", "Dex", "Int")} if all(k in stats for k in ("Str", "Dex", "Int")) else None
+
+
+def better_bases(name: str, base: dict, it: dict, max_level: int | None, attrs: dict[str, int] | None = None) -> list[str]:
+    """Same item type and defence type, wearable at max_level, with clearly higher base numbers. Bases that
+    need more attributes than the character has come last, or not at all when far out of reach."""
     if not max_level or base["type"] in ("Ring", "Amulet", "Belt", "Jewel", "Charm", "Flask"):
         return []
     mine = _base_score(base)
@@ -114,12 +124,15 @@ def better_bases(name: str, base: dict, it: dict, max_level: int | None) -> list
             continue  # Runic Ward variants are their own thing, not a straight upgrade
         if b.get("req_level", 0) > max_level:
             continue
+        short = [(k, b[f"req_{k.lower()}"], have) for k, have in (attrs or {}).items() if b.get(f"req_{k.lower()}", 0) > have]
+        if any(need - have > ATTR_IN_REACH for _k, need, have in short):
+            continue
         s = _base_score(b)
         if mine and s >= mine * 1.25:
-            out.append((s, n, b))
-    out.sort(reverse=True)
+            out.append((not short, s, n, b, "".join(f"; needs {need} {k}, has {have}" for k, need, have in short)))
+    out.sort(key=lambda o: o[:3], reverse=True)
     return [f"{n} ({'base DPS' if b.get('weapon') else 'defences'} {s:.0f} vs {mine:.0f}, "
-            f"level {b.get('req_level', 0)})" for s, n, b in out[:3]]
+            f"level {b.get('req_level', 0)}{lacks})" for _ok, s, n, b, lacks in out[:3]]
 
 
 # --------------------------------------------------------------------------- the item's mods
@@ -488,7 +501,8 @@ def desecration_lines(tags: set[str], it: dict, taken: set[str]) -> list[str]:
 
 
 # --------------------------------------------------------------------------- prompt section
-def item_sections(item_text: str, data: dict | None, mode: str, char_level: int | None = None) -> list[str]:
+def item_sections(item_text: str, data: dict | None, mode: str, char_level: int | None = None,
+                  attrs: dict[str, int] | None = None) -> list[str]:
     """The "Item facts" section for a copied item, or [] when it isn't a known base."""
     it = items_data(data)
     if not it:
@@ -502,7 +516,7 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
     ilvl = core.item_level(item_text)
     lines = [f"## Item facts (Path of Building 2 game data, {(data or {}).get('source', '')})",
              f"- Base: {base_line(name, base)}"]
-    better = better_bases(name, base, it, char_level) if h["rarity"] != "Unique" else []
+    better = better_bases(name, base, it, char_level, attrs) if h["rarity"] != "Unique" else []
     if better:
         lines.append(f"- Better bases of the same kind the character can wear (level {char_level}): " + "; ".join(better))
     aff = core.affix_summary(item_text)
@@ -662,7 +676,7 @@ def gear_report_section(pob: dict | None, data: dict | None, contrib: dict[str, 
         if base:
             lines.append(f"- Base: {base_line(name, base)}")
             if h["rarity"].lower() != "unique":
-                better = better_bases(name, base, it, char_level)
+                better = better_bases(name, base, it, char_level, attributes(pob))
                 if better:
                     lines.append("- Better bases you can wear: " + "; ".join(better[:3]))
         tiers = plain_mod_tiers(text, data, area_level)

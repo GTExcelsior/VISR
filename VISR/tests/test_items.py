@@ -320,6 +320,22 @@ def test_no_percentages_when_many_groups_are_unmeasured():
     assert "Side: prefix" in odds("Iron Ring", Prefix=1, Suffix=1)
 
 
+def test_better_bases_need_the_attributes_too():
+    mitts = IT["bases"]["Stocky Mitts"]
+    assert "Massive Mitts" in vi.better_bases("Stocky Mitts", mitts, IT, 82)[0]                    # attributes unknown
+    weak = vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": 7, "Dex": 300, "Int": 300})
+    assert weak and not any("Massive Mitts" in b for b in weak)
+    need = IT["bases"]["Massive Mitts"]["req_str"]
+    close = vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": need - 5, "Dex": 7, "Int": 7})
+    assert "needs" not in close[0]                                                                  # wearable ones first
+    for text in vi.better_bases("Stocky Mitts", mitts, IT, 82, {"Str": 0, "Dex": 0, "Int": 0}):
+        assert "needs" not in text or "Str, has 0" in text
+    strong = "\n".join(vi.item_sections(RARE_GLOVES, DATA, "check", 82, {"Str": need, "Dex": 7, "Int": 7}))
+    assert "Massive Mitts" in strong
+    pob = {"slots": [("Gloves", RARE_GLOVES)], "stats": {"Str": "7", "Dex": "15", "Int": "7"}}
+    assert "Massive Mitts" not in "\n".join(vi.gear_report_section(pob, DATA, None, 82))
+
+
 def test_runes_give_their_own_and_their_broad_slot():
     """The slots PoB counts for each kind of base (Item:GetSocketedAugmentTypes)."""
     quarterstaff = next(n for n, b in IT["bases"].items() if b.get("sub") == "Warstaff")

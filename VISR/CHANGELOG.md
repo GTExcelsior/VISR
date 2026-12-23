@@ -11,6 +11,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Rings and belts:** mods that only come from the Genesis Tree, such as minion life, are no longer listed as something an orb can add.
 - **"I equipped this" with a two-handed weapon takes your shield off.** VISR kept telling Claude that you still wore it. Passives that change this, such as Giant's Blood, are taken into account.
 - **Rune effects are right for foci and quarterstaves.** On a Focus, VISR listed what runes do in a wand or staff. Runes with both a general and a special effect for an item type now show both, and the soul core list is complete; it used to stop after 12, even though a dagger can take more than 30.
+- **"Better bases" checks your attributes.** VISR only looked at the level, so it could suggest gloves that need 101 Strength to a character with 7. Bases out of reach are left out, and ones you nearly qualify for say what's missing.
 
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
