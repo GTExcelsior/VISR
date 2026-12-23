@@ -28,7 +28,6 @@ MAX_POOL_LINES = 24
 
 POOL_BY_TYPE = {"Flask": "flask_mods", "Charm": "charm_mods", "Jewel": "jewel_mods"}
 MAGIC_ONLY = {"Flask", "Charm"}  # flasks and charms can't be Rare
-RARE_SIDE_MAX = {"Jewel": 2}      # rare jewels: 2 prefixes + 2 suffixes
 
 
 def mod_pool(base: dict, it: dict) -> dict[str, dict]:
@@ -496,19 +495,18 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
     mods, groups = mod_lines(item_text, tags, it, ilvl, pool)
     if mods:
         lines += ["- Its mods, rated against every tier that can roll on this base:"] + ["  " + m for m in mods]
-    if aff["corrupted"]:
-        lines.append("- Corrupted: no more crafting.")
+    if aff["final"]:
+        lines.append(f"- {aff['final']}: no more crafting.")
         return lines
-    side_max = aff["max"] if h["rarity"] != "Rare" else RARE_SIDE_MAX.get(base["type"], aff["max"])
-    open_p = max(0, side_max - len(aff["prefix"]))
-    open_s = max(0, side_max - len(aff["suffix"]))
+    limit = aff["limit"]
     if base["type"] in MAGIC_ONLY:
         lines.append(f"- {base['type']}s can only be Magic (1 prefix + 1 suffix).")
     elif h["rarity"] == "Magic":  # a Regal makes it Rare and opens the other slots too
-        rare_max = RARE_SIDE_MAX.get(base["type"], 3)
+        limit = core.affix_limits(item_text, "Rare")
         lines.append("- Magic item: the open-slot counts below assume a Regal Orb (or an essence) makes it Rare"
-                     + (f" ({rare_max} prefixes + {rare_max} suffixes for a Rare {base['type'].lower()})." if rare_max != 3 else "."))
-        open_p, open_s = max(open_p, rare_max - len(aff["prefix"])), max(open_s, rare_max - len(aff["suffix"]))
+                     + (f" ({limit['prefix']} prefixes + {limit['suffix']} suffixes for a Rare {base['type'].lower()})."
+                        if limit != {"prefix": 3, "suffix": 3} else "."))
+    open_p, open_s = (max(0, limit[side] - len(aff[side])) for side in ("prefix", "suffix"))
     rolls = []
     for side, n in (("Prefix", open_p), ("Suffix", open_s)):
         rolls += pool_lines(side, n, open_pool(side, tags, pool, ilvl, groups))

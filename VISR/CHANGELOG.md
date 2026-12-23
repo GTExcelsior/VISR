@@ -5,6 +5,8 @@ Releases have a version number; builds between releases are named by commit. The
 ## Unreleased
 - **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.
 - **Mods with two lines get their real tier.** On equipped gear, a mod such as `77% increased Physical Damage` with `+192 to Accuracy Rating` was rated as two weak mods. It's now recognised as one mod, here the best tier. Fractured and desecrated mods on equipped gear get a tier too.
+- **Open mod slots are counted right on bases that change them.** A Dusk Ring says `+1 Prefix Modifier allowed` and `-1 Suffix Modifier allowed`, but VISR counted three of each as on any Rare. It now follows such lines on rings, amulets and runes, and knows that a Rare jewel holds two of each.
+- **No more crafting advice for finished items.** Items marked `Twice Corrupted`, `Mirrored` or `Sanctified` were treated as if you could still craft them; only `Corrupted` was noticed. Flasks and charms no longer come with the tip to make them Rare, which isn't possible.
 
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.

@@ -1516,6 +1516,18 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
 AFFIX_RE = re.compile(r"^\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix) Modifier\b(.*)\}\s*$", re.M)
 TIER_RE = re.compile(r"\(Tier:\s*(\d+)\)")
 MAX_AFFIXES = {"Rare": 3, "Magic": 1, "Normal": 0}
+AFFIX_LIMIT_RE = re.compile(r"([+-]\d+) (Prefix|Suffix) Modifiers? allowed", re.I)
+FINAL_RE = re.compile(r"^(Corrupted|Twice Corrupted|Mirrored|Sanctified)\s*$", re.M)  # can't be crafted any more
+
+
+def affix_limits(item_text: str, rarity: str) -> dict[str, int]:
+    """How many prefixes and suffixes the item can hold at this rarity. Some bases and runes change it
+    ("+1 Prefix Modifier allowed" on a Dusk Ring), and never past twice the usual number."""
+    usual = 2 if rarity == "Rare" and parse_item_header(item_text)["class"] == "Jewels" else MAX_AFFIXES[rarity]
+    limit = {"prefix": usual, "suffix": usual}
+    for change, side in AFFIX_LIMIT_RE.findall(item_text):
+        limit[side.lower()] += int(change)
+    return {side: max(0, min(n, 2 * usual)) for side, n in limit.items()}
 
 
 def affix_summary(item_text: str) -> dict | None:
@@ -1528,8 +1540,9 @@ def affix_summary(item_text: str) -> dict | None:
     found = AFFIX_RE.findall(item_text)
     if not found and rarity != "Normal":
         return None
-    out = {"rarity": rarity, "max": MAX_AFFIXES[rarity], "prefix": [], "suffix": [],
-           "corrupted": bool(re.search(r"^Corrupted\s*$", item_text, re.M)),
+    final = FINAL_RE.search(item_text)
+    out = {"rarity": rarity, "max": MAX_AFFIXES[rarity], "limit": affix_limits(item_text, rarity), "prefix": [], "suffix": [],
+           "final": final.group(1) if final else "",
            "fractured": any("Fractured" in pre for pre, _k, _r in found),
            "ilvl": item_level(item_text)}
     for pre, kind, rest in found:
@@ -1545,19 +1558,21 @@ def affix_section(item_text: str, with_tiers: bool = True) -> list[str]:
     if not a:
         return []
     np_, ns = len(a["prefix"]), len(a["suffix"])
-    open_p, open_s = max(0, a["max"] - np_), max(0, a["max"] - ns)
+    max_p, max_s = a["limit"]["prefix"], a["limit"]["suffix"]
+    open_p, open_s = max(0, max_p - np_), max(0, max_s - ns)
     tiers = [m["tier"] for m in a["prefix"] + a["suffix"] if m["tier"]]
     lines = ["## Affix slots (counted from the item's mod markers)",
-             f"- {a['rarity']}, item level {a['ilvl'] or '?'}: {np_}/{a['max']} prefixes, {ns}/{a['max']} suffixes"
+             f"- {a['rarity']}, item level {a['ilvl'] or '?'}: {np_}/{max_p} prefixes, {ns}/{max_s} suffixes"
              f" -> {open_p} prefix and {open_s} suffix slot(s) open."]
     if tiers and with_tiers:  # sources disagree on which end of the tier scale is best in PoE2, so give ranges, not a ranking
         lines.append("- Mod tiers as copied: " + ", ".join(f"T{t}" for t in tiers)
                      + ". Judge strength from each mod's value range (shown in brackets) against its item level.")
-    if a["rarity"] == "Magic":
+    if a["final"]:
+        lines.append(f"- {a['final']}: it can't be crafted any further.")
+        return lines
+    if a["rarity"] == "Magic" and not re.search(r"Flasks?$|^Charms?$", parse_item_header(item_text)["class"]):
         lines.append("- Magic: a Regal Orb makes it Rare (+1 mod, keeps these); then Exalted Orbs fill open slots.")
-    if a["corrupted"]:
-        lines.append("- Corrupted: it can't be crafted any further.")
-    elif a["fractured"]:
+    if a["fractured"]:
         lines.append("- Has a fractured mod (locked in place).")
     return lines
 

@@ -249,3 +249,46 @@ def test_saved_item_tiers():
     # 5% light radius only comes with accuracy, so 257 is that mod's accuracy plus another's: no tier
     old = "Rarity: RARE\nX\nDread Hatchet\nImplicits: 0\n+257 to Accuracy Rating\n5% increased Light Radius\n"
     assert vi.plain_mod_tiers(old, DATA) == []
+
+
+def _rare(base: str, mods: str, cls: str = "Rings", rarity: str = "Rare", extra: str = "", tail: str = "") -> str:
+    """An item as the game copies it. mods: one letter per mod, "PPS" = 2 prefixes and a suffix."""
+    lines = [f'{{ {"Prefix" if m == "P" else "Suffix"} Modifier "X" }}\n+1 to something new' for m in mods]
+    name = f"Doom Eye\n{base}" if rarity == "Rare" else base
+    return "\n--------\n".join([f"Item Class: {cls}\nRarity: {rarity}\n{name}", "Item Level: 80"]
+                               + ([extra] if extra else []) + ["\n".join(lines)] + ([tail] if tail else [])) + "\n"
+
+
+def _open(item: str) -> list[str]:
+    return [l for l in core.affix_section(item, with_tiers=False) if " open." in l] + \
+        [l.split(" slot(s)")[0] for l in vi.item_sections(item, DATA, "check", 80) if " slot(s)" in l]
+
+
+def test_modifier_limits_from_bases_and_runes():
+    dusk = "+1 Prefix Modifier allowed (implicit)\n-1 Suffix Modifier allowed (implicit)"
+    assert "3/4 prefixes, 2/2 suffixes -> 1 prefix and 0 suffix slot(s) open." in _open(_rare("Dusk Ring", "PPPSS", extra=dusk))[0]
+    text = "\n".join(_open(_rare("Dusk Ring", "PPPSS", extra=dusk)))
+    assert "1 open prefix" in text and "open suffix" not in text
+    # PoB's limits: a Rare holds 0 to 6 on a side, a Magic item 0 to 2
+    tenebrous = "-2 Prefix Modifiers allowed (implicit)\n+2 Suffix Modifiers allowed (implicit)"
+    assert "1/1 prefixes, 2/5 suffixes" in _open(_rare("Tenebrous Ring", "PSS", extra=tenebrous))[0]
+    magic = _rare("Tenebrous Ring", "S", rarity="Magic", extra=tenebrous)
+    assert "0/0 prefixes, 1/2 suffixes" in _open(magic)[0]
+    assert "(1 prefixes + 5 suffixes for a Rare ring)" in "\n".join(vi.item_sections(magic, DATA, "check", 80))
+    assert "3/3 prefixes, 2/4 suffixes" in _open(_rare("Gold Ring", "PPPSS", extra="+1 Suffix Modifier allowed (rune)"))[0]
+
+
+def test_items_that_cant_be_crafted_any_more():
+    for tail in ("Corrupted", "Twice Corrupted", "Mirrored", "Sanctified"):
+        item = _rare("Gold Ring", "PS", tail=tail)
+        assert f"- {tail}: it can't be crafted any further." in core.affix_section(item)
+        facts = vi.item_sections(item, DATA, "craft", 80)
+        assert facts[-1] == f"- {tail}: no more crafting."
+
+
+def test_rare_jewels_and_flasks_in_the_slot_count():
+    jewel = _rare("Emerald", "PS", cls="Jewels")
+    assert "1/2 prefixes, 1/2 suffixes -> 1 prefix and 1 suffix slot(s) open." in _open(jewel)[0]
+    for cls, base in (("Life Flasks", "Medium Life Flask"), ("Charms", "Ruby Charm")):
+        assert not any("Regal" in l for l in core.affix_section(_rare(base, "S", cls=cls, rarity="Magic")))
+    assert any("Regal" in l for l in core.affix_section(_rare("Gold Ring", "S", rarity="Magic")))
