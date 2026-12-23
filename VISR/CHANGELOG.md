@@ -9,6 +9,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **No more crafting advice for finished items.** Items marked `Twice Corrupted`, `Mirrored` or `Sanctified` were treated as if you could still craft them; only `Corrupted` was noticed. Flasks and charms no longer come with the tip to make them Rare, which isn't possible.
 - **Crafting odds no longer pretend to know what they don't.** On wands and staves, up to two thirds of the prefixes that can roll have no measured weight, `+ to Level` mods and spell damage among them, so the percentages for the rest were far too high. When more than a quarter of the prefixes or suffixes is unmeasured, VISR now gives Claude the list without percentages. This also applies to the suffixes of bows, crossbows, maces and some other weapons.
 - **Rings and belts:** mods that only come from the Genesis Tree, such as minion life, are no longer listed as something an orb can add.
+- **"I equipped this" with a two-handed weapon takes your shield off.** VISR kept telling Claude that you still wore it. Passives that change this, such as Giant's Blood, are taken into account.
 
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.

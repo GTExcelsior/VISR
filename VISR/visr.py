@@ -887,7 +887,7 @@ class App:
     def _load_pob(self) -> dict | None:
         """Your PoB save, with the gear you marked "I equipped this" since that save put in."""
         raw = self._load_pob_raw()
-        return swaps_mod.apply(raw, swaps_mod.load(raw) if raw else [])
+        return swaps_mod.apply(raw, swaps_mod.load(raw) if raw else [], gems.load_pob_data())
 
     def _pob_calc(self, pob: dict | None, item_text: str) -> list[str]:
         """PoB's own numbers for equipping this item, when the engine is up."""
