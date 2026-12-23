@@ -644,6 +644,35 @@ def test_every_gem_has_skill_data():
     assert "Grenade" in DATA["gems"]["Sulphite Grenade"]["types"]
 
 
+def test_skills_that_share_a_name():
+    """Spark the gem and the Spark a unique triggers: the save's skill id says which one it is."""
+    def view(skill_id, source=""):
+        g = _group("Spark")
+        g["gems"][0]["skill_id"], g["source"] = skill_id, source
+        return g
+    normal, unique = view("SparkPlayer"), view("UniqueEarthboundTriggeredSparkPlayer", "Item:1:Earthbound")
+    assert "Triggered" not in DATA["gems"]["Spark"]["types"]
+    cast = DATA["gems"]["Arcane Surge"]                                # not for triggered skills
+    for groups, fits, tier in (([normal], True, 1), ([unique], False, 0), ([unique, normal], True, 1), ([_group("Spark")], True, 1)):
+        (v,) = gems.skill_views(dict(POB, skills=groups), DATA)
+        assert gems.support_fits(cast, v["types"]) is fits and v["info"]["tier"] == tier
+    low = _group("Spark", levels={"Spark": 5})
+    low["gems"][0]["skill_id"] = "UniqueEarthboundTriggeredSparkPlayer"
+    skill = "\n".join(gems.gem_sections(gems.gem_item(UNCUT_SKILL, DATA), dict(POB, slots=[], skills=[low]), DATA, 35))
+    assert "Spark (5 -> 9)" not in skill and "not cuttable (granted by a weapon or ascendancy)" in skill
+    assert DATA["gems"]["Skeletal Sniper"]["tier"] == 1
+
+
+def test_supporting_fire_is_a_skill(tmp_path):
+    f = tmp_path / "b.xml"
+    f.write_text("""<PathOfBuilding2><Build level="70" className="Mercenary" ascendClassName="Tactician"/><Skills><SkillSet id="1">
+<Skill enabled="true"><Gem nameSpec="Supporting Fire" skillId="SupportingFirePlayer" gemId="Metadata/Items/Gems/SkillGemAscendancySupportingFire" level="9"/>
+<Gem nameSpec="Heft" skillId="SupportHeftPlayer" level="1"/></Skill></SkillSet></Skills></PathOfBuilding2>""", encoding="utf-8")
+    pob = core.load_pob_build(f)
+    assert [g["support"] for g in pob["skills"][0]["gems"]] == [False, True]
+    assert [v["name"] for v in gems.skill_views(pob, DATA)] == ["Supporting Fire"]
+
+
 def test_notes_only_skills():
     text = ("- Main skills: Dagger Stab, Shadow Assault, Blade of Night, Ethereal Knives, Shroud, "
             "Whispers of the Damned, Into the Breach\n- Spirit: Jagged Edge reserves 30\n")

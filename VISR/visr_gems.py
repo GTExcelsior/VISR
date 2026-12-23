@@ -111,6 +111,9 @@ def skill_view(group: dict, gems: dict) -> dict | None:
         return None
     active = actives[0]
     info = gems.get(active["name"], {})
+    granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
+    if granted:
+        info = dict(info, **granted)
     supports = [g for g in group["gems"] if g["support"]]
     types = set(info.get("types", []))
     for s in supports:
@@ -118,20 +121,19 @@ def skill_view(group: dict, gems: dict) -> dict | None:
     return {"name": active["name"], "level": active["level"], "quality": active["quality"],
             "info": info, "supports": supports, "types": types,
             "minion_types": set(info.get("minion_types", [])),
-            "enabled": group["enabled"], "source": group.get("source", "")}
+            "enabled": group["enabled"], "source": group.get("source", ""), "granted": bool(granted)}
 
 
 def skill_views(pob: dict | None, data: dict | None) -> list[dict]:
     if not pob or not data:
         return []
     gems = data["gems"]
-    seen, out = set(), []
+    out: dict[str, dict] = {}
     for g in pob.get("skills", []):
         v = skill_view(g, gems)
-        if v and v["name"] not in seen:
-            seen.add(v["name"])
-            out.append(v)
-    return out
+        if v and (v["name"] not in out or out[v["name"]]["granted"] and not v["granted"]):
+            out[v["name"]] = v
+    return list(out.values())
 
 
 def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
@@ -339,7 +341,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
         weapons = _weapon_kinds(pob)
-        owned = {v["name"] for v in views}
+        owned = {v["name"] for v in views if not v.get("granted")}
         new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
                       and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")
                       and _weapon_ok(g.get("weapons"), weapons)),
