@@ -142,7 +142,19 @@ def clean_notes(text: object) -> str:
     s = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", s)     # [text](address) -> text
     s = re.sub(r"[*`]+|^#+\s*", "", s, flags=re.M)
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
-    return s if len(s) <= NOTES_MAX_CHARS else s[:NOTES_MAX_CHARS].rsplit(" ", 1)[0] + " \u2026"
+    if len(s) <= NOTES_MAX_CHARS:
+        return s
+    entries = re.split(r"\n+(?=- )", s)      # whole entries only, then how many there are besides
+    kept = ""
+    for i, entry in enumerate(entries):
+        left = len(entries) - i
+        more = f"\n\n\u2026 and {left} more change{'s' if left > 1 else ''}: see VISR's releases page on GitHub."
+        if len(kept) + len(entry) + len(more) + 1 > NOTES_MAX_CHARS:
+            if kept:
+                return kept + more
+            break
+        kept += ("\n" if kept else "") + entry
+    return s[:NOTES_MAX_CHARS].rsplit(" ", 1)[0] + " \u2026"
 
 
 def parse_release(data: object, asset: str) -> Release | None:
