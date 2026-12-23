@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Missed-reward warnings name the right places for 1.0.** The +40 Spirit and 5% life rewards moved from the old interludes to Act 5 (Blighted Crypt and The Cisterns), but VISR still sent you to Kriar Village and Khari Crossing. The warning now also comes as soon as you've been to those two areas.
 - **VISR knows what popular 1.0 builds want from their gear.** When your Path of Building save matches one of about 20 builds (for example Eviscerate Master at Arms, Ice Shot Deadeye, trap Infiltrator or minion Infernalist), item checks, crafting plans and **What next?** use what players of that build reported: which stats come first, which uniques hold it together, and what not to swap away. Your own build profile and Path of Building's numbers still come first. If your build isn't covered, nothing changes.
 - **VISR says what's wrong when Claude can't answer.** Without internet it showed only a counter for 90 seconds, then blamed its own time limit. It now says so while Claude keeps trying, and tells apart no connection, not signed in, a plan limit, Claude being busy and a missing Claude Code, each with what to do. **Try again** repeats the same question.
 - **Half an answer no longer looks finished.** When Claude was cut off partway, the first part was shown and kept in History like a normal answer. It's now marked **ANSWER CUT OFF** and not kept.
