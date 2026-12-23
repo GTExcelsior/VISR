@@ -2,13 +2,13 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Unreleased
+## 1.2.0 (2026-12-23)
 - **New: Check-up, why you die and what helps most.** Click **Check-up** in the title bar. VISR measures your saved character with Path of Building's own engine and shows the biggest hit you survive for each damage type next to what an enemy, a boss and an endgame boss hit for (Path of Building's estimates), what causes it, and what holds your damage back, down to what each support gem really adds. Then it tries real changes (a mod on each item, a better support, passives within 5 points) and lists the five that help most, with the measured gain and a rough cost. Claude is only asked when you click **Ask Claude which first**.
 - **Check-up after a death.** Click the damage type the game's Death Recap shows, and VISR looks for fixes against that hit only. The check-up also counts your deaths per area from the game's log.
 - **Fix: VISR knows area names again.** Path of Exile 2 1.0 writes them differently in its log, so VISR showed a code such as `G3_2` instead of the name, and noticed a quest reward missing from Path of Building one act late.
 - **Fix: no more "check your internet connection" for other errors.** When Claude Code stopped because a file was missing, VISR blamed your connection.
 - **You can see when a page goes on.** VISR now says "more below" at the bottom right; scroll, or click it. On the update screen the install button could be out of sight without a hint.
-- **VISR uses a third less memory.** With Path of Building's engine running, about 250 MB instead of 380, and about 360 instead of 580 after a check-up. The engine takes about a second longer to get ready in the background, and comparing an item still takes a few hundredths of a second.
+- **VISR uses a third less memory.** With Path of Building's engine running it needs about 250 MB instead of 380, and after a check-up about 340 instead of 480 (measured on Windows). The engine takes about a second longer to get ready in the background; checks are as fast as before.
 
 ## 1.1.0 (2026-12-23)
 - **New crafting screen with goals, a budget and routes.** Press F3 with market prices on. VISR suggests what to aim for on this item, plays every sensible route thousands of times with the measured odds and today's prices, and shows up to three with their chance, average cost and worst case. Claude recommends one and says why it fits your character. Click a goal to change the mod or its lowest roll, and click the budget to change it; VISR remembers it. Until now Claude estimated the total on its own.
