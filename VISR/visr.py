@@ -946,13 +946,14 @@ class App:
         return core.build_plan_prompt(character, pob, extra)
 
     # ------------------------------------------------------------------ check-up: why you die, what helps
-    def start_checkup(self, group: int | None = None) -> None:
-        """Measure the build in the background. group: the skill to look at, else Path of Building's main skill."""
+    def start_checkup(self, group: int | None = None, killer: str = "") -> None:
+        """Measure the build in the background. group: the skill to look at, else Path of Building's main skill.
+        killer: the damage type from the Death Recap, to look for fixes against that only."""
         self.open_page("Check-up", "What kills you, what holds you back, what helps most")
         self.check_n += 1  # a check-up that's still running stops trying things
         self.check_page = self.page
         n, eng, pob = self.check_n, getattr(self, "engine", None), self._load_pob()
-        again = ("Check again", lambda: self.start_checkup(group))
+        again = ("Check again", lambda: self.start_checkup(group, killer))
         if not pob:
             self.checkup = None
             self.set_body("- The check-up needs your character in Path of Building 2.\n"
@@ -966,13 +967,13 @@ class App:
             self.set_body(f"- {why}", again)
             return
         area, data = self._read_area(), gems.load_pob_data()
-        self.checkup = {"pob": pob, "area": area, "group": group, "check": None, "searching": True, "error": ""}
+        self.checkup = {"pob": pob, "area": area, "group": group, "killer": killer, "check": None, "searching": True, "error": ""}
         self.show_checkup(new_page=False)
 
         def run() -> None:
             t0, check = time.time(), None
             try:
-                check = checkup_mod.examine(eng, pob, area, group)
+                check = checkup_mod.examine(eng, pob, area, group, killer)
                 self.q.put(("checkup", n, check, True, ""))
                 fixes = checkup_mod.find_fixes(eng, pob, data, check, area, wanted=lambda: n == self.check_n)
                 self.q.put(("checkup", n, dataclasses.replace(check, fixes=fixes), False, ""))
@@ -1000,7 +1001,7 @@ class App:
         pob, area, check = c["pob"], c["area"], c["check"]
         level = check.enemy["level"] if check else (area or {}).get("area_level")
         self.base_lbl.config(text=f"{core.pob_short(pob)}" + (f" \u00b7 area level {level}" if level else ""))
-        again = ("Check again", lambda: self.start_checkup(c["group"]))
+        again = ("Check again", lambda: self.start_checkup(c["group"], c["killer"]))
         if not check:
             self.set_body(f"- Path of Building couldn't measure this build: {c['error']}" if c["error"]
                           else "Path of Building is measuring your build\u2026", again if c["error"] else None)
@@ -1022,7 +1023,9 @@ class App:
         if action[0] == "ask":
             self.ask_checkup()
         elif action[0] == "again":
-            self.start_checkup((self.checkup or {}).get("group"))
+            self.start_checkup(self.checkup["group"], self.checkup["killer"])
+        elif action[0] == "killer":
+            self.start_checkup(self.checkup["group"], action[1])
         elif action[0] == "skill":
             self._choose_checkup_skill()
 
@@ -1030,7 +1033,7 @@ class App:
         raw = self.checkup["check"].raw
         self.open_page("Which skill?", "Every skill that does damage in Path of Building")
         rows = [(("\u25c6 " if s["group"] == raw["group"] else "   ") + f"{s.get('name') or 'Skill'}, {s['dps']:,.0f} a second",
-                 lambda s=s: self.start_checkup(s["group"])) for s in sorted(raw["skills"], key=lambda s: -s["dps"])]
+                 lambda s=s: self.start_checkup(s["group"], self.checkup["killer"])) for s in sorted(raw["skills"], key=lambda s: -s["dps"])]
         self._show_choices(rows + [("", None), ("Back", self.show_checkup)])
 
     def ask_checkup(self) -> None:

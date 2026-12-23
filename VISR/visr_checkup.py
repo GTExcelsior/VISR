@@ -51,6 +51,8 @@ class Check:
     dying: list[str] = field(default_factory=list)   # causes, worst first
     damage: list[str] = field(default_factory=list)
     fixes: list[Fix] = field(default_factory=list)
+    killer: str = ""           # the damage type that killed the player: fixes are for that only
+    deaths: str = ""           # core.deaths_line
 
     @property
     def enemy(self) -> dict:
@@ -120,14 +122,15 @@ def damage_leaks(raw: dict) -> list[str]:
     return out
 
 
-def examine(engine, pob: dict, area: dict | None = None, group: int | None = None) -> Check:
-    """The quick part (about a second): how the build stands. group: the skill to look at, else PoB's main skill."""
+def examine(engine, pob: dict, area: dict | None = None, group: int | None = None, killer: str = "") -> Check:
+    """The quick part (about a second): how the build stands. group: the skill to look at, else PoB's main skill.
+    killer: the damage type to find fixes against, else everything."""
     area = area or {}
     ask = {"penalty": area.get("expected_penalty"), "level": area.get("area_level")}
     raw = engine.checkup(pob, pob.get("swaps"), group=group, **ask)
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
         raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: k["dps"])["group"], **ask)
-    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw))
+    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
 # --------------------------------------------------------------------------- what helps
@@ -141,23 +144,27 @@ def _toughness(v: dict) -> float:
     return math.sqrt(weakest * max(1.0, v["ehp"]))
 
 
-def _gains(old: dict, new: dict) -> list[tuple[str, float]]:
-    """What changed, in words the player knows, biggest first."""
+def _gains(old: dict, new: dict, killer: str = "") -> list[tuple[str, float]]:
+    """What changed, in words the player knows, biggest first (or the hit that killed them first)."""
     out = []
     if old["dps"] > 0:
         out.append(("damage", new["dps"] / old["dps"] - 1))
     ups = {t: new["hits"][t] / old["hits"][t] - 1 for t in HITS if old["hits"].get(t) and new["hits"].get(t)}
-    if ups and min(ups.values()) > MIN_GAIN and max(ups.values()) - min(ups.values()) < 0.02:
+    if not killer and ups and min(ups.values()) > MIN_GAIN and max(ups.values()) - min(ups.values()) < 0.02:
         out.append(("every hit survived", sum(ups.values()) / len(ups)))
     else:
         out += [(f"{t.lower()} hit survived", v) for t, v in ups.items()]
     if old["ehp"] > 0:
         out.append(("effective hit pool", new["ehp"] / old["ehp"] - 1))
-    return sorted((g for g in out if abs(g[1]) >= 0.01), key=lambda g: -g[1])
+    return sorted((g for g in out if abs(g[1]) >= 0.01), key=lambda g: (g[0] != f"{killer.lower()} hit survived", -g[1]))
 
 
-def _judge(check: Check, old: dict, new: dict, ease: float) -> tuple[float, str]:
-    """(worth, what it's for). Survival counts more while a boss's standard hit can kill you."""
+def _judge(check: Check, old: dict, new: dict, ease: float, killer: str = "") -> tuple[float, str]:
+    """(worth, what it's for). Survival counts more while a boss's standard hit can kill you. killer: only
+    this damage type matters, and lost damage counts against it."""
+    if killer:
+        lost = min(0.0, math.log(new["dps"] / old["dps"])) if old["dps"] > 0 and new["dps"] > 0 else 0.0
+        return (math.log(new["hits"][killer] / old["hits"][killer]) + lost) * ease, "survival"
     fragile = bool(check.hits) and check.hits[0][1] < check.enemy["boss"]
     tough = math.log(_toughness(new) / _toughness(old)) * (1.5 if fragile else 1.0)
     hurt = math.log(new["dps"] / old["dps"]) if old["dps"] > 0 and new["dps"] > 0 else 0.0
@@ -270,11 +277,11 @@ def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
         if not v:
             continue
         ease, cost = _effort(g, m, kind)
-        score, aim = _judge(check, now, v, ease)
+        score, aim = _judge(check, now, v, ease, check.killer)
         if score > 0:
             what = " and ".join(_good_roll(m).split("\n"))
             do = f"add {what}" if kind == "craft" else f"{what} instead of {' and '.join(l['line'] for l in ls)}"
-            out.append(Fix(kind, g.slot, do, _gains(now, v), aim, score, cost=cost, key=f"{m['type']} {m['group']}"))
+            out.append(Fix(kind, g.slot, do, _gains(now, v, check.killer), aim, score, cost=cost, key=f"{m['type']} {m['group']}"))
     return out
 
 
@@ -310,8 +317,8 @@ def _support_fix(engine, pob: dict, data: dict, check: Check) -> Fix | None:
 def _passive_fixes(engine, pob: dict, check: Check) -> list[Fix]:
     out, now = [], check.raw["vitals"]
     for v in engine.try_out(pob, pob.get("swaps"), check.raw, "passives", points=REACH):
-        score, aim = _judge(check, now, v, 1 / (1 + v["points"] / REACH))
-        out.append(Fix("passive", v["name"], f"take {v['name']}", _gains(now, v), aim, score, "; ".join(v.get("text") or []),
+        score, aim = _judge(check, now, v, 1 / (1 + v["points"] / REACH), check.killer)
+        out.append(Fix("passive", v["name"], f"take {v['name']}", _gains(now, v, check.killer), aim, score, "; ".join(v.get("text") or []),
                        f"{v['points']} passive point{'s' if v['points'] > 1 else ''}"))
     return out
 
@@ -334,7 +341,7 @@ def find_fixes(engine, pob: dict, data: dict | None, check: Check, area: dict | 
             return
         found.extend(f for f in (got if isinstance(got, list) else [got]) if f)
 
-    if data:
+    if data and not check.killer:  # a support only adds damage
         attempt("supports", lambda: _support_fix(engine, pob, data, check))
     attempt("passives", lambda: _passive_fixes(engine, pob, check))
     for slot, text in pob.get("slots") or []:
@@ -343,10 +350,10 @@ def find_fixes(engine, pob: dict, data: dict | None, check: Check, area: dict | 
             return g and _gear_fixes(lambda texts: engine.try_out(pob, pob.get("swaps"), check.raw, "items",
                                                                 tries=[{"slot": slot, "item": t} for t in texts]), check, g)
         attempt(slot, gear)
-    return pick(found)
+    return pick(found, MAX_FIXES if check.killer else PER_KIND)
 
 
-def pick(found: list[Fix]) -> list[Fix]:
+def pick(found: list[Fix], per_kind: int = PER_KIND) -> list[Fix]:
     """The best few, each a different change in a different place, with room for both survival and damage."""
     out: list[Fix] = []
     for f in sorted(found, key=lambda f: -f.score):
@@ -356,7 +363,7 @@ def pick(found: list[Fix]) -> list[Fix]:
         if same:
             if f.kind == same.kind and f.score > 0.7 * same.score:
                 same.also.append(f.where)
-        elif len(out) < MAX_FIXES and all(o.where != f.where for o in out) and sum(o.aim == f.aim for o in out) < PER_KIND:
+        elif len(out) < MAX_FIXES and all(o.where != f.where for o in out) and sum(o.aim == f.aim for o in out) < per_kind:
             out.append(f)
     for f in out:  # a slot that has its own fix isn't offered twice
         f.also = [slot for slot in f.also if all(o.where != slot for o in out)]
@@ -411,17 +418,24 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
             row.append(("\t\u2713", "good", None) if hit >= e[k] else ("\tkills you", "bad", None))
         rows.append(row)
     rows += [[("\u2212 " + c, "text", None)] for c in check.dying]
+    if check.deaths:
+        rows.append([("\u2212 " + check.deaths, "text", None)])
+    asked: Row = [("Just died? Death Recap says: ", "dim", None)]
+    for i, t in enumerate(HITS):
+        asked += [(", ", "dim", None)] * bool(i) + [(t, "pick" if t == check.killer else "link", ("killer", "" if t == check.killer else t))]
+    rows.append(asked)
     more = [("   ", "dim", None), ("change", "link", ("skill",))] if len(raw["skills"]) > 1 else []
     rows.append([("WHY YOUR DAMAGE IS LOW", "head", None), (f"   {raw['skill'] or 'Main skill'}, {_n(raw['dps'])} a second", "text", None), *more])
     got = [(n, v) for n, v in adds(check) if v >= USELESS]
     if got:
         rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
     rows += [[("\u2212 " + c, "text", None)] for c in check.damage]
+    title = f"BEST FIXES AGAINST {check.killer.upper()}" if check.killer else "BEST FIXES"
     if searching:
-        return rows + [[("BEST FIXES", "head", None), ("   trying changes in Path of Building\u2026", "dim", None)]]
+        return rows + [[(title, "head", None), ("   trying changes in Path of Building\u2026", "dim", None)]]
     if not check.fixes:
-        return rows + [[("BEST FIXES", "head", None), ("   nothing VISR tried helps by 2% or more", "dim", None)]]
-    rows.append([("BEST FIXES", "head", None), ("   tried in Path of Building   ", "dim", None),
+        return rows + [[(title, "head", None), ("   nothing VISR tried helps by 2% or more", "dim", None)]]
+    rows.append([(title, "head", None), ("   " if check.killer else "   tried in Path of Building   ", "dim", None),
                  ("Ask Claude which first", "pick", ("ask",))])
     for i, f in enumerate(check.fixes, 1):
         rows.append([(f"{i}. {fix_text(f)}", "text", None)])
@@ -444,6 +458,10 @@ def prompt_section(check: Check) -> list[str]:
            f"- One big hit at area level {e['level']}, Path of Building's estimate: " + ", ".join(f"{label.lower()} {_n(e[k])}" for k, label in _enemies(check)) + ".",
            "- Biggest hit survived, weakest first: " + ", ".join(f"{t.lower()} {_n(h)}" for t, h in check.hits) + "."]
     out += [f"- {c}." for c in check.dying]
+    if check.deaths:
+        out.append(f"- From the game's log: {check.deaths}.")
+    if check.killer:
+        out.append(f"- The player just died, and the game's Death Recap showed mostly {check.killer.lower()} damage. The changes below were picked against that.")
     out.append(f"- Main skill: {raw['skill']}, {_n(raw['dps'])} damage a second."
                + (" Damage each support adds: " + ", ".join(f"{n} {_pct(v)}" for n, v in adds(check)) + "." if raw["supports"] else ""))
     out += [f"- {c}." for c in check.damage]

@@ -19,6 +19,7 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
+from collections import Counter
 from pathlib import Path
 
 if getattr(sys, "frozen", False):  # running as the portable VISR.exe (PyInstaller)
@@ -1107,6 +1108,8 @@ ENTER_RE = re.compile(_LOG_HEAD + r": You have entered (.+?)\.\s*$")
 # PoE2 1.0 names an area this way instead, after "(null)" and "Act 3" while it loads.
 SCENE_RE = re.compile(_LOG_HEAD + r"\[SCENE\] Set Source \[(?!\(|Act \d+\])([^\]]+)\]\s*$")
 LEVEL_UP_RE = re.compile(_LOG_HEAD + r": (\S+) \(([^)]+)\) is now level (\d+)\s*$")
+# Party members' deaths look the same, so only the player's own character's count (own_deaths).
+DEATH_RE = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) [^\[\]]*\[[A-Z]+ Client \d+\] : (\S+) has (?:been slain|committed suicide)\.\s*$")
 ACT_RE = re.compile(r"^G(\d+)_")
 
 
@@ -1145,7 +1148,7 @@ def read_area_state(path: Path, tail_bytes: int = 2_000_000) -> dict | None:
     except OSError:
         return None
     state = {"area_id": None, "area_level": None, "area_name": None, "act": None, "endgame": False,
-             "char_name": None, "char_class": None, "char_level": None, "levels": {}, "areas_seen": []}
+             "char_name": None, "char_class": None, "char_level": None, "levels": {}, "areas_seen": [], "deaths": []}
     try:
         state["log_mtime"] = os.path.getmtime(path)  # when you last played (the game writes it constantly)
     except OSError:
@@ -1167,6 +1170,11 @@ def read_area_state(path: Path, tail_bytes: int = 2_000_000) -> dict | None:
                 state["act"], state["endgame"] = int(a.group(1)), False
             elif area_id.startswith("Map"):
                 state["endgame"] = True
+            continue
+        m = DEATH_RE.match(line)
+        if m:
+            state["deaths"].append({"when": m.group(1), "name": m.group(2), "area": state["area_name"] or state["area_id"],
+                                    "area_level": state["area_level"]})
             continue
         m = ENTER_RE.match(line)
         if m:
@@ -1211,6 +1219,30 @@ def penalty_mismatch(state: dict | None, pob: dict | None) -> str | None:
     want = RES_PENALTY_LABELS.get(state["expected_penalty"], f"{state['expected_penalty']}%")
     have = RES_PENALTY_LABELS.get(pob["res_penalty"], f"{pob['res_penalty']}%")
     return f"PoB resistance penalty is {have} but you're at {want}: update it in PoB (Configuration)."
+
+
+DEATH_DAYS = 7
+
+
+def own_deaths(state: dict | None, pob: dict | None, now: float | None = None) -> list[dict]:
+    """This character's deaths of the last days, oldest first. Without the name's hash in the PoB save, the
+    character that levelled up last counts as yours."""
+    if not state:
+        return []
+    want = (pob or {}).get("char_hash")
+    since = time.strftime("%Y/%m/%d %H:%M:%S", time.localtime((now or time.time()) - DEATH_DAYS * 86400))
+    return [d for d in state.get("deaths") or [] if d["when"] >= since and
+            (hashlib.sha1(d["name"].encode("utf-8")).hexdigest() == want if want else d["name"] == state.get("char_name"))]
+
+
+def deaths_line(deaths: list[dict]) -> str:
+    """"7 deaths in the last 7 days: Azak Bog 4, Jungle Ruins 2, ..."; "" without any."""
+    if not deaths:
+        return ""
+    areas = Counter(d["area"] or "unknown area" for d in deaths).most_common()
+    more = f" and {len(areas) - 3} more areas" if len(areas) > 4 else ""
+    return (f"{len(deaths)} death{'s' if len(deaths) > 1 else ''} in the last {DEATH_DAYS} days: "
+            + ", ".join(f"{name} {n}" for name, n in areas[:3 if more else 4]) + more)
 
 
 def pob_character_level(state: dict | None, pob: dict | None) -> int | None:

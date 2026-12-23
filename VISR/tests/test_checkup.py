@@ -263,3 +263,38 @@ def test_facts_for_claude():
     assert "1. Gloves (or Boots): add something -> +30% fire hit survived. Cost: open slot. What it does: Does things" in text
     c.fixes = []
     assert "None of the changes" in "\n".join(cu.prompt_section(c)) and "nothing VISR tried" in text_of(cu.report_rows(c))
+
+
+# --------------------------------------------------------------------------- after a death
+def test_fixes_against_what_killed_you():
+    c = cu.Check(raw(Fire=1000.0, Cold=800.0), killer="Fire")
+    old = c.raw["vitals"]
+    fire, cold = vit(Fire=1300.0, Cold=800.0), vit(Fire=1000.0, Cold=5000.0)
+    assert cu._judge(c, old, fire, 1.0, "Fire")[0] > 0 == cu._judge(c, old, cold, 1.0, "Fire")[0]
+    weaker = vit(500.0, Fire=1100.0, Cold=800.0)  # a little fire for half the damage is no fix
+    assert cu._judge(c, old, weaker, 1.0, "Fire")[0] < 0
+    assert cu._gains(old, vit(Fire=1100.0, Cold=2400.0), "Fire")[0] == ("fire hit survived", pytest.approx(0.1))
+    found = [fix(f"Slot {i}", 0.5 - i / 100, key=str(i)) for i in range(7)]
+    assert len(cu.pick(found)) == cu.PER_KIND and len(cu.pick(found, cu.MAX_FIXES)) == cu.MAX_FIXES
+
+
+def test_the_page_after_a_death():
+    c = cu.Check(raw(), fixes=[fix()], killer="Cold", deaths="2 deaths in the last 7 days: Azak Bog 2")
+    rows = cu.report_rows(c)
+    text, links = text_of(rows), {t: a for row in rows for t, _s, a in row if a}
+    assert "BEST FIXES AGAINST COLD" in text and "2 deaths in the last 7 days" in text
+    assert links["Fire"] == ("killer", "Fire") and links["Cold"] == ("killer", "")  # a second click: all fixes again
+    told = "\n".join(cu.prompt_section(c))
+    assert "mostly cold damage" in told and "Azak Bog 2" in told
+    assert "BEST FIXES AGAINST" not in text_of(cu.report_rows(cu.Check(raw(), fixes=[fix()])))
+
+
+def test_real_fixes_against_one_type(engine, character):
+    pob, _c = character
+    data = gems.load_pob_data()
+    if not data:
+        pytest.skip("no pob_data.json")
+    c = cu.examine(engine, pob, AREA, killer="Lightning")
+    got = cu.find_fixes(engine, pob, data, c, AREA)
+    assert got and all(f.gains[0][0] == "lightning hit survived" and f.gains[0][1] >= cu.MIN_GAIN for f in got)
+    assert "Lightning Resistance" in got[0].do and all(f.kind != "support" for f in got)

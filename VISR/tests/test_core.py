@@ -552,3 +552,32 @@ def test_area_names_from_the_1_0_log(tmp_path):
     assert (s["area_name"], s["act"], s["areas_seen"]) == ("The Grelwood", 1, ["Clearfell", "The Grelwood"])
     quests = [{"act": 1, "area": "Clearfell", "key": "k", "stat": "+10% to Cold Resistance", "options": None, "node": "1"}]
     assert core.missing_quest_rewards(s, {"quests": {"k": False}, "tree": {}}, quests) == quests
+
+
+DEATH_LOG = SCENE_LOG + """2026/12/14 21:50:03 8 a [INFO Client 1] [SCENE] Set Source [The Grelwood]
+2026/12/14 21:55:00 9 a [INFO Client 1] : ExileOne (Witch) is now level 5
+2026/12/14 21:56:00 10 a [INFO Client 1] : ExileOne has been slain.
+2026/12/14 21:57:00 11 a [INFO Client 1] : PartyPal has been slain.
+2026/12/14 21:58:00 12 a [INFO Client 1] #ExileOne: [INFO Client 1] : ExileOne has been slain.
+2026/12/14 21:59:00 13 a [INFO Client 1] : ExileOne has committed suicide.
+2026/12/14 22:00:00 14 a [DEBUG Client 1] Generating level 5 area "G1_5" with seed 6
+2026/12/14 22:01:00 15 a [INFO Client 1] : ExileOne has been slain.
+"""
+
+
+def test_deaths_from_the_log(tmp_path):
+    import hashlib
+    import time
+    log = tmp_path / "Client.txt"
+    log.write_text(DEATH_LOG, encoding="utf-8")
+    s = core.read_area_state(log)
+    now = time.mktime((2026, 12, 15, 12, 0, 0, 0, 0, -1))
+    mine = core.own_deaths(s, None, now)            # by the last level-up
+    assert [d["area"] for d in mine] == ["The Grelwood", "The Grelwood", "G1_5"] and mine[0]["area_level"] == 4
+    assert core.own_deaths(s, {"char_hash": hashlib.sha1(b"ExileOne").hexdigest()}, now) == mine
+    assert [d["name"] for d in core.own_deaths(s, {"char_hash": hashlib.sha1(b"PartyPal").hexdigest()}, now)] == ["PartyPal"]
+    assert core.own_deaths(s, None, now + 8 * 86400) == [] == core.own_deaths(None, None)
+    assert core.deaths_line(mine) == "3 deaths in the last 7 days: The Grelwood 2, G1_5 1"
+    assert core.deaths_line(mine[:1]).startswith("1 death in") and core.deaths_line([]) == ""
+    many = [{"area": a} for a in "AABCDEF"]
+    assert core.deaths_line(many).endswith("A 2, B 1, C 1 and 3 more areas")

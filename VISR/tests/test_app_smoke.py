@@ -1676,7 +1676,7 @@ def checkup(app, monkeypatch):
     monkeypatch.setitem(app.cfg, "pob_engine", True)
     monkeypatch.setattr(app, "_load_pob", lambda: core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml"))
     monkeypatch.setattr(app, "_read_area", lambda: None)
-    monkeypatch.setattr(cu, "examine", lambda eng, pob, area, group: asked.append(group) or _check())
+    monkeypatch.setattr(cu, "examine", lambda eng, pob, area, group, killer: asked.append(group) or _check())
     monkeypatch.setattr(cu, "find_fixes", lambda *a, **k: [fix])
     app.prompts.clear()
     app.working = app.viewing = False
@@ -1747,6 +1747,18 @@ def test_check_up_of_another_skill_and_asking_claude(app, checkup):
     assert "checkup" in (app.history[0]["mode"], app.history[-1]["mode"])
     _click(app, "Back to the check-up")
     assert "WHY YOU DIE" in body(app) and app.name_lbl.cget("text") == "Check-up"
+
+
+def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
+    killers = []
+    monkeypatch.setattr(visr.checkup_mod, "examine", lambda eng, pob, area, group, killer: killers.append(killer) or visr.dataclasses.replace(_check(), killer=killer))
+    app.start_checkup(2)
+    for label in ("Cold, Lightning", "Check again", "Cold, Lightning"):
+        while not app.q.empty():
+            app._handle(app.q.get_nowait())
+        assert ("AGAINST COLD" in body(app)) == (len(killers) > 1)
+        _click(app, label)
+    assert killers == ["", "Cold", "Cold", ""] and app.checkup["group"] == 2
 
 
 def test_check_up_says_what_it_needs(app, checkup, monkeypatch):
