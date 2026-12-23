@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Crafting plans know more of 1.0.** Spell skill levels are now prefixes on wands, staves and foci. Rib bones also work on shields and foci, and Cranium bones on jewels. The rough odds for a single resistance on jewellery were too low.
+- **Advice follows the 1.0 rules** for Withered, Poison, broken armour, critical chance on weapons, and charm slots.
+
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
 - **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.
