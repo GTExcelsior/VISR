@@ -892,3 +892,18 @@ def test_only_the_patched_pob_is_said_to_refresh_itself(tmp_path):
     assert eng.has_patched_pob(cfg)
     patch = next((Path(__file__).resolve().parents[1] / "pob2-patch").glob("*.patch")).read_text(encoding="utf-8")
     assert "+++ b/src/Modules/ImportRefreshAll.lua" in patch            # what tells the patched one apart
+
+
+def test_values_newer_than_pobs():
+    """A patch's exact values go in before PoB2 has them, and don't touch anything PoB2 has changed itself."""
+    if not (Path(__file__).resolve().parents[1] / "tools").is_dir():
+        pytest.skip("no tools/ here")
+    import build_pob_data as bpd
+    mods = {"FireDamagePercent1": {"text": ["(8-12)% increased Fire Damage"], "level": 8},
+            "SpellDamage6": {"text": ["(50-60)% increased Spell Damage"]}, "Life1": {"text": ["+(8-12) to maximum Life"]}}
+    bases = {"Runeforged Exquisite Vest": {"armour": {"Evasion": 187.0, "EnergyShield": 58.0, "Ward": 142.0}}}
+    assert bpd.go_ahead(mods, bases) == 3
+    assert mods["FireDamagePercent1"] == {"text": ["(12-14)% increased Fire Damage"], "level": 8}
+    assert mods["SpellDamage6"]["text"] == ["(50-60)% increased Spell Damage"] and "(8-12)" in mods["Life1"]["text"][0]
+    assert bases["Runeforged Exquisite Vest"]["armour"] == {"Evasion": 340.0, "Ward": 142.0}
+    assert bpd.go_ahead(mods, bases) == 0 and bpd.go_ahead({}, {}) == 0

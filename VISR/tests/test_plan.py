@@ -278,3 +278,27 @@ def test_omens_without_a_seller_are_only_for_who_holds_one():
     text = "\n".join(core.crafting_prices_section(feed, ""))
     assert "Omen of Abyssal Echoes 570, Omen of Whittling 1,100. An omen that isn't here has no seller" in text
     assert "no seller" not in "\n".join(core.crafting_prices_section(feed, "", omens=False))
+
+
+def test_weights_follow_ggg_changes_once():
+    """1.0.1 made some ring and amulet mods roll more or less often than the sheet from 0.4 says."""
+    root = Path(__file__).resolve().parents[1]
+    if not (root / "tools").is_dir():
+        pytest.skip("no tools/ here")
+    sys.path.insert(0, str(root / "tools"))
+    import build_weights as bw
+
+    def sheet(patch):
+        return {"patch": patch, "by_base": {
+            "RING": {"FireDamagePercent3": 500, "LifeRegeneration8_": 1000, "Strength1": 1000},
+            "AMULET": {"LifeRegeneration10__": 1000, "SpellDamage1": 1000}, "BELT": {"LifeRegeneration1": 1000}}}
+    w = sheet("0.4")
+    want = {"RING": {"FireDamagePercent3": 750, "LifeRegeneration8_": 800, "Strength1": 1000},
+            "AMULET": {"LifeRegeneration10__": 800, "SpellDamage1": 1000}, "BELT": {"LifeRegeneration1": 1000}}
+    assert bw.reweigh(w) == 3 and w["by_base"] == want
+    assert bw.reweigh(w) == 0 and w["by_base"] == want       # the build may start from corrected ones
+    for newer in ("1.0.1", "1.1", "unknown"):
+        w = sheet(newer)
+        assert bw.reweigh(w) == 0 and w == sheet(newer)
+    shipped = json.loads((root / "pob_data.json").read_text(encoding="utf-8"))["weights"]
+    assert shipped.get("reweighted") == "1.0.1" or shipped["patch"] != "0.4"

@@ -94,7 +94,8 @@ The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows swit
    - Builds in `builds_rules.md`: a nerf, buff or fix to a skill, passive, support or unique they name. Update the text and its `As of:` date.
    - Crafting: orbs, omens, essences, bones and benches (`visr_craft.py`, `visr_items.py`, `SLOT_MATERIALS`).
    - The game's own text: item copy, `Client.txt`, windows and hotkeys. These can break VISR's code.
-   - Bases, mods, gems and passives: these come from PoB2, so nothing is edited by hand. Wait for PoB2's dev branch to have the patch, then rebuild.
+   - Bases, mods, gems and passives: these come from PoB2, so `pob_data.json` is never edited by hand. When the notes give exact old and new values and PoB2's dev branch doesn't have them yet, add them to `AHEAD` or `AHEAD_BASES` in `tools/build_pob_data.py`. They stop doing anything once PoB2 has caught up, and the build log then says the lists can be emptied. For the rest, wait for PoB2 and rebuild.
+   - How often mods roll ("appear 25% more often"): `REWEIGHTED` in `tools/build_weights.py`, which corrects the community's older measurements.
 3. **Nothing affected** (most hotfixes only fix crashes): change nothing.
 4. **Something affected:** fix exactly that in one pull request, with the post's number and date as the source, a test where code or data changes, and the docs. Notes describe what GGG meant to change; if the game data disagrees, say so instead of guessing.
 5. **Reaching players:** facts in `pob_data.json`, `playbook_rules.md` and `builds_rules.md` go out with the merge, as new game data. Changes to code or to the other rules files need a release, after the owner's OK.
