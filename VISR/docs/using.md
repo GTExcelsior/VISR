@@ -66,6 +66,7 @@ Replaces Ring 1 (Grim Band) and ...             one-line summary
 - **Why you die:** the biggest single hit you survive for each damage type, weakest first, next to one big hit from an ordinary enemy, a boss and (from area level 65) an endgame boss. Below it, what causes it: resistances under their maximum, little evasion, armour or block, low recovery, empty slots.
 - **Why your damage is low:** what each support gem really adds (the skill calculated without it), supports that add no damage, missed hits, running out of mana, and attributes or Spirit you're short of. Click **change** to look at another skill.
 - **Best fixes:** VISR tries hundreds of real changes and lists up to five that help most, for both survival and damage: a good (not perfect) mod in an open slot or instead of the weakest one, a better support gem, or a notable passive within 5 points. "or Belt, Gloves" means the same mod helps about as much there.
+- **Better supports for all your skills** looks at up to five of your damage skills, the basic attack included. For each one it shows the best other support, its damage gain, the game's own text for it (so you see a catch like "causing that area to be smaller") and which support it would replace. Only tiers you already use and colours you have room for are tried. It starts when you click it and takes about 2 seconds per skill.
 - **After a death**, the game's Death Recap shows which damage killed you. Click that type next to **Just died?** and VISR looks for fixes against that hit only. Click it again to go back to all fixes. VISR can't see the recap itself, and it never opens anything during a fight.
 - **Where you die:** your own deaths of the last 7 days per area, from the game's log (as far back as its last 2 MB). Party members' deaths don't count. Needs the game in English.
 - **Ask Claude which first** sends the measurements with your build notes to Claude, which picks an order and says how to do each step.
@@ -76,7 +77,8 @@ Good to know:
 - Enemy hits are Path of Building's estimates for a standard enemy at your area's level. Real bosses have attacks that hit harder or softer.
 - The resistance penalty follows the act in your game log, whatever Path of Building is set to.
 - Mods with movement speed, Spirit or attributes are never offered for replacing. Uniques, corrupted items, flasks, charms and jewels are left alone.
-- A support that adds no damage may still do something useful, such as piercing.
+- A support that adds no damage may still do something useful, such as piercing. Swaps that give one up say so.
+- Supports you can only use now and then, like Hit and Run, aren't suggested: Path of Building counts their gain but not the wait.
 
 ## What next?
 
@@ -149,7 +151,7 @@ Press **F2** on a gem:
 
 | Gem | What VISR works out |
 |---|---|
-| **Uncut support gem** | Every support of that tier or lower that fits each of your skills by the game's skill-type rules and isn't already socketed. Same-family upgrades (e.g. Magnified Area I → II) are flagged. |
+| **Uncut support gem** | Every support of that tier or lower that fits each of your skills by the game's skill-type rules and isn't on that skill yet. The same support can go on several skills. Same-family upgrades (e.g. Magnified Area I → II) are flagged. |
 | **Uncut skill / spirit gem** | Which of your gems it can level, and the character level that gem level needs; new skills or persistent buffs it can make for your weapon. |
 | **Support gem** | Which of your skills it fits and what it would replace. |
 

@@ -1,5 +1,6 @@
 """The build check-up (visr_checkup): the ranking with a made-up engine, and the whole thing on a level 90
 character with PoB's real one (skipped without PoB's code, like the tests in test_pob_engine.py)."""
+import dataclasses
 import json
 import math
 import os
@@ -181,7 +182,7 @@ def test_fixes_are_measured_and_come_true(engine, character, tmp_path):
     assert len({f.where for f in got}) == len(got) and all(f.cost and f.gains[0][1] >= cu.MIN_GAIN for f in got)
     swap = next(f for f in got if f.kind == "support")
     new, old = swap.do.split(" instead of ")
-    assert old in ("Living Lightning II", "Pierce II", "Prolonged Duration I")
+    assert set(old.split(" or ")) <= {"Living Lightning II", "Pierce II", "Prolonged Duration I"}
     gear = next(f for f in got if f.kind == "craft")
     last = dict(pob["slots"])[gear.where].strip().splitlines()[-1].strip()
     save = CHARACTER.read_text(encoding="utf-8")
@@ -227,6 +228,7 @@ def test_tries_come_in_small_batches(engine, character, monkeypatch):
     calls, real = [], engine._json_call
     monkeypatch.setattr(engine, "_json_call", lambda fname, arg: calls.append(fname) or real(fname, arg))
     monkeypatch.setattr(pe, "BATCH", 4)
+    monkeypatch.setattr(pe, "SUPPORT_BATCH", 4)
     assert engine.try_out(pob, None, c.raw, "passives", points=5) == whole and len(whole) > 8
     assert calls.count("visr_try_passives") == math.ceil((len(whole) + 1) / 4)
     got = engine.try_out(pob, None, c.raw, "supports", gem=gem, names=names)
@@ -320,3 +322,124 @@ def test_strength_says_why_it_helps():
     assert cu.fix_text(f) == "Ring 1: add +26 to Strength (Strength gives Life)"
     f = cu.Fix("craft", "Ring 1", "add +26 to Dexterity", [("damage", 0.03)], score=0.1, cost="open slot")
     assert cu.fix_text(f) == "Ring 1: add +26 to Dexterity"
+
+
+# --------------------------------------------------------------------------- better supports
+def gem_data():
+    def sup(tier=1, colour="dex", family="", desc="Supports Attacks, causing them to deal more damage."):
+        return {"support": True, "tier": tier, "colour": colour, "family": family, "desc": desc, "req": [], "excl": [], "add": []}
+    return {"gems": {"Slash": {"support": False, "types": ["Attack"], "tier": 1}, "Throw": {"support": False, "types": ["Attack"], "tier": 1},
+                     "Fast II": sup(2, family="Fast"), "Wide I": sup(1, "int", "Area"), "Focus": sup(1, "int"), "Strong I": sup(1, family="Strong"),
+                     "Strong II": sup(2, family="Strong"), "Strong III": sup(3, family="Strong"), "Red": sup(1, "str"), "Expand": sup(2, "int", "Seal, Area"),
+                     "Dash": sup(1, desc="Supports Attacks. Supported Skills can only be used after you have moved a certain distance.")}}
+
+
+class FakeEngine:
+    """damage: what a support multiplies the skill by. tried: (gem place, names) of every search."""
+    def __init__(self, **damage):
+        self.damage, self.tried, self.groups = damage, [], []
+
+    def try_out(self, _pob, _swaps, raw, _what, gem, names):
+        self.tried.append((gem, set(names)))
+        without = next(x["without"] for x in raw["supports"] if x["gem"] == gem)
+        return [without * self.damage.get(n.replace(" ", "_"), 1.0) for n in names]
+
+    def checkup(self, _pob, _swaps, **asked):
+        self.groups.append(asked)
+        return dict(two_skills()[1], group=asked["group"], skill="Throw", dps=500.0, supports=[{"gem": 2, "name": "Focus", "without": 400.0}])
+
+
+def two_skills(strength=10):
+    def group(name, *sups):
+        return {"enabled": True, "gems": [{"name": name, "support": False, "level": 1, "quality": 0}] + [{"name": n, "support": True} for n in sups]}
+    pob = {"path": "x", "stats": {"Str": strength, "Dex": 50, "Int": 50}, "skills": [group("Slash", "Fast II", "Wide I"), group("Throw", "Focus"), group("Spin")]}
+    r = dict(raw(supports=[{"gem": 2, "name": "Fast II", "without": 800.0}, {"gem": 3, "name": "Wide I", "without": 1000.0}]), skill="Slash",
+             asked={"group": None, "penalty": -60, "level": 80},
+             skills=[{"group": 1, "name": "Slash", "dps": 1000.0}, {"group": 2, "name": "Throw", "dps": 500.0}, {"group": 3, "name": "Spin", "dps": 900.0}])
+    return pob, r
+
+
+def test_better_supports_in_both_sockets():
+    pob, r = two_skills()
+    eng = FakeEngine(Focus=1.3, Strong_II=1.4, Dash=9.0, Strong_III=9.0)
+    idle, weak = cu.support_swaps(eng, pob, gem_data(), r)
+    assert idle.do == "Strong II instead of Wide I" and idle.gains == [("damage", pytest.approx(0.4))]
+    assert "no damage counted for Wide I" in idle.cost
+    assert weak.do == "Strong II instead of Fast II" and weak.gains == [("damage", pytest.approx(0.12))] and "no damage" not in weak.cost
+    first, second = eng.tried
+    assert first[0] == 3 and first[1] == {"Focus", "Strong II", "Red", "Expand"}  # Focus is on another skill too: that's fine
+    # no Strong III (a tier you don't have yet), Strong I (II is better) or Dash (its wait isn't in the numbers)
+    assert second[0] == 2 and "Expand" not in second[1]                           # shares a family with Wide I, which stays
+    assert cu.pick([idle, weak]) == [idle] and cu.pick([dataclasses.replace(idle, score=weak.score / 2), weak]) == [weak]
+
+
+def test_a_full_colour_only_swaps_with_its_own():
+    pob, r = two_skills(strength=4)
+    eng = FakeEngine(Red=5.0, Focus=1.3)
+    assert "Red" not in cu.support_swaps(eng, pob, gem_data(), r)[0].do and all("Red" not in names for _gem, names in eng.tried)
+
+
+def test_small_gains_and_unknown_skills_offer_nothing():
+    pob, r = two_skills()
+    assert cu.support_swaps(FakeEngine(Focus=1.01), pob, gem_data(), r) == []
+    assert cu.support_swaps(FakeEngine(Focus=2.0), pob, gem_data(), dict(r, dps=0)) == []
+    assert cu.support_swaps(FakeEngine(Focus=2.0), pob, gem_data(), dict(r, group=9)) == []
+
+
+def test_better_supports_for_every_damage_skill():
+    pob, r = two_skills()
+    eng = FakeEngine(Focus=1.3, Strong_II=1.4)
+    got = list(cu.supports_for_all(eng, pob, gem_data(), cu.Check(r)))
+    assert [(name, dps) for name, dps, _swaps in got] == [("Slash", 1000.0), ("Throw", 500.0)]  # Spin has no support to replace
+    assert eng.groups == [{"group": 2, "penalty": -60, "level": 80}]                            # measured like the first one
+    r["skills"][1]["dps"] = 10.0
+    assert [s[0] for s in cu.supports_for_all(eng, pob, gem_data(), cu.Check(r))] == ["Slash"]
+    assert list(cu.supports_for_all(eng, pob, gem_data(), cu.Check(r), wanted=lambda: False)) == []
+
+
+def test_what_a_support_does_without_what_it_supports():
+    assert cu.what_it_does("Supports any Skill with an area of effect, causing that area to be smaller.") == "Causes that area to be smaller."
+    assert cu.what_it_does("Supports Attacks you use yourself that Hit. Supported Skills gain more damage. Cannot Support Skills which have a Cooldown.") == "Supported Skills gain more damage."
+    assert cu.what_it_does("Something else entirely.") == "Something else entirely."
+
+
+def test_the_better_supports_page():
+    swap = cu.Fix("support", "Slash", "Focus instead of Wide I", [("damage", 0.3)], note="Supports Attacks, causing them to hit harder.", cost="Uncut Support Gem (Level 1) or higher")
+    text = "\n".join("".join(p[0] for p in row) for row in cu.supports_rows([("Slash", 1000.0, [swap, swap]), ("Throw", 500.0, [])], False))
+    assert "Slash   1,000 DPS" in text and "+30% damage  Focus instead of Wide I" in text
+    assert text.count("Causes them to hit harder. Uncut Support Gem (Level 1) or higher.") == 1 and text.count("Level 1") == 2
+    assert "Nothing better by 2% or more for Throw." in text
+    assert "Trying supports" in cu.supports_rows([], True)[-1][0][0] and "has a support to replace" in cu.supports_rows([], False)[-1][0][0]
+
+
+def test_a_better_support_comes_true(engine, character, tmp_path):
+    """The gain holds when the gem is really swapped in the save, and the search leaves the build as it was."""
+    pob, c = character
+    data = gems.load_pob_data()
+    if not data:
+        pytest.skip("no pob_data.json")
+    got = list(cu.supports_for_all(engine, pob, data, c))
+    assert "Elemental Penetration" in got[0][2][0].do
+    assert got[0][0] and 1 <= len(got) <= cu.MAX_SKILLS and [d for _s, d, _f in got] == sorted((d for _s, d, _f in got), reverse=True)
+    mine = next(swaps for name, _dps, swaps in got if name == c.raw["skill"])
+    new, old = mine[-1].do.split(" instead of ")
+    group = c.raw["group"]
+    changed = tmp_path / "changed.xml"
+    changed.write_text(swap_gem(CHARACTER.read_text(encoding="utf-8"), group, old, new), encoding="utf-8")
+    after = cu.examine(engine, core.load_pob_build(changed), AREA, group).raw["dps"]
+    assert after / c.raw["dps"] - 1 == pytest.approx(mine[-1].gains[0][1], abs=0.002)
+    assert cu.examine(engine, pob, AREA).raw["vitals"] == c.raw["vitals"]
+
+
+def swap_gem(xml: str, group: int, old: str, new: str) -> str:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml)
+    skills = root.find("Skills")
+    sets = skills.findall("SkillSet") or [skills]
+    active = next((s for s in sets if s.get("id") == skills.get("activeSkillSet")), sets[0])
+    gem = next(g for g in active.findall("Skill")[group - 1].findall("Gem") if g.get("nameSpec") == old)
+    for key in ("gemId", "skillId", "variantId"):
+        gem.attrib.pop(key, None)
+    gem.set("nameSpec", new)
+    gem.set("level", "1")
+    return ET.tostring(root, encoding="unicode")

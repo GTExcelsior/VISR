@@ -82,6 +82,7 @@ def has_patched_pob(cfg: dict) -> bool:
 
 
 BATCH = 8  # changes tried in one go
+SUPPORT_BATCH = 24  # supports: PoB only calculates the skill, which is much faster
 
 
 class PobEngine:
@@ -243,8 +244,9 @@ class PobEngine:
                 out += got
             return [v for v in out if v]
         many = {"items": "tries", "supports": "names"}[what]
-        for i in range(0, len(arg[many]), BATCH):
-            out += self._try_batch(pob, swaps, check, what, timeout, dict(arg, **{many: arg[many][i:i + BATCH]}))
+        size = SUPPORT_BATCH if what == "supports" else BATCH
+        for i in range(0, len(arg[many]), size):
+            out += self._try_batch(pob, swaps, check, what, timeout, dict(arg, **{many: arg[many][i:i + size]}))
         return out
 
     def _try_batch(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float, arg: dict) -> list:

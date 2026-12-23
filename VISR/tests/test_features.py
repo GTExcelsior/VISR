@@ -165,18 +165,35 @@ def test_capacity_and_candidates():
     assert cap["dex"]["used"] == 3 and cap["int"]["used"] == 1 and cap["str"]["used"] == 1
     views = gems.skill_views(POB, DATA)
     assert [v["name"] for v in views][:2] == ["Dagger Stab", "Blade of Night"]
-    used = {s["name"] for v in views for s in v["supports"]}
-    stab = gems.cuttable_supports(views[0], DATA, 3, used)
+    stab = gems.cuttable_supports(views[0], DATA, 3)
     names = {c["name"] for c in stab}
     assert "Close Combat I" in names
     assert all(c["tier"] <= 3 for c in stab)
     assert "Rapid Attacks II" not in names              # tier 4: a level-3 uncut can't cut it
-    assert "Lightning Attunement" not in names          # already socketed
+    assert "Lightning Attunement" not in names          # already on this skill
     assert "Retreat II" not in names                    # projectiles only; Dagger Stab is melee
-    bon = {c["name"]: c for c in gems.cuttable_supports(views[1], DATA, 3, used)}
+    bon = {c["name"]: c for c in gems.cuttable_supports(views[1], DATA, 3)}
     assert bon["Magnified Area II"]["replaces"] == "Magnified Area I"
-    ek = {c["name"]: c for c in gems.cuttable_supports(views[2], DATA, 3, used)}
+    ek = {c["name"]: c for c in gems.cuttable_supports(views[2], DATA, 3)}
     assert ek["Retreat II"]["replaces"] == "Retreat I"
+    assert "Lightning Attunement" in bon                # on another skill: every skill can have its own copy
+
+
+def test_a_support_with_two_families_clashes_with_both():
+    data = {"gems": {"Wide I": {"family": "Area", "tier": 1, "support": True}, "Expand": {"family": "Seal, Area", "tier": 2, "support": True},
+                     "Plain": {"family": "", "tier": 1, "support": True}}}
+    view = {"supports": [{"name": "Wide I"}], "types": set(), "minion_types": set()}
+    got = {c["name"]: c["replaces"] for c in gems.cuttable_supports(view, data, 3)}
+    assert got == {"Expand": "Wide I", "Plain": None}
+
+
+def test_a_support_you_have_can_go_on_other_skills():
+    """GGG, 0.3.0: "We've removed the restriction of having one of each support gem per character." """
+    gem = {"kind": "support", "name": "Lightning Attunement", "data": DATA["gems"]["Lightning Attunement"]}
+    text = "\n".join(gems.gem_sections(gem, POB, DATA, 35))
+    fits = next(l for l in text.splitlines() if l.startswith("- Fits:"))
+    assert "- Already on: Dagger Stab. Other skills can have a copy too." in text
+    assert "Blade of Night" in fits and "Dagger Stab" not in fits
 
 
 def test_gem_sections_uncut_support():

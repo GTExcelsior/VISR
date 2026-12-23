@@ -121,7 +121,7 @@ class App:
         self.followup_q: str | None = None
         self.craft: dict | None = None  # the current crafting session (F3)
         self.checkup: dict | None = None  # the last check-up: {pob, area, group, check, searching}
-        self.check_n = self.check_page = 0  # its number, and the page it's shown on
+        self.check_n = self.check_page = self.supports_page = 0  # its number, and the pages it's shown on
         self.plan_n = 0  # the newest crafting calculation; older ones are ignored
         self.tray = None
         self.setup_win = None
@@ -1076,6 +1076,55 @@ class App:
             self.start_checkup(self.checkup["group"], action[1])
         elif action[0] == "skill":
             self._choose_checkup_skill()
+        elif action[0] == "supports":
+            self.find_supports()
+
+    def find_supports(self) -> None:
+        """Better supports for every damage skill. Only when you click: it takes some seconds."""
+        c = self.checkup
+        if "supports" in c:
+            self.show_supports()
+            return
+        n, eng, data = self.check_n, self._use_engine(), gems.load_pob_data()
+        c.update(supports=[], supports_busy=True, supports_error="")
+        self.show_supports()
+
+        def run() -> None:
+            t0, found, error = time.time(), [], ""
+            try:
+                if eng.state == "starting":
+                    eng.wait()
+                for skill in checkup_mod.supports_for_all(eng, c["pob"], data, c["check"], wanted=lambda: n == self.check_n):
+                    found.append(skill)
+                    self.q.put(("supports", n, list(found), True, ""))
+                log.info("better supports: %d skills in %.1fs", len(found), time.time() - t0)
+            except Exception as exc:  # noqa: BLE001 - say so, or the page would wait forever
+                log.exception("looking for better supports failed")
+                error = str(exc)[:200]
+            self.q.put(("supports", n, found, False, error))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _on_supports(self, n: int, found: list, busy: bool, error: str) -> None:
+        if n != self.check_n or not self.checkup:
+            return
+        self.checkup.update(supports=found, supports_busy=busy, supports_error=error)
+        if self.page == self.supports_page and not getattr(self, "compact", False):
+            self._draw_supports()
+
+    def show_supports(self) -> None:
+        self.open_page("Better supports", core.pob_short(self.checkup["pob"]))
+        self.supports_page = self.page
+        self._draw_supports()
+
+    def _draw_supports(self) -> None:
+        c = self.checkup
+        rows = checkup_mod.supports_rows(c["supports"], c["supports_busy"])
+        if c["supports_error"]:
+            rows.append([(f"\u2212 Trying supports failed: {c['supports_error']}", "bad", None)])
+        rows += [[("", "text", None)], [("Back to the check-up", "link", ("back",))]]
+        self._expand()
+        self._draw_rows(self.text, rows, lambda _action: self.show_checkup())
+        self._fit_body(CHECKUP_LINES)
 
     def _choose_checkup_skill(self) -> None:
         raw = self.checkup["check"].raw
@@ -1616,6 +1665,8 @@ class App:
             self._on_plan(*msg[1:])
         elif kind == "checkup":
             self._on_checkup(*msg[1:])
+        elif kind == "supports":
+            self._on_supports(*msg[1:])
         elif msg[1] != self.gen:
             return  # stale answer from an older check
         elif kind == "holdup":

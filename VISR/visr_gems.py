@@ -157,20 +157,25 @@ def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
     return out
 
 
-def cuttable_supports(view: dict, data: dict, max_tier: int, used: set[str]) -> list[dict]:
-    """Supports an uncut support gem of this level can cut that fit this skill and aren't
-    socketed anywhere yet. Same-family supports are marked as replacements."""
+def families(g: dict) -> set[str]:
+    """Two supports that share one of these can't go on the same skill. A few have two: "Seal, Increased Area of Effect"."""
+    return set(filter(None, (g.get("family") or "").split(", ")))
+
+
+def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
+    """Supports an uncut support gem of this level can cut that fit this skill and aren't on it yet.
+    Same-family supports are marked as replacements. Other skills may have the same one: since 0.3.0
+    you can use as many copies as you like."""
     gems = data["gems"]
-    families = {gems.get(s["name"], {}).get("family"): s["name"] for s in view["supports"]}
-    families.pop("", None)
-    families.pop(None, None)
+    have = {s["name"] for s in view["supports"]}
+    taken = {fam: name for name in have for fam in families(gems.get(name, {}))}
     out = []
     for name, g in gems.items():
         if not g.get("support") or g.get("lineage") or not (1 <= g.get("tier", 0) <= max_tier):
             continue
-        if name in used or not support_fits(g, view["types"], view["minion_types"]):
+        if name in have or not support_fits(g, view["types"], view["minion_types"]):
             continue
-        replaces = families.get(g.get("family")) if g.get("family") else None
+        replaces = next((taken[f] for f in sorted(families(g)) if f in taken), None)
         if replaces:
             if gems.get(replaces, {}).get("tier", 0) >= g["tier"]:
                 continue  # same family, not better
@@ -183,14 +188,14 @@ def cuttable_supports(view: dict, data: dict, max_tier: int, used: set[str]) -> 
 MAX_CANDIDATES = 60
 
 
-def candidate_lines(views: list[dict], data: dict, lvl: int, used: set[str]) -> list[str]:
+def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
     """Each cuttable support once, with the skills it fits (most widely useful first)."""
     gems = data["gems"]
     merged: dict[str, dict] = {}
     for v in views:
         if v["info"].get("unsupportable"):
             continue
-        for c in cuttable_supports(v, data, lvl, used):
+        for c in cuttable_supports(v, data, lvl):
             m = merged.setdefault(c["name"], dict(c, skills=[]))
             m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
     # keep the highest tier of each family
@@ -353,13 +358,12 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         views = views + [v for v in (_note_view(n, gems) for n in extra) if v]
 
     kind, lvl = gem["kind"], gem.get("level") or 1
-    used = {s["name"] for v in views for s in v["supports"]}
     if kind == "uncut_support":
         lines += ["", f"## What this Uncut Support Gem (level {lvl}) can cut for your skills",
-                  f"(computed from game data: tier {lvl} or lower, not lineage, not already socketed, fits the "
+                  f"(computed from game data: tier {lvl} or lower, not lineage, not on that skill yet, fits the "
                   "skill's type; only the best tier of each family; \"replaces X\" = same family already on "
                   "that skill. Format: name [colour, tier] -> skills it fits: what it does)"]
-        lines += candidate_lines(views, data, lvl, used)
+        lines += candidate_lines(views, data, lvl)
     elif kind == "uncut_skill":
         req = gem_level_req(lvl)
         lines += ["", f"## Uncut Skill Gem level {lvl}",
@@ -404,16 +408,17 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         if g:
             lines.append(f"- {_col(g.get('colour', ''))}, tier {g.get('tier')}, family {g.get('family') or '-'}: "
                          f"{g.get('desc', '')}")
+            on = [v for v in views if gem["name"] in {s["name"] for s in v["supports"]}]
             fits = []
             for v in views:
-                if v["info"].get("unsupportable") or not support_fits(g, v["types"], v["minion_types"]):
+                if v["info"].get("unsupportable") or v in on or not support_fits(g, v["types"], v["minion_types"]):
                     continue
-                same = next((s["name"] for s in v["supports"]
-                             if gems.get(s["name"], {}).get("family") == g.get("family") and g.get("family")), None)
+                same = next((s["name"] for s in v["supports"] if families(gems.get(s["name"], {})) & families(g)), None)
                 fits.append(v["name"] + (f" (would replace {same})" if same else ""))
             lines.append("- Fits: " + (", ".join(fits) or "none of your skills") + ".")
-            if gem["name"] in used:
-                lines.append("- Already socketed on one of your skills (only one copy can be socketed).")
+            if on:
+                lines.append(f"- Already on: {', '.join(v['name'] for v in on)}."
+                             + ("" if g.get("lineage") else " Other skills can have a copy too."))
         else:
             lines.append("- Not in the gem data; judge from its text.")
     else:  # a cut skill or spirit gem

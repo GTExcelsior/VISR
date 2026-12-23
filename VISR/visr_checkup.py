@@ -20,11 +20,15 @@ MAX_FIXES = 5
 PER_KIND = 3         # at most this many of them for survival, or for damage
 MIN_GAIN = 0.02      # a smaller gain isn't worth telling
 USELESS = 0.005      # a support that adds less than this adds no damage
-WEAK_SUPPORT = 0.05  # ... and below this, VISR looks for a better one
+SIDE_SKILL = 0.05    # a skill with less of your best one's damage isn't there for its damage
+MAX_SKILLS = 5       # better supports are looked for on this many
+TOP = 12             # the best ones in one socket are tried in a second
+# Supports with a wait between uses: Path of Building counts what they add, but not the wait.
+LIMITED = re.compile(r"can only be used|cannot be used|unusable", re.I)
 PATIENCE_S = 20.0    # for trying out fixes
 GOOD_TIER = 2        # tried mods are the third best tier you can find: a good item, not a perfect one
 # How much of a fix's gain counts, by how hard it is to get.
-EASE = {"craft": 1.0, "support": 1.0, "swap": 0.6}
+EASE = {"craft": 1.0, "support": 1.0, "swap": 0.6, "idle": 0.7}  # idle: instead of a support that may do something else
 FAIR_ODDS = 0.03     # a mod that's rarer than this per Exalted Orb counts for less
 # Losing these hurts in ways Path of Building's numbers don't show.
 KEEP = re.compile(r"Movement Speed|Spirit|to (?:Strength|Dexterity|Intelligence|all Attributes)|Rarity of Items|Skills?$|Charm Slot", re.I)
@@ -129,7 +133,7 @@ def examine(engine, pob: dict, area: dict | None = None, group: int | None = Non
     ask = {"penalty": area.get("expected_penalty"), "level": area.get("area_level")}
     raw = engine.checkup(pob, pob.get("swaps"), group=group, **ask)
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
-        raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: k["dps"])["group"], **ask)
+        raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: (not k.get("basic"), k["dps"]))["group"], **ask)
     return Check(raw, causes_of_death(raw, pob), damage_leaks(raw), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
@@ -285,33 +289,68 @@ def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
     return out
 
 
-def _support_fix(engine, pob: dict, data: dict, check: Check) -> Fix | None:
-    """A better support for the skill's weakest one, among the tiers the player already uses."""
-    raw = check.raw
-    rows = [dict(x, adds=1 - x["without"] / raw["dps"]) for x in raw["supports"]] if raw["dps"] else []
-    weak = min(rows, key=lambda x: x["adds"], default=None)
-    group = next((g for i, g in enumerate(pob.get("skills") or [], 1) if i == raw["group"]), None)
-    view = gems.skill_view(group, data["gems"]) if group else None
-    if not weak or weak["adds"] >= WEAK_SUPPORT or not view or weak["name"] not in [g["name"] for g in view["supports"]]:
-        return None
-    used = {g["name"] for grp in pob["skills"] for g in grp["gems"] if g["support"]}
-    tier = max((data["gems"].get(n, {}).get("tier", 0) for n in used), default=1)
+def _usual(name: str) -> str:
+    return re.sub(r" (?:I|II|III|IV|V)$", "", name)
+
+
+def support_swaps(engine, pob: dict, data: dict, raw: dict) -> list[Fix]:
+    """The best other support for one skill (raw: its measurements), among the tiers the player already uses:
+    instead of the one that adds least and, when that one adds no damage but may be there for something else,
+    also instead of the weakest one that does."""
+    all_gems, dps = data["gems"], raw["dps"]
+    groups = pob.get("skills") or []
+    view = gems.skill_view(groups[raw["group"] - 1], all_gems) if 0 < raw["group"] <= len(groups) else None
+    if not dps or not view:
+        return []
+    names = {g["name"] for g in view["supports"]}
+    rows = sorted((dict(x, adds=1 - x["without"] / dps) for x in raw["supports"] if x["name"] in names and x["name"] in all_gems),
+                  key=lambda x: x["adds"])
+    tier = max((all_gems.get(g["name"], {}).get("tier", 0) for grp in groups for g in grp["gems"] if g["support"]), default=1)
     room = gems.support_capacity(pob, data)
-    old = data["gems"].get(weak["name"], {})
-    cands = [c for c in gems.cuttable_supports(view, data, max(1, tier), used)
-             if c["replaces"] in (None, weak["name"])
-             and (c["colour"] == old.get("colour") or c["colour"] not in room or room[c["colour"]]["used"] < room[c["colour"]]["cap"])]
-    if not cands:
-        return None
-    got = engine.try_out(pob, pob.get("swaps"), raw, "supports", gem=weak["gem"], names=[c["name"] for c in cands])
-    dps, best = max(((v, i) for i, v in enumerate(got) if v), default=(0, 0))
-    if dps <= raw["dps"]:
-        return None
-    gain = dps / raw["dps"] - 1
-    c = cands[best]
-    return Fix("support", raw["skill"], f"{c['name']} instead of {weak['name']}", [("damage", gain)], "damage",
-               math.log(1 + gain) * EASE["support"], note=c["desc"],
-               cost=f"Uncut Support Gem (Level {c['tier']}) or higher")
+    best: dict[str, dict] = {}  # the highest tier of each
+    for c in gems.cuttable_supports(view, data, max(1, tier)):
+        if not LIMITED.search(c["desc"]) and c["tier"] > best.get(_usual(c["name"]), c | {"tier": 0})["tier"]:
+            best[_usual(c["name"])] = c
+    def fits(c: dict, old: dict) -> bool:
+        others = set().union(*(gems.families(all_gems.get(n, {})) for n in names - {old["name"]}))
+        spare = room.get(c["colour"])
+        return (not gems.families(all_gems[c["name"]]) & others
+                and (not spare or spare["used"] < spare["cap"] or c["colour"] == all_gems[old["name"]]["colour"]))
+
+    out: list[Fix] = []
+    idle = [x for x in rows if x["adds"] < USELESS]
+    cands = list(best.values())
+    for old in idle[:1] + rows[len(idle):len(idle) + 1]:
+        now = [c for c in cands if fits(c, old)]
+        got = engine.try_out(pob, pob.get("swaps"), raw, "supports", gem=old["gem"], names=[c["name"] for c in now]) if now else []
+        ranked = sorted(((v / dps - 1, c) for v, c in zip(got, now) if v), key=lambda x: -x[0])
+        # what does little here does little in the other socket too
+        cands = [c for c in cands if c not in now] + [c for _gain, c in ranked[:TOP]]
+        if not ranked or ranked[0][0] < MIN_GAIN:
+            continue
+        gain, c = ranked[0]
+        gone, ease, cost = [old["name"]], EASE["support"], f"Uncut Support Gem (Level {c['tier']}) or higher"
+        if old in idle:
+            gone += [x["name"] for x in idle[1:] if fits(c, x)]
+            ease = EASE["idle"]
+            cost += f"; no damage counted for {' or '.join(gone)}"
+        out.append(Fix("support", raw["skill"], f"{c['name']} instead of {' or '.join(gone)}", [("damage", gain)], "damage",
+                       math.log(1 + gain) * ease, note=c["desc"], cost=cost))
+    return out
+
+
+def supports_for_all(engine, pob: dict, data: dict, check: Check, wanted=lambda: True):
+    """Better supports for each skill that matters, most damage first: (skill, its damage, the swaps), one at a time."""
+    groups = pob.get("skills") or []
+    worth = [s for s in sorted(check.raw["skills"], key=lambda s: -s["dps"])
+             if 0 < s["group"] <= len(groups) and any(g["support"] for g in groups[s["group"] - 1]["gems"])]
+    for s in [s for s in worth if s["dps"] >= SIDE_SKILL * worth[0]["dps"]][:MAX_SKILLS]:
+        if not wanted():
+            return
+        raw = check.raw
+        if s["group"] != raw["group"]:
+            raw = engine.checkup(pob, pob.get("swaps"), **dict(check.raw["asked"], group=s["group"]))
+        yield raw["skill"] or s.get("name") or "Skill", raw["dps"], support_swaps(engine, pob, data, raw)
 
 
 def _passive_fixes(engine, pob: dict, check: Check) -> list[Fix]:
@@ -342,7 +381,7 @@ def find_fixes(engine, pob: dict, data: dict | None, check: Check, area: dict | 
         found.extend(f for f in (got if isinstance(got, list) else [got]) if f)
 
     if data and not check.killer:  # a support only adds damage
-        attempt("supports", lambda: _support_fix(engine, pob, data, check))
+        attempt("supports", lambda: support_swaps(engine, pob, data, check.raw))
     attempt("passives", lambda: _passive_fixes(engine, pob, check))
     for slot, text in pob.get("slots") or []:
         def gear(slot=slot, text=text):
@@ -430,6 +469,8 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     if got:
         rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
     rows += [[("\u2212 " + c, "text", None)] for c in check.damage]
+    if not searching and any(n for n, _v in adds(check)):
+        rows.append([("Better supports for all your skills", "link", ("supports",))])
     title = f"BEST FIXES AGAINST {check.killer.upper()}" if check.killer else "BEST FIXES"
     if searching:
         return rows + [[(title, "head", None), ("   trying changes in Path of Building\u2026", "dim", None)]]
@@ -440,6 +481,32 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     for i, f in enumerate(check.fixes, 1):
         rows.append([(f"{i}. {fix_text(f)}", "text", None)])
         rows.append([(gain_text(f), "good", None), (f" \u00b7 {f.cost}", "dim", None)])
+    return rows
+
+
+def what_it_does(desc: str) -> str:
+    """The game's own text, without which skills it can support."""
+    desc = re.sub(r"\s*(?:Cannot|Does not) Support [^.]*\.", "", desc)
+    short = re.sub(r"^Supports [^.]*?(?:, (?=causing|making|preventing|granting|boosting|gaining)|\. )", "", desc)
+    return re.sub(r"^(caus|mak|prevent|grant|boost|gain)ing\b", lambda m: m[1].capitalize() + ("es" if m[1] in ("caus", "mak") else "s"), short)
+
+
+def supports_rows(found: list[tuple[str, float, list[Fix]]], searching: bool) -> list[Row]:
+    rows: list[Row] = [[("Each one tried alone in Path of Building, so gains don't add up. A support it counts no damage for may still do something useful.", "dim", None)]]
+    for skill, dps, swaps in found:
+        if swaps:
+            rows += [[("", "text", None)], [(skill, "head", None), (f"   {_n(dps)} DPS", "dim", None)]]
+        for i, f in enumerate(swaps):
+            new = not i or f.note != swaps[i - 1].note
+            rows.append([(gain_text(f), "good", None), (f"  {f.do}", "text", None)])
+            rows.append([(f"{what_it_does(f.note)} " * new + f"{f.cost}.", "dim", None)])
+    fine = [skill for skill, _dps, swaps in found if not swaps]
+    if searching:
+        rows += [[("", "text", None)], [("Trying supports in Path of Building\u2026", "dim", None)]]
+    elif fine:
+        rows += [[("", "text", None)], [("Nothing better by 2% or more for " + ", ".join(fine) + ".", "text", None)]]
+    elif not found:
+        rows += [[("", "text", None)], [("None of your damage skills has a support to replace.", "text", None)]]
     return rows
 
 
