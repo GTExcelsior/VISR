@@ -9,9 +9,9 @@ under 130 words, and nothing that is only a guess.
 ## Eviscerate Master at Arms
 Applies: Master at Arms | Eviscerate
 As of: 2026-12-18
-- The sword carries the build: physical damage first, then + to Level of Attack or Melee Skills; resistances and life elsewhere. Playable from level 41.
-- Greentusk with Engage is the core: in the off hand Engage applies the Parried debuff that Eviscerate feeds on; in the main hand hits keep that debuff. Never replace it on DPS alone, and a second one isn't a duplicate.
-- Reported on Dec 18: a bug gives both effects from the main hand alone, so top players hold Palm of the Dreamer in the off hand for now.
+- The sword carries the build: physical damage first, then + to Level of Attack or Melee Skills; resistances and life elsewhere.
+- Greentusk with Engage is the core: in the off hand Engage applies the Parried debuff Eviscerate feeds on, in the main hand hits keep it. Never replace it on DPS alone.
+- For now a bug gives both effects from the main hand, so top players hold Palm of the Dreamer in the off hand (Dec 18).
 - Maps: two two-handed swords with Giant's Blood, worth it when both have + skill levels; Chernobog's Pillar in the off hand (block chance becomes fire damage) is the cheap version.
 - Giant's Blood triples martial weapon attribute requirements and halves the life from Strength: check both before a swap.
 Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 16; Mobalytics, Dec 18; Drelvak, Dec 20, 2026); PoB 2 item and tree data.
