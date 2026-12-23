@@ -886,7 +886,9 @@ def _pob_skill_groups(root) -> list[dict]:
                 "name": (g.get("nameSpec") or "").strip(),
                 "level": _int(g.get("level"), 1), "quality": _int(g.get("quality"), 0),
                 "enabled": g.get("enabled", "true") != "false",
-                "support": "SupportGem" in gem_id or skill_id.startswith("Support"),
+                # "SupportingFirePlayer" is a skill of its own
+                "support": "SupportGem" in gem_id or re.match(r"Support(?!ingFire)", skill_id) is not None,
+                "skill_id": skill_id,
                 "corrupted": g.get("corrupted") == "true",
             })
         if not gems:

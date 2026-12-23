@@ -32,7 +32,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
   - the base's defences or damage, requirements and implicit, and stronger bases of the same kind you can already wear,
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
   - what can still roll in the open prefix and suffix slots.
-- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, summed small passives).
+- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, summed small passives, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
 - **Market value** for uniques and currency, if you turned on [market prices](#prices-optional).

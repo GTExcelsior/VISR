@@ -111,6 +111,9 @@ def skill_view(group: dict, gems: dict) -> dict | None:
         return None
     active = actives[0]
     info = gems.get(active["name"], {})
+    granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
+    if granted:
+        info = dict(info, **granted)
     supports = [g for g in group["gems"] if g["support"]]
     types = set(info.get("types", []))
     for s in supports:
@@ -118,20 +121,19 @@ def skill_view(group: dict, gems: dict) -> dict | None:
     return {"name": active["name"], "level": active["level"], "quality": active["quality"],
             "info": info, "supports": supports, "types": types,
             "minion_types": set(info.get("minion_types", [])),
-            "enabled": group["enabled"], "source": group.get("source", "")}
+            "enabled": group["enabled"], "source": group.get("source", ""), "granted": bool(granted)}
 
 
 def skill_views(pob: dict | None, data: dict | None) -> list[dict]:
     if not pob or not data:
         return []
     gems = data["gems"]
-    seen, out = set(), []
+    out: dict[str, dict] = {}
     for g in pob.get("skills", []):
         v = skill_view(g, gems)
-        if v and v["name"] not in seen:
-            seen.add(v["name"])
-            out.append(v)
-    return out
+        if v and (v["name"] not in out or out[v["name"]]["granted"] and not v["granted"]):
+            out[v["name"]] = v
+    return list(out.values())
 
 
 def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
@@ -228,23 +230,32 @@ def _skill_line(v: dict, gems: dict) -> str:
 
 
 # Skill weapon requirements (PoB wording) -> item types in pob_data's bases
-_WEAPON_ALIAS = {"Quarterstaff": {"Staff"}, "Dual Daggers": {"Dagger"}, "Dual Swords": {"One Hand Sword"},
+_WEAPON_ALIAS = {"Quarterstaff": {"Staff"}, "Dual Daggers": {"Dagger"}, "Dual Swords": {"One Hand Sword", "Two Hand Sword"},
                  "Parrying Shield": {"Shield"}, "Armoured Shield": {"Shield"}, "Any Shield": {"Shield"}}
-WEAPON_SLOTS = ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap")
+WEAPON_SLOTS = ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3")
+# "Staff" is a quarterstaff, as in PoB's skill data; the staves for spells are "Caster Staff" here.
+NOT_MARTIAL = {"Caster Staff", "Wand", "Sceptre", "Focus", "Shield", "Quiver", "Trap"}
+# Bases newer than the data go by the last word of their name, where that says it all.
+_NAME_TYPES = {"Quarterstaff": "Staff", "Staff": "Caster Staff"} | {t: t for t in (
+    "Dagger", "Claw", "Spear", "Flail", "Bow", "Crossbow", "Talisman", "Wand", "Sceptre", "Focus")}
 
 
 def weapon_types(pob: dict | None, data: dict | None) -> set[str]:
-    """Item types (Dagger, Spear, ...) in the PoB save's weapon slots, both weapon sets."""
+    """Item types (Dagger, Spear, ...) in the PoB save's weapon slots, every weapon set."""
     if not pob or not data or "items" not in data:
         return set()
     import visr_items
     out = set()
     for slot, text in pob.get("slots", []):
         if slot in WEAPON_SLOTS:
-            base = visr_items.find_base(core.parse_item_header(text), data["items"])
+            h = core.parse_item_header(text)
+            base = visr_items.find_base(h, data["items"])
             if base:
-                out.add(data["items"]["bases"][base]["type"])
-    return out
+                b = data["items"]["bases"][base]
+                out.add("Caster Staff" if b["type"] == "Staff" and b.get("sub") != "Warstaff" else b["type"])
+            else:
+                out.add(_NAME_TYPES.get((h["base"] or h["name"]).rpartition(" ")[2]))
+    return out - {None}
 
 
 def usable_with(weapons: str | None, have: set[str]) -> bool:
@@ -256,8 +267,13 @@ def usable_with(weapons: str | None, have: set[str]) -> bool:
         if tok in _WEAPON_ALIAS:
             if _WEAPON_ALIAS[tok] & have:
                 return True
-        elif tok == "Unarmed" or tok.startswith("Any"):
-            return True
+        elif tok == "Unarmed":
+            if have <= NOT_MARTIAL - {"Trap"}:
+                return True
+        elif tok.startswith("Any"):  # "Any (non-Talisman) (Melee) Martial Weapon"
+            no = NOT_MARTIAL | ({"Bow", "Crossbow"} if "Melee" in tok else set())
+            if have - no - ({"Talisman"} if "non-Talisman" in tok else set()):
+                return True
         elif tok in have:
             return True
     return False
@@ -338,11 +354,12 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                    and v["info"].get("tier", 0) >= 1 and not v.get("from_notes")]
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
-        weapons = _weapon_kinds(pob)
-        owned = {v["name"] for v in views}
+        have = weapon_types(pob, data)
+        weapons = sorted({"Staff": "Quarterstaff", "Caster Staff": "Staff"}.get(t, t) for t in have)
+        owned = {v["name"] for v in views if not v.get("granted")}
         new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
                       and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")
-                      and _weapon_ok(g.get("weapons"), weapons)),
+                      and usable_with(g.get("weapons"), have)),
                      key=lambda n: (-gems[n]["tier"], n))
         if new:
             lines.append(f"- New skills it can make that your weapons can use ({', '.join(weapons) or 'any'}): "
@@ -358,8 +375,10 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                 v["level"] = "unknown"
         lines.append("- Your persistent skills: " + (", ".join(
             f"{v['name']} (level {v['level']}, tier {v['info'].get('tier', '?')})" for v in own) or "none") + ".")
+        have = weapon_types(pob, data)
         new = sorted((n for n, g in gems.items() if g.get("type") == "Buff" and 1 <= g.get("tier", 0) <= lvl
-                      and n not in {v['name'] for v in own}), key=lambda n: (-gems[n]["tier"], n))
+                      and n not in {v['name'] for v in own} and usable_with(g.get("weapons"), have)),
+                     key=lambda n: (-gems[n]["tier"], n))
         if new:
             lines.append("- Persistent skills it can make: " + ", ".join(
                 f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new[:25]) + ".")
@@ -406,25 +425,3 @@ def _note_view(name: str, gems: dict) -> dict | None:
     return {"name": name, "level": 0, "quality": 0, "info": info, "supports": [],
             "types": set(info.get("types", [])), "minion_types": set(info.get("minion_types", [])),
             "enabled": True, "source": "notes", "from_notes": True}
-
-
-def _weapon_kinds(pob: dict | None) -> list[str]:
-    kinds = []
-    for slot, text in (pob or {}).get("slots", []):
-        if not slot.startswith("Weapon"):
-            continue
-        low = text.lower()
-        for k in ("Dagger", "Claw", "Sword", "Axe", "Mace", "Spear", "Flail", "Quarterstaff", "Bow",
-                  "Crossbow", "Sceptre", "Wand", "Staff", "Shield", "Focus", "Talisman"):
-            if k.lower() in low and k not in kinds:
-                kinds.append(k)
-    return kinds
-
-
-def _weapon_ok(req: str | None, weapons: list[str]) -> bool:
-    if not req or not weapons:
-        return True
-    low = req.lower()
-    if "any" in low:
-        return True
-    return any(w.lower() in low for w in weapons)

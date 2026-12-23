@@ -60,7 +60,7 @@ These are design constraints, not style preferences. Please keep them.
 ```sh
 python tools/build_pob_data.py <PoB2 checkout> pob_data.json
 ```
-It reads PoB2's gem, skill, quest-reward, mod, base, essence, rune, flask/charm/jewel, corrupted and desecrated mod tables, and the passive tree. The script fails if a section is missing, so a partial checkout can't replace good data. CI rebuilds it from PoB2's dev branch on every build, and weekly.
+It reads PoB2's gem, skill, quest-reward, mod, base, essence, rune, flask/charm/jewel, corrupted and desecrated mod tables, and the passive tree. Bases and skills that share a name are kept together under it (`same_name`, `by_skill`), and passives list what they turn into for a class or ascendancy. The script fails if a section is missing, so a partial checkout can't replace good data. CI rebuilds it from PoB2's dev branch on every build, and weekly.
 
 Mod weights go in afterwards, under `weights` in the same file (so every VISR build ships and accepts them):
 ```sh
