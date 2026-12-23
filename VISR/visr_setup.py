@@ -94,6 +94,21 @@ class SetupWindow:
         self.log_var = tk.StringVar(value=self.cfg.get("client_log_path") or "")
         self.engine_var = tk.StringVar(value=self.cfg.get("pob_install_dir") or "")
 
+        # The five boxes sit in a canvas: on a screen too low for all of them they scroll, while
+        # the title and Save and close stay put.
+        self.middle = tk.Frame(w, bg=BG)
+        self.canvas = tk.Canvas(self.middle, bg=BG, highlightthickness=0, bd=0)
+        self.bar = tk.Scrollbar(self.middle, orient="vertical", command=self.canvas.yview, bg=DIM,
+                                activebackground=GOLD, troughcolor=PANEL, bd=0, highlightthickness=0)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.body = tk.Frame(self.canvas, bg=BG)
+        self.body_item = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.canvas.bind("<Configure>", lambda _e: self._fill())
+        for wheel in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            w.bind(wheel, self._wheel)
+        w.bind("<FocusIn>", self._show_focused)  # Tab can reach a box that's scrolled away
+
         self.claude_status = self._row("1. Claude Code CLI", self.claude_var, "Check",
                                        self.check_claude, browse_file=True,
                                        hint="Uses your own Claude login (run `claude` once in a terminal to sign in).")
@@ -104,7 +119,7 @@ class SetupWindow:
         self.log_status = self._row("4. PoE2 game log (Client.txt)", self.log_var, "Browse",
                                     self.browse_log, hint="Leave empty to find it automatically.")
 
-        box = tk.Frame(w, bg=PANEL, padx=10, pady=8)
+        box = tk.Frame(self.body, bg=PANEL, padx=10, pady=8)
         box.pack(fill="both", expand=True, padx=12, pady=(6, 4))
         tk.Label(box, text="5. Your build", bg=PANEL, fg=GOLD, font=self.f_head, anchor="w").pack(fill="x")
         tk.Label(box, text="Claude reads the guides and writes your build profile (character.md). "
@@ -139,9 +154,9 @@ class SetupWindow:
                                wrap="word", padx=6, pady=6, highlightthickness=0, state="disabled")
         self.preview.pack(fill="both", expand=True, pady=(2, 0))
 
-        # Side by side: on a low screen a second line would push the paste box out of the window.
+        # Side by side, to leave the boxes more room on a low screen.
         ticks = tk.Frame(w, bg=BG)
-        ticks.pack(side="bottom", before=box, fill="x", padx=12, pady=(4, 0))
+        ticks.pack(side="bottom", fill="x", padx=12, pady=(4, 0))
         self.update_var = tk.BooleanVar(master=w, value=bool(self.cfg.get("update_check")))
         self.prices_var = tk.BooleanVar(master=w, value=bool(core.price_feed_url(self.cfg)))
 
@@ -154,14 +169,16 @@ class SetupWindow:
         self.prices_box = tick("Use live market prices (small hourly download)", self.prices_var)
         self.update_box = tick("Check once a day for a new version (you install it)", self.update_var)
 
-        # Packed before the boxes: on a low screen those shrink, and Save and close stays visible.
+        # The boxes get the room that's left: Save and close is always visible.
         foot = tk.Frame(w, bg=BG)
         foot.pack(side="bottom", before=w.pack_slaves()[0], fill="x", padx=12, pady=10)
         self._button(foot, "Save and close", self.save_and_close).pack(side="right")
         tk.Label(foot, text="You can reopen this from the Setup button on the HUD or the tray icon.",
                  bg=BG, fg=DIM, font=self.f_small).pack(side="left")
 
+        self.middle.pack(fill="both", expand=True)
         self.refresh_status()
+        self._fit()
         w.after(100, self._pump)
         try:
             w.focus_force()
@@ -175,7 +192,7 @@ class SetupWindow:
                          highlightthickness=1, highlightbackground="#9c7f52", cursor="hand2")
 
     def _row(self, title, var, btn_text, cmd, hint="", browse_file=False):
-        f = tk.Frame(self.win, bg=PANEL, padx=10, pady=8)
+        f = tk.Frame(self.body, bg=PANEL, padx=10, pady=8)
         f.pack(fill="x", padx=12, pady=3)
         tk.Label(f, text=title, bg=PANEL, fg=GOLD, font=self.f_head, anchor="w").grid(row=0, column=0, sticky="w")
         e = tk.Entry(f, textvariable=var, bg=BG, fg=TEXT, insertbackground=GOLD, relief="flat",
@@ -350,18 +367,55 @@ class SetupWindow:
             self._show_result()
 
     def _show_result(self):
-        """Show Claude's profile under the buttons, with Save and close still on the screen. The
-        window moves up or the preview shrinks; on a screen too low for both it stays hidden."""
+        """Show Claude's profile under the buttons, and scroll to it if the boxes don't all fit."""
+        self.result.pack(fill="both", expand=True)
+        self._fit()
+        self.win.update_idletasks()
+        self.canvas.yview_moveto(1.0)
+
+    # ------------------------------------------------------------------ fitting the screen
+    def _fit(self):
+        """Make the window as tall as its boxes need, or as the screen allows."""
         w = self.win
         w.update_idletasks()
         room = w.winfo_screenheight() - 80  # 80: title bar and taskbar
-        if w.winfo_reqheight() + 80 > room:
-            return
-        self.result.pack(fill="both", expand=True)
+        self._body_height = self.body.winfo_reqheight()
+        around = w.winfo_reqheight() - self.canvas.winfo_reqheight()
+        self.canvas.configure(width=self.body.winfo_reqwidth(), height=max(120, min(self._body_height, room - around)))
         w.update_idletasks()
-        height = min(w.winfo_reqheight(), room)
-        if height < w.winfo_reqheight() or w.winfo_y() > room - height:
-            w.geometry(f"{w.winfo_reqwidth()}x{height}+{w.winfo_x()}+{max(0, min(w.winfo_y(), room - height))}")
+        lowest = max(0, room - w.winfo_reqheight())
+        if w.winfo_viewable() and w.winfo_y() > lowest:
+            w.geometry(f"+{w.winfo_x()}+{lowest}")
+        self._fill()
+
+    def _fill(self):
+        """Fit the boxes to the canvas, with a scroll bar only when they don't all show."""
+        need, have = self.body.winfo_reqheight(), self.canvas.winfo_height()
+        if have <= 1:
+            return  # not on screen yet
+        scrolls = have < need
+        if scrolls and not self.bar.winfo_manager():
+            self.bar.pack(side="right", fill="y", before=self.canvas)
+        elif not scrolls and self.bar.winfo_manager():
+            self.bar.pack_forget()
+        height = max(need, have)
+        self.canvas.itemconfigure(self.body_item, width=self.canvas.winfo_width(), height=height)
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), height))
+
+    def _wheel(self, event):
+        if event.widget in (self.notes, self.preview) or not self.bar.winfo_manager():
+            return  # those scroll their own text
+        up = event.num == 4 or event.delta > 0
+        self.canvas.yview_scroll(-1 if up else 1, "units")
+
+    def _show_focused(self, event):
+        f = event.widget
+        if not self.bar.winfo_manager() or not str(f).startswith(str(self.body) + "."):
+            return
+        top = f.winfo_rooty() - self.body.winfo_rooty()
+        first, have = self.canvas.canvasy(0), self.canvas.winfo_height()
+        if top < first or top + f.winfo_height() > first + have:
+            self.canvas.yview_moveto(max(0, top - 40) / max(1, self.body.winfo_height()))
 
     def _pump(self):
         try:
@@ -371,6 +425,8 @@ class SetupWindow:
         except queue.Empty:
             pass
         if self.win.winfo_exists():
+            if self.body.winfo_reqheight() != self._body_height:  # a status text got longer or shorter
+                self._fit()
             engine = getattr(self.app, "engine", None)  # it starts in the background: keep its row true
             if (engine, getattr(engine, "state", None)) != self._engine_seen:
                 self._refresh_engine()
