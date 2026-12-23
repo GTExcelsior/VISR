@@ -264,6 +264,8 @@ class App:
                 f"{self.cfg['hotkey_toggle'].upper()} hide")
         self.hint_lbl = tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=self.status_font)
         self.hint_lbl.pack(side="right", padx=8)
+        self._hint, self._hint_width = hint, self.hint_lbl.winfo_reqwidth()
+        self.hint_lbl.bind("<Button-1>", lambda _e: self._more_below and self.text.yview_scroll(1, "pages"))
 
         body_font = tkfont.Font(family=self.sans, size=10)
         chars = max(30, int((self.width - 30) / max(1, body_font.measure("0"))))
@@ -271,6 +273,8 @@ class App:
                             highlightthickness=0, padx=12, pady=6, width=chars, height=4,
                             cursor="arrow", spacing1=1, spacing3=3)
         self.text.pack(fill="both", expand=True)
+        self._more_below = False
+        self.text.configure(yscrollcommand=lambda _first, last: self._show_more(float(last) < 0.999))
 
         # crafting panel: goals, budget and routes (shown above the answer during a crafting session)
         self.plan_box = tk.Text(frame, bg=VERDICT_BG, fg=TEXT, font=tkfont.Font(family=self.sans, size=9), wrap="word",
@@ -289,7 +293,7 @@ class App:
                             insertbackground=GOLD, relief="flat", font=(self.sans, 9),
                             highlightthickness=1, highlightbackground=BORDER_OUT, highlightcolor=BORDER_IN)
         self.ask.pack(fill="x", padx=10, pady=(2, 8), ipady=4)
-        self._ask_placeholder = "Ask a follow-up about this item, then Enter"
+        self._ask_placeholder = ""
         self.ask_var.set(self._ask_placeholder)
         self.focus_prev = 0
         self.ask.bind("<Button-1>", self._ask_click)
@@ -300,7 +304,7 @@ class App:
             self.text.tag_configure(kind, foreground=colour)
         for style, colour in PLAN_COLOURS.items():
             self.text.tag_configure(style, foreground=colour)
-        self.text.configure(state="disabled", tabs=[int(self.width * f) for f in (0.2, 0.35, 0.53, 0.73)])
+        self.text.configure(state="disabled", tabs=[int(self.width * f) for f in (0.18, 0.31, 0.49, 0.71)])
         self.text.tag_configure("head", spacing1=7)
 
         # The title bar can need more than the configured width. Tk only knows the real width after a
@@ -372,6 +376,8 @@ class App:
             self.ask_frame.pack_forget()
 
     def _ask_reset(self) -> None:
+        about = "" if (self.current or {}).get("mode") in ("plan", "checkup") else " about this item"
+        self._ask_placeholder = f"Ask a follow-up{about}, then Enter"
         self.ask_var.set(self._ask_placeholder)
         self.ask.configure(fg=DIM)
 
@@ -477,6 +483,7 @@ class App:
                 w.pack_forget()
         self.compact = True
         self.home = False
+        self._show_more(False)
         self.name_lbl.config(text=f"Hover an item and press {self.cfg['hotkey_check'].upper()}", fg=DIM)
         self.name_lbl.pack_configure(pady=(6, 6))
         self.set_status("")
@@ -541,13 +548,20 @@ class App:
             t.configure(height=max(4, n - over // line - 1))
         self.root.after_idle(self.reposition)
 
+    def _show_more(self, more: bool) -> None:
+        """Say so when the page goes on below what fits: nothing else shows that it can be scrolled."""
+        more = more and not getattr(self, "compact", False)
+        if more != self._more_below:
+            self._more_below = more
+            self.hint_lbl.config(text="\u25be more below: scroll" if more else self._hint, fg=GOLD if more else DIM)
+
     def set_status(self, text: str) -> None:
         self.status_lbl.config(text=core.shorten(text, self._status_room(), self.status_font.measure))
 
     def _status_room(self) -> int:
         """Pixels the status text may use before the footer would make the window wider."""
         widest = max(self.title_bar.winfo_reqwidth(), self.text.winfo_reqwidth())
-        return widest - self.hint_lbl.winfo_reqwidth() - 48  # 48: the padding around both texts
+        return widest - self._hint_width - 48  # 48: the padding around both texts
 
     def _update_lines(self) -> str:
         note = f"- {core.config_note}\n" if core.config_note else ""
@@ -947,7 +961,8 @@ class App:
 
     # ------------------------------------------------------------------ check-up: why you die, what helps
     def start_checkup(self, group: int | None = None) -> None:
-        """Measure the build in the background. group: the skill to look at, else Path of Building's main skill."""
+        """Measure the build in the background. group: the skill to look at, else the one you picked
+        for this save, else Path of Building's main skill."""
         self.open_page("Check-up", "What kills you, what holds you back, what helps most")
         self.check_n += 1  # a check-up that's still running stops trying things
         self.check_page = self.page
@@ -965,8 +980,10 @@ class App:
                    else "Path of Building's engine is switched off (pob_engine in config.json).")
             self.set_body(f"- {why}", again)
             return
+        if group is None and self.checkup and self._save_key(self.checkup["pob"]) == self._save_key(pob):
+            group = self.checkup["group"]
         area, data = self._read_area(), gems.load_pob_data()
-        self.checkup = {"pob": pob, "area": area, "group": group, "check": None, "searching": True, "error": ""}
+        self.checkup = {"pob": pob, "area": area, "group": group, "check": None, "searching": True, "error": "", "at": time.strftime("%H:%M")}
         self.show_checkup(new_page=False)
 
         def run() -> None:
@@ -1001,6 +1018,7 @@ class App:
         level = check.enemy["level"] if check else (area or {}).get("area_level")
         self.base_lbl.config(text=f"{core.pob_short(pob)}" + (f" \u00b7 area level {level}" if level else ""))
         again = ("Check again", lambda: self.start_checkup(c["group"]))
+        self.set_status(f"Measured at {c['at']}" if check else "")
         if not check:
             self.set_body(f"- Path of Building couldn't measure this build: {c['error']}" if c["error"]
                           else "Path of Building is measuring your build\u2026", again if c["error"] else None)

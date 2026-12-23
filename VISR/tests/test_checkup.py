@@ -278,3 +278,10 @@ def test_facts_for_claude():
     assert "1. Gloves (or Boots): add something -> +30% fire hit survived. Cost: open slot. What it does: Does things" in text
     c.fixes = []
     assert "None of the changes" in "\n".join(cu.prompt_section(c)) and "nothing VISR tried" in text_of(cu.report_rows(c))
+
+
+def test_strength_says_why_it_helps():
+    f = cu.Fix("craft", "Ring 1", "add +26 to Strength", [("lightning hit survived", 0.03)], score=0.1, cost="open slot")
+    assert cu.fix_text(f) == "Ring 1: add +26 to Strength (Strength gives Life)"
+    f = cu.Fix("craft", "Ring 1", "add +26 to Dexterity", [("damage", 0.03)], score=0.1, cost="open slot")
+    assert cu.fix_text(f) == "Ring 1: add +26 to Dexterity"

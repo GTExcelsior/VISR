@@ -7,7 +7,7 @@ import logging
 import math
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import visr_core as core
 import visr_gems as gems
@@ -430,6 +430,8 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
 
 
 def fix_text(f: Fix) -> str:
+    if f.kind != "passive" and re.search(r"to (Strength|all Attributes)", f.do):
+        f = replace(f, do=f"{f.do} (Strength gives Life)")
     do = f.do[:1].upper() + f.do[1:]
     if f.kind == "passive":
         return do
