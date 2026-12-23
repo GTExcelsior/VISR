@@ -81,6 +81,9 @@ def has_patched_pob(cfg: dict) -> bool:
     return any((p / "Modules" / "ImportRefreshAll.lua").is_file() for p in install_candidates(cfg))
 
 
+BATCH = 8  # changes tried in one go
+
+
 class PobEngine:
     """One worker thread owns the Lua runtime; other threads send it jobs."""
 
@@ -212,7 +215,22 @@ class PobEngine:
 
     def try_out(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float = 20.0, **arg) -> list:
         """Measure changes to the build of a checkup(): what = items / supports / passives. A check of an item
-        in between loads the save again; then this prepares it once more."""
+        in between loads the save again; then this prepares it once more. Small batches, so that an F2 pressed
+        meanwhile doesn't have to wait long for its turn."""
+        out: list = []
+        if what == "passives":
+            while len(out) % BATCH == 0:  # a short batch is the last one
+                got = self._try_batch(pob, swaps, check, what, timeout, dict(arg, first=len(out) + 1, count=BATCH))
+                if not got:
+                    break
+                out += got
+            return [v for v in out if v]
+        many = {"items": "tries", "supports": "names"}[what]
+        for i in range(0, len(arg[many]), BATCH):
+            out += self._try_batch(pob, swaps, check, what, timeout, dict(arg, **{many: arg[many][i:i + BATCH]}))
+        return out
+
+    def _try_batch(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float, arg: dict) -> list:
         for again in (False, True):
             if self.loaded_key != self._key(pob, swaps, check["setup"]) or again:
                 self.loaded_key = None
