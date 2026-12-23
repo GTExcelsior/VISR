@@ -58,6 +58,49 @@ def find_base(header: dict, it: dict) -> str | None:
     return best
 
 
+def implicit_lines(text: str) -> list[str]:
+    """The implicits in a copied item or a PoB save's item text, without their markers."""
+    out, left, on = [], 0, False
+    for line in (l.strip() for l in text.splitlines()):
+        if line.startswith("Implicits:"):
+            left = core._int(line.split(":", 1)[1], 0)
+        elif line.startswith("{") and line.endswith("}"):
+            on = "Implicit Modifier" in line
+        elif not line or line == core.SEPARATOR:
+            on = False
+        elif left > 0 or on or line.endswith(" (implicit)") or line.startswith("Grants Skill:"):
+            left -= 1
+            if not re.match(r"(\{[^}]*\})*\{(rune|enchant)\}", line):  # PoB counts these as implicits too
+                out.append(re.sub(r"\{[^}]*\}", "", line).removesuffix(" (implicit)"))
+    return out
+
+
+def resolve_base(name: str, text: str, it: dict) -> dict:
+    """The base with this name that the item text is about. Some names belong to several bases (a level 28
+    and a level 54 Studded Boots); like PoB, go by the id in its saves, else by which one's implicits,
+    level and attribute requirements fit best, then by the weapon numbers on the item."""
+    base = it["bases"][name]
+    if "same_name" not in base:
+        return base
+    saved = re.search(r"^Base Type Id: (?:.*/)?(\w+)\s*$", text, re.M)
+    level = re.search(r"^(?:Requires:? Level|LevelReq:|Level:) (\d+)(.*)$", text, re.M)
+    attrs = re.findall(r"(\d+) ?(?:\(\w*\) ?)?(Str|Dex|Int)", level.group(2)) if level else []
+    implicits = implicit_lines(text)
+    shown = re.findall(r"^(Physical Damage|Critical Hit Chance|Attacks per Second): ([\d.]+)", text, re.M)
+    keys = {"Physical Damage": "PhysicalMin", "Critical Hit Chance": "CritChanceBase", "Attacks per Second": "AttackRateBase"}
+
+    def score(b: dict) -> tuple[bool, int, int]:
+        s = sum(1 if any(l == t or _template_regex(t).match(l) for l in implicits) else -1
+                for t in b.get("implicit", "").split("; ") if t)
+        if level:
+            need, has = b.get("req_level", 1), int(level.group(1))
+            s += (need == has) - (need > has)
+        s += sum(1 if b.get(f"req_{a.lower()}", 0) == int(v) else -1 for v, a in attrs)
+        return (bool(saved) and b["id"] == saved.group(1), s,
+                sum(b.get("weapon", {}).get(keys[k]) == float(v) for k, v in shown))
+    return max([base, *base["same_name"]], key=score)
+
+
 def base_tags(base: dict) -> set[str]:
     return set(base.get("tags", [])) | {"default"}
 
@@ -102,15 +145,15 @@ def better_bases(name: str, base: dict, it: dict, max_level: int | None) -> list
         return []
     mine = _base_score(base)
     out = []
-    for n, b in it["bases"].items():
-        if b["type"] != base["type"] or b.get("sub") != base.get("sub") or n == name:
+    for n, b in ((n, b) for n, first in it["bases"].items() for b in (first, *first.get("same_name", ()))):
+        if b["type"] != base["type"] or b.get("sub") != base.get("sub") or b is base:
             continue
         if "runeforged" in b.get("tags", []) and "runeforged" not in base.get("tags", []):
             continue  # Runic Ward variants are their own thing, not a straight upgrade
         if b.get("req_level", 0) > max_level:
             continue
         s = _base_score(b)
-        if mine and s >= mine * 1.25:
+        if mine and s >= mine * 1.25 and (s, n) not in [o[:2] for o in out]:
             out.append((s, n, b))
     out.sort(reverse=True)
     return [f"{n} ({'base DPS' if b.get('weapon') else 'defences'} {s:.0f} vs {mine:.0f}, "
@@ -481,7 +524,7 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
     name = find_base(h, it)
     if not name:
         return []
-    base = it["bases"][name]
+    base = resolve_base(name, item_text, it)
     tags = base_tags(base)
     ilvl = core.item_level(item_text)
     lines = [f"## Item facts (Path of Building 2 game data, {(data or {}).get('source', '')})",
@@ -562,7 +605,7 @@ def plain_mod_tiers(item_text: str, data: dict | None, reach_ilvl: int | None = 
     name = find_base(h, it)
     if not name or h["rarity"] not in ("Rare", "Magic", "RARE", "MAGIC"):
         return []
-    tags = base_tags(it["bases"][name])
+    tags = base_tags(resolve_base(name, item_text, it))
     pool = {mid: m for mid, m in mod_pool(it["bases"][name], it).items() if len(m["text"]) == 1 and can_roll(m, tags)}
     lines, implicits, out = [l.strip() for l in item_text.splitlines()], 0, []
     body: list[str] = []
@@ -602,7 +645,7 @@ def gear_report_section(pob: dict | None, data: dict | None, contrib: dict[str, 
     for slot, text in pob["slots"]:
         h = core.parse_item_header(text)
         name = find_base(h, it) if it else None
-        base = it["bases"][name] if name else None
+        base = resolve_base(name, text, it) if name else None
         ilvl = core.item_level(text)
         title = f"### {slot}: {h.get('name') or name or 'item'}" + (f" ({name}" + (f", item level {ilvl}" if ilvl else "") + ")" if name else "")
         if slot in swapped:
