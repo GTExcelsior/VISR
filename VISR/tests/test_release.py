@@ -177,3 +177,47 @@ def test_price_feed_job(tmp_path, monkeypatch):
     assert fp.main() == 0
     broken = ["Currency"]
     assert fp.main() == 1
+
+
+def _workflow_step(text: str, name: str) -> str:
+    """The shell script of one workflow step."""
+    import textwrap
+    step = text.split(f"      - name: {name}\n", 1)[1].split("      - ", 1)[0]
+    return textwrap.dedent(step.split("run: |\n", 1)[1])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the job runs on Linux")
+def test_each_price_update_starts_the_next(tmp_path):
+    """GitHub skips most scheduled runs, so a run starts its successor: one at a time, and never in circles."""
+    import os
+    import subprocess
+    import time
+    wf = ROOT.parent / ".github" / "workflows" / "visr-prices.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\necho "$@" >> "$CALLS"\n[ -n "$WAITING" ] || exit 1\necho "$WAITING"\n')
+    gh.chmod(0o755)
+
+    def run(name, **env):
+        out, calls = tmp_path / "out", tmp_path / "calls"
+        out.write_text("")
+        calls.write_text("")
+        done = subprocess.run(["bash", "-e", "-c", _workflow_step(text, name)], capture_output=True, text=True,
+                              env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "REPO": "o/r",
+                                   "GITHUB_OUTPUT": str(out), "CALLS": str(calls), "WAITING": "0", **env})
+        assert done.returncode == 0, done.stderr
+        return out.read_text() + done.stdout, calls.read_text()
+
+    ask = "Should this run start the next one?"
+    assert "start=true" in run(ask)[0]
+    assert "start=true" not in run(ask, WAITING="1")[0]
+    assert "start=true" in run(ask, WAITING="")[0]              # GitHub didn't answer: prices still update
+    now = int(time.time())
+    said, calls = run("Start the next update", SINCE=str(now - 51 * 60))
+    assert "visr-prices.yml/dispatches" in calls and "if_due" in calls and "::warning::" not in said
+    said, calls = run("Start the next update", SINCE=str(now - 60))   # the wait timer isn't set
+    assert calls == "" and "::warning::" in said and "price-timer" in said
+    job = text.split("\n  next:\n", 1)[1]
+    assert "name: price-timer" in job and "needs.prices.outputs.next == 'true'" in job
