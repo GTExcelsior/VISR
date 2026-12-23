@@ -111,6 +111,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_gems.py` | Gem detection and advice inputs: support fitting by skill types, capacity per colour, notes-only skills |
 | `visr_craft.py` | Crafting routes: plays each one thousands of times for its chance and cost |
 | `visr_craft_plan.py` | The crafting plan: suggested goals, budget, what each step cost, and the panel's text |
+| `visr_checkup.py` | The build check-up's measurements: which hits kill you, what each support adds, and the best fixes (the screen for it comes next) |
 | `visr_tree.py` | Passive tree summary from the PoB save |
 | `visr_swaps.py` | "I equipped this": gear marked as worn since the last PoB save |
 | `visr_builds.py`, `builds_rules.md` | What popular 1.0 builds want from their gear, with dates and sources, and picking the one that fits your save |

@@ -81,6 +81,9 @@ def has_patched_pob(cfg: dict) -> bool:
     return any((p / "Modules" / "ImportRefreshAll.lua").is_file() for p in install_candidates(cfg))
 
 
+BATCH = 8  # changes tried in one go
+
+
 class PobEngine:
     """One worker thread owns the Lua runtime; other threads send it jobs."""
 
@@ -172,13 +175,19 @@ class PobEngine:
     def _equip(self, swaps_json: str) -> dict:
         return self._json_call("visr_equip", swaps_json)
 
-    def ensure_loaded(self, pob: dict, swaps: list[dict] | None = None, timeout: float = 8.0) -> None:
+    @staticmethod
+    def _key(pob: dict, swaps: list[dict] | None, setup: str = "") -> tuple:
+        return pob["path"], pob.get("mtime"), json.dumps(swaps or [], sort_keys=True), setup
+
+    def ensure_loaded(self, pob: dict, swaps: list[dict] | None = None, timeout: float = 8.0, setup: str = "") -> None:
         """Load the PoB save (only when it or the swaps changed), then put in the items the player
-        marked as equipped in VISR since that save ("I equipped this")."""
+        marked as equipped in VISR since that save ("I equipped this"). setup: the check-up that changed the
+        loaded build's settings; every other check gets it fresh from the save."""
         swaps = swaps or []
-        key = (pob["path"], pob.get("mtime"), json.dumps(swaps, sort_keys=True))
+        key = self._key(pob, swaps, setup)
         if key == self.loaded_key:
             return
+        self.loaded_key = None   # if this fails halfway, nothing may be measured on it
         xml = Path(pob["path"]).read_text(encoding="utf-8")
         info = self._call(self._load, xml, timeout=timeout)
         if not info or not info.get("ok"):
@@ -194,6 +203,45 @@ class PobEngine:
         """What each equipped item's mods add to the build (vs a plain copy of its base)."""
         self.ensure_loaded(pob, swaps, timeout=timeout)
         return self._call(lambda: self._json_call("visr_gear_report", ""), timeout=timeout)
+
+    def checkup(self, pob: dict, swaps: list[dict] | None = None, group: int | None = None, penalty: int | None = None,
+                level: int | None = None, timeout: float = 20.0) -> dict:
+        """The build as it stands, for one skill: hits it survives, its damage, what each support adds."""
+        setup = f"checkup {group} {penalty} {level}"
+        self.ensure_loaded(pob, swaps, timeout=timeout, setup=setup)
+        arg = {"setup": setup, "group": group, "penalty": penalty, "level": level}
+        res = self._call(self._json_call, "visr_checkup", json.dumps(arg), timeout=timeout)
+        return dict(res, setup=setup, asked={"group": group, "penalty": penalty, "level": level})
+
+    def try_out(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float = 20.0, **arg) -> list:
+        """Measure changes to the build of a checkup(): what = items / supports / passives. A check of an item
+        in between loads the save again; then this prepares it once more. Small batches, so that an F2 pressed
+        meanwhile doesn't have to wait long for its turn."""
+        out: list = []
+        if what == "passives":
+            while len(out) % BATCH == 0:  # a short batch is the last one
+                got = self._try_batch(pob, swaps, check, what, timeout, dict(arg, first=len(out) + 1, count=BATCH))
+                if not got:
+                    break
+                out += got
+            return [v for v in out if v]
+        many = {"items": "tries", "supports": "names"}[what]
+        for i in range(0, len(arg[many]), BATCH):
+            out += self._try_batch(pob, swaps, check, what, timeout, dict(arg, **{many: arg[many][i:i + BATCH]}))
+        return out
+
+    def _try_batch(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float, arg: dict) -> list:
+        for again in (False, True):
+            if self.loaded_key != self._key(pob, swaps, check["setup"]) or again:
+                self.loaded_key = None
+                self.checkup(pob, swaps, timeout=timeout, **check["asked"])
+            try:
+                return self._call(self._json_call, "visr_try_" + what, json.dumps(dict(arg, setup=check["setup"])),
+                                  timeout=timeout)["results"]
+            except RuntimeError as exc:
+                if again or "in between" not in str(exc):
+                    raise
+        return []
 
     def compare(self, pob: dict, item_text: str, timeout: float = 4.0, swaps: list[dict] | None = None) -> dict:
         """Compare the item against the PoB build (plus any VISR swaps)."""

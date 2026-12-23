@@ -941,7 +941,7 @@ def _roll(line: str, rng: float, scale: float = 1.0) -> str:
 
 
 def parse_pob_item(text: str) -> dict | None:
-    """A PoB save's item: {"head": header lines, "mods": [{line, tags, implicit}], "tail": lines like
+    """A PoB save's item: {"head": header lines, "mods": [{line, tags, implicit, raw}], "tail": lines like
     Corrupted, "affixes": [mod ids]}, with rolled values and only the chosen variant. None for text
     that isn't in PoB's own format (a copy from the game)."""
     lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -988,7 +988,7 @@ def parse_pob_item(text: str) -> dict | None:
             except ValueError:
                 pass
         if bare and shown(tags):
-            out["mods"].append({"line": bare, "tags": tags, "implicit": i < implicits})
+            out["mods"].append({"line": bare, "tags": tags, "implicit": i < implicits, "raw": l})
     return out
 
 

@@ -76,6 +76,7 @@ function visr_equip(swapsJson)
 end
 
 function visr_load(xmlText)
+	VISR_SETUP = nil
 	loadBuildFromXML(xmlText, "VISR")
 	local out = build.calcsTab.mainOutput or {}
 	local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
@@ -149,4 +150,178 @@ function visr_gear_report()
 	end
 	table.sort(out, function(a, b) return a.slot_id < b.slot_id end)
 	return { slots = out }
+end
+
+-- ---------------------------------------------------------------------------------------------- check-up
+-- The build check-up asks the same few numbers after every change it tries. Everything below leaves the
+-- loaded build as it found it, apart from visr_checkup's own setup (which visr_load clears again).
+
+local HIT_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+VISR_SETUP = nil -- which check-up the loaded build is prepared for
+
+local function round(v) return math.floor(v + 0.5) end
+
+local function damage_of(o)
+	local minion = o.Minion and o.Minion.CombinedDPS
+	return (type(o.CombinedDPS) == "number" and o.CombinedDPS or 0) + (type(minion) == "number" and minion or 0)
+end
+
+local function vitals(o)
+	local hits = {}
+	for _, t in ipairs(HIT_TYPES) do
+		local v = o[t .. "MaximumHitTaken"]
+		-- PoB says infinity for a type that can't hurt you; JSON can't
+		hits[t] = type(v) == "number" and math.min(v, 1e9) or nil
+	end
+	return { dps = damage_of(o), ehp = type(o.TotalEHP) == "number" and math.min(o.TotalEHP, 1e9) or 0, hits = hits }
+end
+
+local function check_setup(arg)
+	if VISR_SETUP ~= arg.setup then
+		error("VISR: another check used Path of Building in between", 0)
+	end
+end
+
+local CHECK_STATS = { "Life", "LifeUnreserved", "EnergyShield", "Ward", "Mana", "ManaUnreserved", "SpiritUnreserved", "Armour", "Evasion",
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "FireResistTotal", "ColdResistTotal",
+	"LightningResistTotal", "ChaosResistTotal",
+	"PhysicalDamageReduction", "EvadeChance", "MeleeEvadeChance", "ProjectileEvadeChance", "DeflectChance", "EffectiveBlockChance",
+	"LifeRegenRecovery", "NetLifeRegen", "LifeLeechGainRate", "EnergyShieldRegenRecovery", "NetEnergyShieldRegen", "EnergyShieldLeechGainRate",
+	"ManaRegenRecovery", "ManaLeechGainRate", "ManaCost", "ManaPerSecondCost", "LifeCost", "HitChance", "CritChance", "CritMultiplier", "Speed",
+	"Cooldown", "AverageHit", "AverageDamage", "TotalDPS", "TotalDotDPS", "CombinedDPS", "StunThreshold",
+	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
+
+-- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
+-- level = enemy level or nil, group = socket group to look at or nil (PoB's main skill) }
+function visr_checkup(argJson)
+	local arg = require("dkjson").decode(argJson)
+	local groups = build.skillsTab.socketGroupList
+	if arg.penalty and build.configTab.input.resistancePenalty ~= arg.penalty then
+		build.configTab.input.resistancePenalty = arg.penalty
+		build.configTab:BuildModList()
+	end
+	if arg.group and groups[arg.group] then build.mainSocketGroup = arg.group end
+	build.buildFlag = true
+	runCallback("OnFrame")
+	VISR_SETUP = arg.setup
+
+	local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local function name_of(e)
+		local s = e and e.player.mainSkill
+		return s and s.activeEffect and s.activeEffect.grantedEffect and s.activeEffect.grantedEffect.name or nil
+	end
+	local res = { vitals = vitals(out), stats = {}, skill = name_of(env), group = build.mainSocketGroup, skills = {}, supports = {} }
+	for _, k in ipairs(CHECK_STATS) do
+		local v = out[k]
+		if type(v) == "number" and v == v and v < math.huge and v > -math.huge then res.stats[k] = v end
+	end
+
+	for _, t in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		local db, key = env.player.modDB, t .. "ResistMax"
+		res.stats[key] = db:Override(nil, key) or math.min(data.misc.MaxResistCap, db:Sum("BASE", nil, key, t ~= "Chaos" and "ElementalResistMax" or nil))
+	end
+
+	-- PoB's standard enemy: one hit, all its damage types together (chaos counts for 1/2.5 of the others).
+	local level = math.max(1, math.min(arg.level or env.enemyLevel or build.characterLevel, #data.monsterDamageTable))
+	local whole = data.monsterDamageTable[level] * 1.5 * (4 + 1 / 2.5)
+	res.enemy = { level = level, normal = round(whole * data.misc.normalEnemyDPSMult), boss = round(whole * data.misc.stdBossDPSMult),
+		endgame = round(whole * data.misc.pinnacleBossDPSMult) }
+
+	-- Every skill that does damage, to choose from
+	local picked = build.mainSocketGroup
+	for i, group in ipairs(groups) do
+		if group.enabled and group.slotEnabled ~= false and group.source ~= "Default Attack" then
+			build.mainSocketGroup = i
+			local ok, o = pcall(calcFunc, {}, false, nil, true)
+			if ok and damage_of(o) > 0 then
+				table.insert(res.skills, { group = i, dps = damage_of(o),
+					name = i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
+			end
+		end
+	end
+	build.mainSocketGroup = picked
+
+	-- What each support of this skill adds: the skill without it
+	local base = damage_of(calcFunc({}, false, nil, true))
+	res.dps = base
+	local group = groups[picked]
+	for i, gem in ipairs(group and group.gemList or {}) do
+		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+		if effect and effect.support and gem.enabled then
+			gem.enabled = false
+			local ok, o = pcall(calcFunc, {}, false, nil, true)
+			gem.enabled = true
+			if ok then table.insert(res.supports, { gem = i, name = effect.name or gem.nameSpec, without = damage_of(o) }) end
+		end
+	end
+	return res
+end
+
+-- Other gear in a slot. arg: { setup, tries = [{ slot = "Gloves", item = "<item text>" }, ...] }
+function visr_try_items(argJson)
+	local arg = require("dkjson").decode(argJson)
+	check_setup(arg)
+	local calcFunc, out = build.calcsTab:GetMiscCalculator(), {}
+	for i, t in ipairs(arg.tries) do
+		local item, got = new("Item"):Item(t.item), false
+		if item and item.base and build.itemsTab.slots[t.slot] then
+			item:NormaliseQuality()
+			item:BuildModList()
+			local ok, o = pcall(calcFunc, { repSlotName = t.slot, repItem = item }, false)
+			got = ok and vitals(o) or false
+		end
+		out[i] = got
+	end
+	return { results = out }
+end
+
+-- Another support in one of the skill's sockets. arg: { setup, gem = place in the group, names = [...] }
+function visr_try_supports(argJson)
+	local arg = require("dkjson").decode(argJson)
+	check_setup(arg)
+	local skillsTab, calcFunc, out = build.skillsTab, build.calcsTab:GetMiscCalculator(), {}
+	local group = skillsTab.socketGroupList[build.mainSocketGroup]
+	local old = group and group.gemList[arg.gem]
+	if not old then return { results = out } end
+	for i, name in ipairs(arg.names) do
+		local gem = { nameSpec = name, level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+		group.gemList[arg.gem] = gem
+		local ok, o = pcall(function()
+			skillsTab:ProcessSocketGroup(group)
+			return calcFunc({}, false, nil, true)
+		end)
+		out[i] = ok and not gem.errMsg and damage_of(o) or false
+	end
+	group.gemList[arg.gem] = old
+	skillsTab:ProcessSocketGroup(group)
+	return { results = out }
+end
+
+-- Notable passives within reach (keystones change how you play, so they're no quick fix). arg: { setup, points = most points one may cost,
+-- first, count = which of them to try now }. Without results, there are no more.
+function visr_try_passives(argJson)
+	local arg = require("dkjson").decode(argJson)
+	check_setup(arg)
+	local calcFunc, ids, out = build.calcsTab:GetMiscCalculator(), {}, {}
+	for id, node in pairs(build.spec.nodes) do
+		if not node.alloc and node.path and node.pathDist and node.pathDist > 0 and node.pathDist <= arg.points
+			and not node.ascendancyName and node.type == "Notable" then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	for i = arg.first, math.min(arg.first + arg.count - 1, #ids) do
+		local node, add = build.spec.nodes[ids[i]], {}
+		for _, step in pairs(node.path) do add[step] = true end
+		local ok, o = pcall(calcFunc, { addNodes = add }, false)
+		if ok then
+			local v = vitals(o)
+			v.id, v.name, v.points, v.text = ids[i], node.dn, node.pathDist, node.sd
+			out[#out + 1] = v
+		else
+			out[#out + 1] = false
+		end
+	end
+	return { results = out }
 end

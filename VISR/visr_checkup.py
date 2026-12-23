@@ -1,0 +1,363 @@
+"""The build check-up: why you die, why your damage is low, and which changes help most. Every number comes
+from Path of Building's own engine on your save; the fixes are changes it really tried, not rules of thumb.
+No UI and no game access here, and nothing differs between Windows and Linux."""
+from __future__ import annotations
+
+import logging
+import math
+import re
+import time
+from dataclasses import dataclass, field
+
+import visr_core as core
+import visr_gems as gems
+import visr_items as items
+
+log = logging.getLogger("visr")
+HITS = ("Physical", "Fire", "Cold", "Lightning", "Chaos")
+REACH = 5            # passive points a suggested notable may cost
+MAX_FIXES = 5
+PER_KIND = 3         # at most this many of them for survival, or for damage
+MIN_GAIN = 0.02      # a smaller gain isn't worth telling
+USELESS = 0.005      # a support that adds less than this adds no damage
+WEAK_SUPPORT = 0.05  # ... and below this, VISR looks for a better one
+PATIENCE_S = 20.0    # for trying out fixes
+GOOD_TIER = 2        # tried mods are the third best tier you can find: a good item, not a perfect one
+# How much of a fix's gain counts, by how hard it is to get.
+EASE = {"craft": 1.0, "support": 1.0, "swap": 0.6}
+FAIR_ODDS = 0.03     # a mod that's rarer than this per Exalted Orb counts for less
+# Losing these hurts in ways Path of Building's numbers don't show.
+KEEP = re.compile(r"Movement Speed|Spirit|to (?:Strength|Dexterity|Intelligence|all Attributes)|Rarity of Items|Skills?$|Charm Slot", re.I)
+ARMOUR_SLOTS = ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt")
+
+
+@dataclass
+class Fix:
+    kind: str                  # craft (an open slot), swap (a better mod instead), support, passive
+    where: str                 # "Gloves", "Lightning Arrow", "Agile Succession"
+    do: str                    # what to change
+    gains: list[tuple[str, float]] = field(default_factory=list)  # [("fire hit survived", 0.31), ...]
+    aim: str = "survival"      # or "damage"
+    score: float = 0.0
+    note: str = ""             # what the gem or the passive does
+    cost: str = ""             # roughly what it takes
+    also: list[str] = field(default_factory=list)  # other slots where the same change helps as much
+    key: str = ""              # fixes with the same key do the same thing
+
+
+@dataclass
+class Check:
+    raw: dict                  # PobEngine.checkup
+    dying: list[str] = field(default_factory=list)   # causes, worst first
+    damage: list[str] = field(default_factory=list)
+    fixes: list[Fix] = field(default_factory=list)
+
+    @property
+    def enemy(self) -> dict:
+        return self.raw["enemy"]
+
+    @property
+    def hits(self) -> list[tuple[str, float]]:
+        """The biggest hit you survive per damage type, weakest first."""
+        got = self.raw["vitals"]["hits"]
+        return sorted(((t, got[t]) for t in HITS if got.get(t) is not None), key=lambda h: h[1])
+
+    def survives(self, hit: float) -> str:
+        """The worst standard hit this is enough for: "", "normal", "boss" or "endgame"."""
+        return next((who for who in ("endgame", "boss", "normal") if hit >= self.enemy[who]), "")
+
+
+# --------------------------------------------------------------------------- how it stands
+def _n(v: float) -> str:
+    return f"{v:,.0f}"
+
+
+def causes_of_death(raw: dict, pob: dict | None = None) -> list[str]:
+    """What the numbers say about your defences, biggest hole first. Facts only: the advice is Claude's."""
+    s, out = raw["stats"], []
+    low = [(s.get(t + "ResistMax", 75) - s.get(t + "Resist", 0), t) for t in ("Fire", "Cold", "Lightning")]
+    for gap, t in sorted(low, reverse=True):
+        if gap >= 1:
+            out.append(f"{t} resistance is {s.get(t + 'Resist', 0):.0f}%, {gap:.0f}% under its maximum")
+    hits = Check(raw).hits
+    if hits and hits[0][0] == "Chaos":
+        out.append(f"Chaos resistance is {s.get('ChaosResist', 0):.0f}%, and chaos is your weakest side")
+    pool = s.get("LifeUnreserved", s.get("Life", 0)) + s.get("EnergyShield", 0) + s.get("Ward", 0)
+    layers = {"evasion": s.get("EvadeChance", 0), "armour": s.get("PhysicalDamageReduction", 0),
+              "block": s.get("EffectiveBlockChance", 0), "deflection": s.get("DeflectChance", 0)}
+    if max(layers.values()) < 25:
+        out.append("Little avoids or softens a hit: " + ", ".join(f"{k} {v:.0f}%" for k, v in layers.items()))
+    heal = sum(max(0, s.get(k, 0)) for k in ("LifeRegenRecovery", "LifeLeechGainRate", "EnergyShieldRegenRecovery", "EnergyShieldLeechGainRate"))
+    if pool and heal < 0.03 * pool:
+        out.append(f"You recover {_n(heal)} a second without flasks, {heal / pool:.1%} of your life and energy shield")
+    worn = {slot for slot, _text in (pob or {}).get("slots") or []}
+    empty = [slot for slot in ARMOUR_SLOTS if slot not in worn] if worn else []
+    if empty:
+        out.append("Nothing equipped in: " + ", ".join(empty))
+    return out
+
+
+def damage_leaks(raw: dict) -> list[str]:
+    s, out = raw["stats"], []
+    if 0 < s.get("HitChance", 100) < 95:
+        hit = s["HitChance"]
+        out.append(f"{100 - hit:.0f}% of your hits miss; never missing would be +{100 / hit - 1:.0%} damage")
+    cost = s.get("ManaPerSecondCost") or s.get("ManaCost", 0) * s.get("Speed", 0)
+    back = s.get("ManaRegenRecovery", 0) + s.get("ManaLeechGainRate", 0)
+    if cost > back and s.get("ManaUnreserved", 0) > 0:
+        lasts = s["ManaUnreserved"] / (cost - back)
+        if lasts < 20:
+            out.append(f"Using it nonstop empties your mana in {lasts:.0f} seconds ({_n(cost)} a second spent, {_n(back)} recovered)")
+    idle = [x["name"] for x in raw["supports"] if raw["dps"] and 1 - x["without"] / raw["dps"] < USELESS]
+    if idle:
+        out.append(f"No damage from {' or '.join(idle)} in Path of Building (it may still do something useful)" if len(idle) == 1
+                   else f"No damage from {', '.join(idle)} in Path of Building (they may still do something useful)")
+    for have, need, name in (("Str", "ReqStr", "Strength"), ("Dex", "ReqDex", "Dexterity"), ("Int", "ReqInt", "Intelligence")):
+        if s.get(need, 0) > s.get(have, 0):
+            out.append(f"{name} is {s.get(have, 0):.0f}, but your gear and gems need {s[need]:.0f}")
+    if s.get("SpiritUnreserved", 0) < 0:
+        out.append(f"Your persistent skills need {-s['SpiritUnreserved']:.0f} more Spirit than you have")
+    return out
+
+
+def examine(engine, pob: dict, area: dict | None = None, group: int | None = None) -> Check:
+    """The quick part (about a second): how the build stands. group: the skill to look at, else PoB's main skill."""
+    area = area or {}
+    ask = {"penalty": area.get("expected_penalty"), "level": area.get("area_level")}
+    raw = engine.checkup(pob, pob.get("swaps"), group=group, **ask)
+    if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
+        raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: k["dps"])["group"], **ask)
+    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw))
+
+
+# --------------------------------------------------------------------------- what helps
+def _toughness(v: dict) -> float:
+    """One number for "how hard to kill": the hits you survive, where the weakest count most, and PoB's
+    effective hit pool (which also knows evasion, block and armour)."""
+    hits = [max(1.0, h) for h in v["hits"].values() if h is not None]
+    if not hits:
+        return max(1.0, v["ehp"])
+    weakest = (sum(h ** -2 for h in hits) / len(hits)) ** -0.5
+    return math.sqrt(weakest * max(1.0, v["ehp"]))
+
+
+def _gains(old: dict, new: dict) -> list[tuple[str, float]]:
+    """What changed, in words the player knows, biggest first."""
+    out = []
+    if old["dps"] > 0:
+        out.append(("damage", new["dps"] / old["dps"] - 1))
+    ups = {t: new["hits"][t] / old["hits"][t] - 1 for t in HITS if old["hits"].get(t) and new["hits"].get(t)}
+    if ups and min(ups.values()) > MIN_GAIN and max(ups.values()) - min(ups.values()) < 0.02:
+        out.append(("every hit survived", sum(ups.values()) / len(ups)))
+    else:
+        out += [(f"{t.lower()} hit survived", v) for t, v in ups.items()]
+    if old["ehp"] > 0:
+        out.append(("effective hit pool", new["ehp"] / old["ehp"] - 1))
+    return sorted((g for g in out if abs(g[1]) >= 0.01), key=lambda g: -g[1])
+
+
+def _judge(check: Check, old: dict, new: dict, ease: float) -> tuple[float, str]:
+    """(worth, what it's for). Survival counts more while a boss's standard hit can kill you."""
+    fragile = bool(check.hits) and check.hits[0][1] < check.enemy["boss"]
+    tough = math.log(_toughness(new) / _toughness(old)) * (1.5 if fragile else 1.0)
+    hurt = math.log(new["dps"] / old["dps"]) if old["dps"] > 0 and new["dps"] > 0 else 0.0
+    return (tough + hurt) * ease, "survival" if tough >= hurt else "damage"
+
+
+@dataclass
+class _Gear:
+    slot: str
+    text: str
+    affixes: list[tuple[dict, list[dict]]]       # (mod, its lines in the save), without fractured ones
+    groups: set[str]
+    free: dict[str, int]                         # open slots per side
+    pool: list[dict]                             # one good tier of every mod that could be added
+    rolls: list[dict]                            # every tier with its measured weight; empty when unknown
+
+    def item(self, drop: list[dict] = (), add: str = "") -> str:
+        """The save's own text with only these lines changed, so runes, quality and rolls stay as they are."""
+        lines = [l.strip() for l in self.text.splitlines() if l.strip()]
+        for l in drop:
+            del lines[len(lines) - 1 - lines[::-1].index(l["raw"])]  # the last one: implicits come first
+        return "\n".join([*lines, *([add] if add else [])])
+
+    def odds(self, mod: dict) -> float:
+        """The chance that one Exalted Orb adds this mod, this tier or better (0: not measured)."""
+        total = hit = 0.0
+        for m in self.rolls:
+            if self.free[m["type"]] and m["group"] not in self.groups:
+                total += m["weight"]
+                hit += m["weight"] * (m["type"] == mod["type"] and m["group"] == mod["group"] and m["level"] >= mod["level"])
+        return hit / total if total else 0.0
+
+
+def _good_roll(mod: dict) -> str:
+    return "\n".join(core._roll(t, 0.5) for t in mod["text"])
+
+
+def _gear(slot: str, text: str, data: dict | None, level: int | None) -> _Gear | None:
+    """An equipped item VISR can change on paper, or None (uniques, corrupted items, unknown bases)."""
+    it, item = items.items_data(data), core.parse_pob_item(text)
+    h = core.parse_item_header(text)
+    name = items.find_base(h, it) if it and item else None
+    if not name or item["tail"] or h["rarity"].upper() not in ("RARE", "MAGIC"):
+        return None
+    base = items.resolve_base(name, text, it)
+    if base["type"] == "Jewel" or base["type"] in items.MAGIC_ONLY:
+        return None
+    tags = items.base_tags(base)
+    pools = [{mid: m for mid, m in pool.items() if items.can_roll(m, tags)}
+             for pool in (items.mod_pool(base, it), it.get("desecrated_mods") or {})]
+    found = items._saved_affixes(item, pools)
+    own = [m for m in item["mods"] if not m["implicit"]]
+    known = [l["line"] for _m, _p, ls in found for l in ls]
+    loose = [m for m in own if m["line"] not in known and not {"rune", "enchant"} & m["tags"].keys()]
+    limits = core.affix_limits(text, "Rare")
+    free = {side: 0 if loose else max(0, limits[side.lower()] - sum(m["type"] == side for m, _p, _l in found))
+            for side in ("Prefix", "Suffix")}
+    reach = core.item_level(text) or level
+    best: dict[tuple[str, str], list[dict]] = {}
+    for m in pools[0].values():
+        if items.orbs_can_add(m, tags) and (not reach or m["level"] <= reach):
+            best.setdefault((m["type"], m["group"]), []).append(m)
+    pool = [sorted(ms, key=lambda m: -m["level"])[min(GOOD_TIER, len(ms) - 1)] for ms in best.values()]
+    table = (items.weight_table(base, items.load_weights(data)) if data else (None, ""))[0] or {}
+    rolls = [dict(m, weight=table[mid]) for mid, m in pools[0].items()
+             if mid in table and items.orbs_can_add(m, tags) and (not reach or m["level"] <= reach)]
+    return _Gear(slot, text, [(m, ls) for m, _p, ls in found if not any("fractured" in l["tags"] for l in ls)],
+                 {m["group"] for m, _p, _l in found}, free, pool, rolls)
+
+
+def _effort(g: _Gear, mod: dict, kind: str) -> tuple[float, str]:
+    """(how much of the gain counts, roughly what it costs)."""
+    if kind == "swap":
+        return EASE[kind], "a better item: buy it, or craft one with F3"
+    odds = g.odds(mod) if core.parse_item_header(g.text)["rarity"].upper() == "RARE" else 0
+    if not odds:
+        return EASE[kind], "an open slot: F3 on the item shows how to fill it"
+    return (EASE[kind] * min(1.0, odds / FAIR_ODDS) ** 0.3,
+            f"an open slot: an Exalted Orb adds this or better about 1 time in {max(1, round(1 / odds))}")
+
+
+def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
+    """Single mods that help on this item: in an open slot, else instead of the one that does least."""
+    swaps = [(m, ls) for m, ls in g.affixes if not any(KEEP.search(l["line"]) for l in ls)]
+    tried = run([g.item()] + [g.item(drop=ls) for _m, ls in swaps])
+    now = tried[0]
+    if not now:
+        return []
+    for key in ("ehp", "dps"):  # VISR's copy of the item must be worth the same as the real one
+        real = check.raw["vitals"][key]
+        if real and abs(now[key] / real - 1) > 0.02:
+            log.info("check-up: left out %s (its copy differs in %s: %.0f, not %.0f)", g.slot, key, now[key], real)
+            return []
+    weakest: dict[str, tuple[float, dict, list[dict]]] = {}
+    for (m, ls), v in zip(swaps, tried[1:]):
+        if v:
+            loss = -_judge(check, now, v, 1.0)[0]
+            if m["type"] not in weakest or loss < weakest[m["type"]][0]:
+                weakest[m["type"]] = (loss, m, ls)
+    todo = []
+    for m in g.pool:
+        if g.free[m["type"]] and m["group"] not in g.groups:
+            todo.append((m, [], "craft"))
+        elif not g.free[m["type"]] and m["type"] in weakest:
+            _loss, old, ls = weakest[m["type"]]
+            if m["group"] not in g.groups or m["group"] == old["group"] and m["level"] > old["level"]:
+                todo.append((m, ls, "swap"))
+    out = []
+    for (m, ls, kind), v in zip(todo, run([g.item(drop=ls, add=_good_roll(m)) for m, ls, _k in todo])):
+        if not v:
+            continue
+        ease, cost = _effort(g, m, kind)
+        score, aim = _judge(check, now, v, ease)
+        if score > 0:
+            what = " and ".join(_good_roll(m).split("\n"))
+            do = f"add {what}" if kind == "craft" else f"{what} instead of {' and '.join(l['line'] for l in ls)}"
+            out.append(Fix(kind, g.slot, do, _gains(now, v), aim, score, cost=cost, key=f"{m['type']} {m['group']}"))
+    return out
+
+
+def _support_fix(engine, pob: dict, data: dict, check: Check) -> Fix | None:
+    """A better support for the skill's weakest one, among the tiers the player already uses."""
+    raw = check.raw
+    rows = [dict(x, adds=1 - x["without"] / raw["dps"]) for x in raw["supports"]] if raw["dps"] else []
+    weak = min(rows, key=lambda x: x["adds"], default=None)
+    group = next((g for i, g in enumerate(pob.get("skills") or [], 1) if i == raw["group"]), None)
+    view = gems.skill_view(group, data["gems"]) if group else None
+    if not weak or weak["adds"] >= WEAK_SUPPORT or not view or weak["name"] not in [g["name"] for g in view["supports"]]:
+        return None
+    used = {g["name"] for grp in pob["skills"] for g in grp["gems"] if g["support"]}
+    tier = max((data["gems"].get(n, {}).get("tier", 0) for n in used), default=1)
+    room = gems.support_capacity(pob, data)
+    old = data["gems"].get(weak["name"], {})
+    cands = [c for c in gems.cuttable_supports(view, data, max(1, tier), used)
+             if c["replaces"] in (None, weak["name"])
+             and (c["colour"] == old.get("colour") or c["colour"] not in room or room[c["colour"]]["used"] < room[c["colour"]]["cap"])]
+    if not cands:
+        return None
+    got = engine.try_out(pob, pob.get("swaps"), raw, "supports", gem=weak["gem"], names=[c["name"] for c in cands])
+    dps, best = max(((v, i) for i, v in enumerate(got) if v), default=(0, 0))
+    if dps <= raw["dps"]:
+        return None
+    gain = dps / raw["dps"] - 1
+    c = cands[best]
+    return Fix("support", raw["skill"], f"{c['name']} instead of {weak['name']}", [("damage", gain)], "damage",
+               math.log(1 + gain) * EASE["support"], note=c["desc"],
+               cost=f"an Uncut Support Gem (Level {c['tier']}) or higher")
+
+
+def _passive_fixes(engine, pob: dict, check: Check) -> list[Fix]:
+    out, now = [], check.raw["vitals"]
+    for v in engine.try_out(pob, pob.get("swaps"), check.raw, "passives", points=REACH):
+        score, aim = _judge(check, now, v, 1 / (1 + v["points"] / REACH))
+        out.append(Fix("passive", v["name"], f"take {v['name']}", _gains(now, v), aim, score, "; ".join(v.get("text") or []),
+                       f"{v['points']} passive point{'s' if v['points'] > 1 else ''}"))
+    return out
+
+
+def find_fixes(engine, pob: dict, data: dict | None, check: Check, area: dict | None = None, wanted=lambda: True) -> list[Fix]:
+    """Try real changes and keep the best few. wanted(): False once nobody waits for the answer any more."""
+    stop_at, found = time.time() + PATIENCE_S, []
+    level = (area or {}).get("area_level") or core._int(pob.get("level"), 0) or None
+
+    def ready() -> bool:
+        return wanted() and time.time() < stop_at
+
+    def attempt(what: str, fn) -> None:
+        if not ready():
+            return
+        try:
+            got = fn()
+        except Exception as exc:  # noqa: BLE001 - one item PoB can't handle mustn't cost the rest
+            log.warning("check-up: %s failed: %s", what, exc)
+            return
+        found.extend(f for f in (got if isinstance(got, list) else [got]) if f)
+
+    if data:
+        attempt("supports", lambda: _support_fix(engine, pob, data, check))
+    attempt("passives", lambda: _passive_fixes(engine, pob, check))
+    for slot, text in pob.get("slots") or []:
+        def gear(slot=slot, text=text):
+            g = _gear(slot, text, data, level)
+            return g and _gear_fixes(lambda texts: engine.try_out(pob, pob.get("swaps"), check.raw, "items",
+                                                                tries=[{"slot": slot, "item": t} for t in texts]), check, g)
+        attempt(slot, gear)
+    return pick(found)
+
+
+def pick(found: list[Fix]) -> list[Fix]:
+    """The best few, each a different change in a different place, with room for both survival and damage."""
+    out: list[Fix] = []
+    for f in sorted(found, key=lambda f: -f.score):
+        if not f.gains or f.gains[0][1] < MIN_GAIN or f.score <= 0:
+            continue
+        same = next((o for o in out if f.key and o.key == f.key), None)
+        if same:
+            if f.kind == same.kind and f.score > 0.7 * same.score:
+                same.also.append(f.where)
+        elif len(out) < MAX_FIXES and all(o.where != f.where for o in out) and sum(o.aim == f.aim for o in out) < PER_KIND:
+            out.append(f)
+    for f in out:  # a slot that has its own fix isn't offered twice
+        f.also = [slot for slot in f.also if all(o.where != slot for o in out)]
+    return out
