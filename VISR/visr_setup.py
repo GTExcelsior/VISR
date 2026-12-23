@@ -80,6 +80,7 @@ class SetupWindow:
         self.closed = False
         self.on_top = True
         self.had_keyboard = False
+        self.wants_notes = False  # the message that asks for them is showing
         self.profile_text = ""
         w = self.win = tk.Toplevel(app.root)
         w.title("VISR setup")
@@ -360,6 +361,7 @@ class SetupWindow:
             return
         if not text:
             self._set(self.profile_status, "Paste a guide link into the box above first, or type a few lines.", False)
+            self.wants_notes = True
             return
         cfg = self._current_cfg()
         build = core.find_pob_build(cfg)
@@ -469,6 +471,9 @@ class SetupWindow:
         except queue.Empty:
             pass
         if self.win.winfo_exists():
+            if self.wants_notes and self.notes.get("1.0", "end").strip() not in ("", PLACEHOLDER.strip()):
+                self.wants_notes = False
+                self._set(self.profile_status, "")
             if self.body.winfo_reqheight() != self._body_height:  # a status text got longer or shorter
                 self._fit()
             engine = getattr(self.app, "engine", None)  # it starts in the background: keep its row true

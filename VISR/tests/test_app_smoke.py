@@ -374,7 +374,11 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     sw.win.geometry(f"+40+{max(0, screen - sw.win.winfo_reqheight() - 90)}")  # near the bottom, and it's about to grow
     app.root.update()
     sw._clear_placeholder()
+    sw._pump()
+    assert "box above" in sw.profile_status.cget("text")
     sw.notes.insert("1.0", "https://example.com/guide\nLeague start, self-found.")
+    sw._pump()
+    assert sw.profile_status.cget("text") == ""                # done as asked
     sw.create_profile()
     import time as _t
     end = _t.time() + 20
