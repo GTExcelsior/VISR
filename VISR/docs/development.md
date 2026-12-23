@@ -122,13 +122,19 @@ How the workflows are kept safe:
 
 **Making a release:**
 1. Add a `## ` section with the version's notes at the top of `CHANGELOG.md`, and merge it to `main`. The section becomes the release notes. VISR's update view shows the first 1,200 characters, so put the most important change first.
-2. Tag that commit on `main`:
+2. Run the tests the way the release build does, with the version stamped in, and delete the stamp again. Builds of a branch and of `main` have no version, so they don't show what only a release would break:
+   ```sh
+   GITHUB_SHA=$(git rev-parse HEAD) VERSION=1.0.0 python tools/release.py stamp
+   python -m pytest -q tests
+   rm build_info.json
+   ```
+3. Tag that commit on `main`:
    ```sh
    git switch main && git pull
    git tag visr-v1.0.0 && git push origin visr-v1.0.0
    ```
 
-The build stamps the version from the tag into `build_info.json` on Windows and Linux, and VISR compares that with the latest release. A published release can't be changed: fix a mistake with a new version. If the release step fails before publishing, it deletes its draft, and you can re-run the job.
+The build stamps the version from the tag into `build_info.json` on Windows and Linux, and VISR compares that with the latest release. A published release can't be changed: fix a mistake with a new version. If the release step fails before publishing, it deletes its draft, and you can re-run the job. If the tests fail on a tag, nothing is published: fix it on `main` and tag the next number (1.6.0 was skipped this way).
 
 The tag check lives in the workflow file of the tagged commit, so it stops mistakes, not someone with write access. Limit who can create `visr-v*` tags with a ruleset (see [Going public](#going-public)).
 
