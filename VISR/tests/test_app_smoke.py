@@ -145,6 +145,25 @@ def test_normal_check_and_views(app):
     app.root.update()
 
 
+def test_the_build_notes_reach_checks_and_plans(app, monkeypatch):
+    pob = {"name": "b", "path": "b.xml", "mtime": 0, "class": "Ranger", "ascendancy": "Deadeye", "level": "70",
+           "stats": {}, "slots": [], "res_penalty": -60, "quests": {}, "tree": None, "main_group": 1,
+           "char_hash": "", "skills": [{"label": "", "slot": "", "source": "", "enabled": True, "gems": [
+               {"name": "Ice Shot", "level": 18, "quality": 0, "enabled": True, "support": False}]}]}
+    monkeypatch.setattr(app, "_load_pob", lambda: pob)
+    wanted = "What this build wants from gear: Ice Shot Deadeye"
+    app.start_check(RING, mode="check")
+    assert wanted in app.prompts[-1][1]
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
+    app.start_plan()
+    assert app.prompts[-1][0] == "plan" and wanted in app.prompts[-1][1]
+    app._finish("PLAN: Bow first\n1. bow", {})
+    pob["ascendancy"] = "Titan"
+    app.start_check(RING, mode="check")
+    assert "What this build wants" not in app.prompts[-1][1]
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
+
+
 def test_craft_base_link(app):
     app.start_check(RING, mode="check")
     app._finish("VERDICT: CRAFT BASE\nGood base.\n+ T3 life\n~ 1 Exalt: 1 in 3 for a resistance\n> Press F3", {})

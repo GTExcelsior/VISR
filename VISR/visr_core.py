@@ -42,6 +42,7 @@ GEM_RULES_PATH = _resource("gem_rules.md")
 PLAN_RULES_PATH = _resource("plan_rules.md")
 PROFILE_RULES_PATH = _resource("profile_rules.md")
 PLAYBOOK_PATH = _resource("playbook_rules.md")
+BUILDS_PATH = _resource("builds_rules.md")
 
 # What each hotkey mode asks for: (system prompt file, instruction, "working" label)
 MODES = {
