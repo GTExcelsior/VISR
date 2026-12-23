@@ -313,3 +313,10 @@ def test_real_fixes_against_one_type(engine, character):
     got = cu.find_fixes(engine, pob, data, c, AREA)
     assert got and all(f.gains[0][0] == "lightning hit survived" and f.gains[0][1] >= cu.MIN_GAIN for f in got)
     assert "Lightning Resistance" in got[0].do and all(f.kind != "support" for f in got)
+
+
+def test_strength_says_why_it_helps():
+    f = cu.Fix("craft", "Ring 1", "add +26 to Strength", [("lightning hit survived", 0.03)], score=0.1, cost="open slot")
+    assert cu.fix_text(f) == "Ring 1: add +26 to Strength (Strength gives Life)"
+    f = cu.Fix("craft", "Ring 1", "add +26 to Dexterity", [("damage", 0.03)], score=0.1, cost="open slot")
+    assert cu.fix_text(f) == "Ring 1: add +26 to Dexterity"

@@ -1655,6 +1655,29 @@ def test_letting_go_beside_a_link_cancels_the_click(app):
     app.go_home()
 
 
+def test_a_page_that_goes_on_below_says_so(app):
+    app.open_page("Notes", "")
+    app.set_body("short")
+    _settle(app)
+    keys = app.hint_lbl.cget("text")
+    assert "F2 check" in keys
+    app.set_body("\n".join(f"line {i}" for i in range(80)))
+    _settle(app)
+    assert "more below" in app.hint_lbl.cget("text")
+    app.hint_lbl.event_generate("<Button-1>")                  # the hint is a way to get there, too
+    _settle(app)
+    assert app.text.yview()[0] > 0
+    app.text.yview_moveto(1)
+    _settle(app)
+    assert app.hint_lbl.cget("text") == keys                   # the end is in sight
+    app.text.yview_moveto(0)
+    _settle(app)
+    app.clear()
+    _settle(app)
+    assert app.hint_lbl.cget("text") == keys
+    app.go_home()
+
+
 # --------------------------------------------------------------------------- the build check-up
 def _check(fixes=(), **stats):
     cu = visr.checkup_mod
@@ -1682,6 +1705,8 @@ def checkup(app, monkeypatch):
     app.working = app.viewing = False
     yield asked
     app.checkup, app.working = None, False
+    while not app.q.empty():  # check-ups the test started and didn't wait for
+        app.q.get_nowait()
     app.hide_ask()
 
 
@@ -1744,9 +1769,16 @@ def test_check_up_of_another_skill_and_asking_claude(app, checkup):
     assert "## Check-up" in prompt and "add +28% to Fire Resistance -> +41% fire hit survived" in prompt
     assert "Say which of the measured changes" in prompt and "Item to evaluate" not in prompt
     app._finish("VERDICT: DO THIS FIRST\nFire kills you.\n1. Boots\n+ more", {})
+    assert app.ask_var.get() == "Ask a follow-up, then Enter"  # there's no item here
     assert "checkup" in (app.history[0]["mode"], app.history[-1]["mode"])
     _click(app, "Back to the check-up")
     assert "WHY YOU DIE" in body(app) and app.name_lbl.cget("text") == "Check-up"
+    assert app.status_lbl.cget("text") == f"Measured at {app.checkup['at']}"  # not what the last answer left there
+    app.start_checkup()
+    assert checkup == [None, 2, 2]  # still the skill you picked
+    app.checkup["pob"]["mtime"] = -1
+    app.start_checkup()
+    assert checkup == [None, 2, 2, None]  # a newer save starts over
 
 
 def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
