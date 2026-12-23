@@ -2033,8 +2033,9 @@ def test_start_screen_shows_the_version(app):
     app._show_welcome()
     app.root.update()
     label = app.version_lbl
-    commit = core.build_info()["commit"]
-    assert label.winfo_ismapped() and label.cget("text") == f"Build {commit}"  # tests run from an unreleased copy
+    info = core.build_info()             # a release build runs the tests with its version stamped in
+    shown = f"Version {info['version']}" if "version" in info else f"Build {info['commit']}"
+    assert label.winfo_ismapped() and label.cget("text") == shown
     middle = app.name_lbl.winfo_rootx() + app.name_lbl.winfo_width() // 2
     title = visr.tkfont.Font(font=app.name_lbl.cget("font")).measure("Ready")
     assert label.winfo_rootx() > middle + title // 2
