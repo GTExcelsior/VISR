@@ -103,7 +103,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `pob_selftest.txt` | Output of `--pob-selftest` | yes |
 | `update_state.json` | When VISR last looked for an update, and a version you skipped | yes |
 | `VISR-previous/` | The version before the last update | yes |
-| `*.py`, `VISR.pyw`, `*_rules.md`, `playbook_rules.md`, `pob_data.json`, `pob_headless/`, `assets/` | VISR itself. Updates replace these. | no |
+| `*.py`, `VISR.pyw`, `*_rules.md`, `playbook_rules.md`, `builds_rules.md`, `pob_data.json`, `pob_headless/`, `assets/` | VISR itself. Updates replace these. | no |
 
 Updates never touch the files marked *yours*.
 
