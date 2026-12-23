@@ -292,3 +292,29 @@ def test_rare_jewels_and_flasks_in_the_slot_count():
     for cls, base in (("Life Flasks", "Medium Life Flask"), ("Charms", "Ruby Charm")):
         assert not any("Regal" in l for l in core.affix_section(_rare(base, "S", cls=cls, rarity="Magic")))
     assert any("Regal" in l for l in core.affix_section(_rare("Gold Ring", "S", rarity="Magic")))
+
+
+def test_genesis_tree_mods_are_not_in_the_orb_pool():
+    """PoB puts the Genesis Tree's own mods (minion and caster ones) on every ring and belt."""
+    for base in ("Iron Ring", "Rawhide Belt"):
+        tags = vi.base_tags(IT["bases"][base])
+        pool = "\n".join(vi._txt(e["best"]) for side in ("Prefix", "Suffix") for e in vi.open_pool(side, tags, IT["mods"], 82, set()))
+        odds = "\n".join(vi.odds_lines({"Prefix": 1, "Suffix": 1}, tags, IT["mods"], 82, set(), IT["bases"][base], vi.load_weights(DATA)))
+        assert "maximum Life" in pool and "Minions" not in pool and "Minions" not in odds
+        assert "1 group(s) have no measured weight" in odds
+
+
+def test_no_percentages_when_many_groups_are_unmeasured():
+    def odds(base, **sides):
+        b = IT["bases"][base]
+        return "\n".join(vi.odds_lines(sides, vi.base_tags(b), IT["mods"], 80, set(), b, vi.load_weights(DATA)))
+    # Attuned Wand: 8 of 12 prefix groups are missing from the sheet, spell damage and + levels among them
+    wand = odds("Attuned Wand", Prefix=1, Suffix=1)
+    assert "12 groups can roll, but 8 have no measured weight" in wand and "say 'k of 12 groups'" in wand
+    assert "Side: prefix" not in wand and "within" not in wand and "tries" not in wand and "best two tiers" not in wand
+    assert "+4 to Level of all Fire Spell Skills" in wand
+    # a mace's prefixes are all measured: they keep their odds, but not against the suffixes
+    mace = odds("Wooden Club", Prefix=1, Suffix=1)
+    assert "% of prefix adds only" in mace and "20 groups can roll, but 8" in mace and "Side: prefix" not in mace
+    assert "little high" not in mace and "Expected tries" in mace
+    assert "Side: prefix" in odds("Iron Ring", Prefix=1, Suffix=1)

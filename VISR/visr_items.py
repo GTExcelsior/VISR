@@ -69,6 +69,12 @@ def can_roll(mod: dict, tags: set[str]) -> bool:
     return False
 
 
+def orbs_can_add(mod: dict, tags: set[str]) -> bool:
+    """can_roll, without the mods only the Genesis Tree gives (PoB lists them on every ring and belt)."""
+    key = next((k for k, _w in mod["weights"] if k in tags), "")
+    return can_roll(mod, tags) and not key.startswith("genesis_tree")
+
+
 def base_line(name: str, base: dict) -> str:
     parts = [f"{name} ({base['type']}" + (f", {base['sub']}" if base.get("sub") else "") + ")"]
     if base.get("armour"):
@@ -203,7 +209,7 @@ def open_pool(side: str, tags: set[str], pool: dict, ilvl: int | None, taken: se
     """Mod groups that can still roll on this side: best tier reachable at the item level."""
     groups: dict[str, list[dict]] = {}
     for m in pool.values():
-        if m["type"] != side or m["group"] in taken or not can_roll(m, tags):
+        if m["type"] != side or m["group"] in taken or not orbs_can_add(m, tags):
             continue
         if ilvl and m["level"] > ilvl:
             continue
@@ -246,6 +252,7 @@ ELEMENT_KEYS = (("fire", "FIRE"), ("cold", "ICE"), ("lightning", "LIGHTNING"), (
 PLAIN_KEYS = {"Amulet", "Belt", "Ring", "Bow", "Crossbow", "Quiver", "Spear", "Talisman", "Sceptre", "Focus",
               "One Hand Mace", "Two Hand Mace"}
 MAX_ODDS_LINES = 20
+MAX_UNMEASURED = 0.25  # more of a side's groups than this without a weight: percentages would mislead
 # Weapon types new in 1.0 have no measured weights yet. Their mods mostly share ids with older
 # martial weapons, whose weights differ a little by type (maces favour fire, bows lightning), so
 # borrow the average of the closest kinds, then of every martial weapon, and label it.
@@ -324,7 +331,7 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
     groups: dict[tuple[str, str], list[tuple[dict, float | None]]] = {}
     for mid, m in pool.items():
         side = m["type"]
-        if not open_sides.get(side) or m["group"] in taken or not can_roll(m, tags):
+        if not open_sides.get(side) or m["group"] in taken or not orbs_can_add(m, tags):
             continue
         if ilvl and m["level"] > ilvl:
             continue
@@ -337,12 +344,17 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
     total = sum(side_tot.values())
     if not total:
         return []
-    out = [f"- What can still roll, with the odds for one added random mod (Exalted Orb, Augmentation, Regal, or the add half of a Chaos Orb), "
+    count = {s: sum(k[0] == s for k in groups) for s in ("Prefix", "Suffix")}
+    sides = [s for s in count if count[s]]
+    missing = {s: sum(k[0] == s for k in unknown) for s in sides}
+    sure = {s: missing[s] <= MAX_UNMEASURED * count[s] for s in sides}
+    out = [f"- What can still roll{', with the odds' if any(sure.values()) else ''} for one added random mod (Exalted Orb, "
+           "Augmentation, Regal, or the add half of a Chaos Orb), "
            f"from the community's measured weights ({weights.get('source', 'community sheet')}, patch {patch}; "
            f"1.0 may have changed some). One mod per group; groups already on the item are excluded"
            + (f". {borrowed}:" if borrowed else ":")]
-    sides = [s for s in ("Prefix", "Suffix") if open_sides.get(s) and side_tot.get(s)]
-    if len(sides) == 2:
+    split = len(sides) == 2 and all(sure.values())
+    if split:
         out.append(f"  - Side: prefix {_pct(side_tot['Prefix'] / total)}, suffix {_pct(side_tot['Suffix'] / total)}. "
                    "Omen of Sinistral/Dextral Exaltation forces the side; then use the 'within' numbers.")
     for side in sides:
@@ -354,18 +366,31 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
             top = sorted(v, key=lambda e: -e[0]["level"])[:2]
             rows.append((gw, _txt(top[0][0]), sum(w for _, w in top)))
         rows.sort(key=lambda r: -r[0])
-        out.append(f"  - {side}es: {open_sides[side]} open {side.lower()} slot(s), {len(rows)} groups can roll "
-                   "(best tier reachable at this item level; % of all adds" + (", % within this side" if len(sides) == 2 else "") + "):")
+        opening = f"  - {side}es: {open_sides[side]} open {side.lower()} slot(s), "
+        if not sure[side]:
+            out.append(opening + f"{count[side]} groups can roll, but {missing[side]} have no measured weight, so there are no "
+                       f"percentages: say 'k of {count[side]} groups'."
+                       + (" The measured ones, likeliest first: " if rows else "")
+                       + "; ".join(text for _gw, text, _tw in rows[:MAX_ODDS_LINES]))
+            continue
+        of = total if split or len(sides) == 1 else side_tot[side]
+        out.append(opening + f"{len(rows)} groups can roll (best tier reachable at this item level; % of "
+                   + ("all adds" + (", % within this side" if split else "") if of == total else f"{side.lower()} adds only") + "):")
         for gw, text, tw in rows[:MAX_ODDS_LINES]:
-            within = f", within {_pct(gw / side_tot[side])}" if len(sides) == 2 else ""
-            out.append(f"    - {text}: {_pct(gw / total)}{within} (best two tiers {_pct(tw / total)})")
+            within = f", within {_pct(gw / side_tot[side])}" if split else ""
+            out.append(f"    - {text}: {_pct(gw / of)}{within} (best two tiers {_pct(tw / of)})")
         if len(rows) > MAX_ODDS_LINES:
             rest = sum(r[0] for r in rows[MAX_ODDS_LINES:])
-            out.append(f"    - {len(rows) - MAX_ODDS_LINES} smaller groups: {_pct(rest / total)} together")
+            out.append(f"    - {len(rows) - MAX_ODDS_LINES} smaller groups: {_pct(rest / of)} together")
     if unknown:
-        names = "; ".join(_txt(sorted(groups[k], key=lambda e: -e[0]["level"])[0][0]) for k in unknown[:6])
-        out.append(f"  - {len(unknown)} group(s) have no measured weight (new or changed since {patch}) and are left "
-                   f"out, so the odds above run a little high: {names}" + ("; ..." if len(unknown) > 6 else ""))
+        shown = 6 if all(sure.values()) else MAX_ODDS_LINES
+        names = "; ".join(_txt(sorted(groups[k], key=lambda e: -e[0]["level"])[0][0]) for k in unknown[:shown])
+        high = any(sure[s] and missing[s] for s in sides)
+        out.append(f"  - {len(unknown)} group(s) have no measured weight (new or changed since {patch}) and are left out"
+                   + (", so the odds above run a little high" if high else "") + f": {names}"
+                   + ("; ..." if len(unknown) > shown else ""))
+    if not any(sure.values()):
+        return out
     out.append("  - Expected tries for a set of groups = 1 / (sum of their %); expected cost = tries x the orb's price.")
     return out
 
