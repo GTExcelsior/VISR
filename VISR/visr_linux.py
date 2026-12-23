@@ -366,9 +366,12 @@ def stop_hotkeys() -> None:
 
 
 # ----------------------------------------------------------------------------- desktop bits
-def open_path(path: Path) -> None:
+def open_path(path: Path | str) -> None:
     subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)
+
+
+open_url = open_path  # xdg-open takes both
 
 
 AUTOSTART_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / "visr.desktop"

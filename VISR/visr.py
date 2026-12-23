@@ -442,6 +442,7 @@ class App:
         self.viewing = self.working
         self.set_header(name, base, colour)
         self.set_verdict("")
+        self.set_status("")  # what it said belongs to the page before
 
     def _back_to_answer(self) -> None:
         """From another page to the check that is (or was) running."""
@@ -2038,7 +2039,8 @@ class App:
         self.set_body(f"{notes}\n\n> VISR downloads it from its GitHub page, checks it against GitHub's checksum and "
                       "restarts. Your files are kept, and you can go back from the tray menu.",
                       [(f"Download and install ({rel.size / 1e6:.1f} MB)", self.download_update),
-                       ("Skip this version", self.skip_update)])
+                       ("Skip this version", self.skip_update),
+                       ("Read it on GitHub", lambda: plat.open_url(updates.RELEASES_PAGE))])
 
     def skip_update(self) -> None:
         if self.update_offer:
@@ -2096,7 +2098,7 @@ class App:
     def _quit_to_restart(self) -> None:
         """The new version needs a few seconds to start. Say so first, or it looks like a crash."""
         self._restarting = True
-        self.open_page("Restarting VISR", f"You're on VISR {core.build_label()}")
+        self.open_page("Restarting VISR", "")  # from source the new files are in place: no version to name
         self.set_body("> VISR closes now and comes back by itself in about 15 seconds.\n"
                       "+ You don't need to start it again.")
         self.set_status("Restarting...")  # it said an update is ready

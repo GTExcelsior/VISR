@@ -321,6 +321,10 @@ def open_path(path: Path) -> None:
         os.startfile(str(path))  # type: ignore[attr-defined]
 
 
+def open_url(url: str) -> None:
+    os.startfile(url)  # type: ignore[attr-defined]
+
+
 def autostart_supported(frozen: bool) -> bool:
     return True
 
