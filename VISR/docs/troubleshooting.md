@@ -52,10 +52,13 @@ There's no need to restart VISR after saving. It reads the save again on every F
 - If Alt seems "stuck" in game afterwards, raise `modifier_release_ms`, or try `"copy_method": "spaced"`.
 
 ## Claude doesn't answer
+The red line says what's wrong, and **Try again** repeats the same question.
 - Open a terminal, run `claude`, and sign in. Then press **Check** in Setup; it should say you're signed in.
 - **"Claude Code CLI not found":** browse to it in Setup. It's usually `C:\Users\<you>\.local\bin\claude.exe` on Windows and `~/.local/bin/claude` on Linux.
 - **Slow answers:** typical checks take 5–15 seconds. A bigger `model` (e.g. `opus`) is slower. `timeout_s` sets the limit.
 - **Usage limits:** checks count toward your Claude plan. When you hit a limit, Claude's message appears in the HUD.
+- **"Can't reach Claude"** next to the seconds: Claude Code has no connection and keeps trying until `timeout_s` runs out.
+- **ANSWER CUT OFF:** Claude stopped partway. The first part is shown, but it may be missing the important bit, so it isn't kept in History.
 
 ## No "Path of Building calculation" in answers
 Open **Setup** and look at row 3:

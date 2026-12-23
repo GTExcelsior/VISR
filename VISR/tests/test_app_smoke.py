@@ -17,6 +17,7 @@ import visr_core as core  # noqa: E402
 import visr_gems as gems  # noqa: E402
 
 UNCUT = "Rarity: Currency\nUncut Support Gem\n--------\nLevel: 3\n--------\nItem Level: 35\n"
+REAL_RUN, REAL_THREAD = visr.App._run_claude, visr.threading.Thread   # the fixture below replaces both
 RING = "Item Class: Rings\nRarity: Rare\nTempest Whorl\nTopaz Ring\n--------\nItem Level: 31\n"
 
 
@@ -747,3 +748,68 @@ def test_setup_daily_check_box(app, upd):
     app.setup_win.update_var.set(True)
     app.setup_win.close()                                      # closed without saving
     assert app.cfg["update_check"] is False and upd.log == []
+
+
+def claude_says(app, monkeypatch, tmp_path, *lines, then=""):
+    """Run the real Claude code path against a small stand-in program that prints these lines."""
+    import json
+    import time
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text("import sys, time\nsys.stdin.read()\n"
+                    + "".join(f"print({json.dumps(json.dumps(line))}, flush=True)\n" for line in lines) + then,
+                    encoding="utf-8")
+    monkeypatch.setattr(visr.threading, "Thread", REAL_THREAD)
+    monkeypatch.setattr(core, "find_claude", lambda cfg: "claude")
+    monkeypatch.setattr(core, "build_args", lambda *a: [sys.executable, str(fake)])
+    REAL_RUN(app, app.gen, "prompt")
+    end = time.time() + 5
+    while app.working and time.time() < end:
+        app.root.update()
+        time.sleep(0.01)
+    assert not app.working
+
+
+def delta(text):
+    return {"type": "stream_event", "event": {"type": "content_block_delta",
+                                              "delta": {"type": "text_delta", "text": text}}}
+
+
+RETRY = {"type": "system", "subtype": "api_retry", "attempt": 1, "error_status": None}
+
+
+def test_half_an_answer_is_marked_as_cut_off(app, monkeypatch, tmp_path):
+    """It used to be shown, and kept in History, as if Claude had finished."""
+    app.start_check(RING, mode="check")
+    before = list(app.history)
+    claude_says(app, monkeypatch, tmp_path, delta("VERDICT: UPGRADE\nBetter, but only if"), then="sys.exit(1)\n")
+    assert app.verdict_lbl.cget("text") == "ANSWER CUT OFF" and "Better, but only if" in body(app)
+    assert "Try again" in body(app) and app.history == before and not app.ask_frame.winfo_manager()
+
+
+def test_finished_answer_still_counts(app, monkeypatch, tmp_path):
+    app.start_check(RING, mode="check")
+    text = "VERDICT: UPGRADE\nBetter.\n+ life"
+    claude_says(app, monkeypatch, tmp_path, RETRY, delta(text), {"type": "result", "is_error": False, "result": text})
+    assert app.verdict_lbl.cget("text") == "UPGRADE" and app.history[0]["answer"] == text and app.holdup == ""
+
+
+def test_no_connection_says_so(app, monkeypatch, tmp_path):
+    app.start_check(RING, mode="check")
+    app.q.put(("holdup", app.gen, core.retry_text(None)))        # while Claude keeps trying
+    app._pump()
+    app._tick()
+    assert app.status_lbl.cget("text").startswith("Can't reach Claude")
+    monkeypatch.setitem(app.cfg, "timeout_s", 2)
+    claude_says(app, monkeypatch, tmp_path, RETRY, then="time.sleep(30)\n")
+    assert app.verdict_lbl.cget("text") == "CAN'T REACH CLAUDE" and "internet connection" in body(app)
+    n = len(app.prompts)
+    app.try_again()                                                # the same check once more
+    assert len(app.prompts) == n + 1 and app.prompts[-1][0] == "check" and "Tempest Whorl" in app.prompts[-1][1]
+    assert app.working and app.holdup == ""
+
+
+def test_signed_out_offers_setup(app, monkeypatch, tmp_path):
+    app.start_check(RING, mode="check")
+    claude_says(app, monkeypatch, tmp_path, {"type": "result", "is_error": True, "result": "Not logged in"})
+    assert app.verdict_lbl.cget("text") == "NOT SIGNED IN TO CLAUDE"
+    assert "Try again" in body(app) and "Open Setup" in body(app)
