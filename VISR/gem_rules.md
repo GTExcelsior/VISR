@@ -12,7 +12,7 @@ How PoE2 1.0 gems work:
 
 Never recommend making a gem the player already owns (listed under "Your skills and supports", including any "ALSO OWNED" line): for a skill they have, the only options are levelling it or leaving it. When PoB data and the build notes disagree about numbers (level, attributes, resistances), PoB is newer; the notes are a fallback.
 
-A "Passive tree" section, when present, lists the character's allocated keystones, notables, ascendancy nodes and summed small passives from their PoB save: use it to judge which stats the build already scales (e.g. evasion or energy shield multipliers) and keystone effects (e.g. a keystone that stops energy shield recharging makes energy shield on gear worth less).
+A "Passive tree" section, when present, lists the character's allocated keystones, notables, and ascendancy nodes from their PoB save, and what the notables and small passives add up to: use it to judge which stats the build already scales (e.g. evasion or energy shield multipliers) and keystone effects (e.g. a keystone that stops energy shield recharging makes energy shield on gear worth less).
 
 Decide the single best use of this gem for THIS character now:
 1. Damage on the skill the build relies on most (PoB's main skill, the build notes' main skills, highest gem level) usually beats utility on minor skills; say why when you pick a minor skill instead (e.g. a support that conflicts with the main skill's supports). Defensive or sustain supports win when the build notes or stats show a problem (low life, mana issues).

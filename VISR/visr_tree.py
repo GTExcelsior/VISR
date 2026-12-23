@@ -46,7 +46,7 @@ def _add(stats: list[str], scope: str, sums: dict[tuple[str, str], float], loose
 def _totals(sums: dict[tuple[str, str], float], loose: list[str]) -> list[str]:
     """The summed stats outside the ascendancy, biggest first, then the ones that can't be summed."""
     best = sorted(sums.items(), key=lambda kv: (-abs(kv[1]), kv[0][1]))
-    return [_fmt(t, v) for (scope, t), v in best if not scope][:40] + sorted(set(loose))[:15]
+    return [_fmt(t, v) for (scope, t), v in best if not scope] + sorted(set(loose))
 
 
 def _counts(attrs: dict[str, int]) -> str:
@@ -86,8 +86,9 @@ def tree_section(pob: dict | None, data: dict | None) -> list[str]:
                 _add(stats, "asc", small.setdefault("", {}), loose.setdefault("", []))  # never per weapon set
         elif kind == "keystone":
             keystones.append(text)
-        elif kind == "notable":
-            notables.append(text)
+        elif kind == "notable":  # by name; what they give is in the totals
+            notables.append(name + tag)
+            _add(stats, "", small.setdefault(ws, {}), loose.setdefault(ws, []))
         elif kind == "jewel":
             sockets += 1
         elif kind == "attribute" or (node[0].lower() in ("attribute", "all attributes")):
@@ -105,12 +106,12 @@ def tree_section(pob: dict | None, data: dict | None) -> list[str]:
     if keystones:
         lines.append("- Keystones: " + " | ".join(keystones))
     if notables:
-        lines.append("- Notables: " + " | ".join(notables))
-    if attrs.get(""):
-        lines.append("- Attribute nodes (+5 each): " + _counts(attrs[""]))
+        lines.append("- Notables: " + ", ".join(notables))
     shared = _totals(small.get("", {}), loose.get("", []))
     if shared:
-        lines.append("- Small passives add up to: " + "; ".join(shared))
+        lines.append("- Notables and small passives add up to: " + "; ".join(shared))
+    if attrs.get(""):  # after the long totals: before them, Claude overlooked it
+        lines.append("- Attribute nodes (+5 each, can be switched to another attribute): " + _counts(attrs[""]))
     for ws in sorted((set(small) | set(attrs)) - {""}):
         own = _totals(small.get(ws, {}), loose.get(ws, []))
         if attrs.get(ws):
