@@ -353,3 +353,69 @@ def test_every_soul_core_is_listed():
     dagger = vi.rune_lines(IT["bases"]["Glass Shank"], IT, 82)[-1]
     cores = [r["name"] for r in IT["runes"] if r["kind"] == "SoulCore" and "weapon" in r["slots"]]
     assert len(cores) > 12 and all(c in dagger for c in cores)
+
+
+# --------------------------------------------------------------------------- bases that share a name
+BOOTS = """Item Class: Boots
+Rarity: Rare
+Doom Track
+Studded Boots
+--------
+Evasion Rating: 186
+--------
+Requires: Level 54, 72 Dex
+--------
+Item Level: 60
+--------
+{ Prefix Modifier "Sanguine" (Tier: 7) — Life }
++35(30-39) to maximum Life
+"""
+RING = """Item Class: Rings
+Rarity: Rare
+Doom Loop
+Two-Stone Ring
+--------
+Requires: Level 40
+--------
+Item Level: 60
+--------
+{ Implicit Modifier — Elemental, Cold, Lightning, Resistance }
++14(12-16)% to Cold and Lightning Resistances
+--------
+{ Suffix Modifier "of the Salamander" (Tier: 6) — Elemental, Fire, Resistance }
++13(11-15)% to Fire Resistance
+"""
+
+
+def test_bases_that_share_a_name():
+    base = lambda text, lvl=60: vi.item_sections(text, DATA, "check", lvl)[1]
+    assert "Evasion 186" in base(BOOTS) and "requires level 54, 72 Dex" in base(BOOTS)
+    early = BOOTS.replace("Level 54, 72 Dex", "Level 28, 39 Dex")
+    assert "Evasion 102" in base(early)
+    # another mod can raise the level an item needs; its attributes still tell
+    assert "Evasion 102" in base(BOOTS.replace("72 Dex", "39 Dex"))
+    assert "+(12-16)% to Cold and Lightning Resistances" in base(RING)
+    plain = RING.replace("{ Implicit Modifier — Elemental, Cold, Lightning, Resistance }\n", "").replace(
+        "+14(12-16)% to Cold and Lightning Resistances", "+14% to Fire and Lightning Resistances (implicit)")
+    assert "+(12-16)% to Fire and Lightning Resistances" in base(plain)
+    # an ordinary mod isn't an implicit
+    mail = RING.replace("Two-Stone Ring", "Tournament Mail").replace("Level 40", "Level 67, 67 Str, 67 Dex").replace(
+        "+14(12-16)% to Cold and Lightning Resistances", "+22(20-25)% to Cold Resistance")
+    assert "implicit: +(20-25)% to Cold Resistance" in base(mail)
+    # the higher one counts as a better base for the lower one, once each
+    better = vi.item_sections(early, DATA, "check", 54)[2]
+    assert "Studded Boots (defences 186 vs 102, level 54)" in better
+
+
+def test_base_from_a_pob_save():
+    """PoB saves which of the same-named bases an item has."""
+    save = ("Rarity: RARE\nX Y\n{}\nBase Type Id: Metadata/Items/{}\nItem Level: 60\nLevelReq: 60\nImplicits: 1\n"
+            "{{enchant}}{{rune}}+12% to Fire Resistance\n+20 to maximum Life")
+    boots = save.format("Studded Boots", "Armours/Boots/FourBootsDex4Cruel")
+    ring = save.format("Two-Stone Ring", "Rings/FourRing13b")
+    out = "\n".join(vi.gear_report_section({"slots": [("Boots", boots), ("Ring 1", ring)]}, DATA))
+    assert "Evasion 186" in out and "+(12-16)% to Fire and Lightning Resistances" in out
+    shown = "Critical Hit Chance: 5.00%\nAttacks per Second: 1.75\n"
+    name = "Runeforged Kalguuran Forgehammer"
+    assert vi.resolve_base(name, shown, IT)["weapon"]["AttackRateBase"] == 1.75
+    assert vi.resolve_base(name, shown.replace("5.00", "10.00").replace("1.75", "1.45"), IT)["weapon"]["CritChanceBase"] == 10

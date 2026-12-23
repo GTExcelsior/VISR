@@ -43,6 +43,7 @@ GEM_RULES_PATH = _resource("gem_rules.md")
 PLAN_RULES_PATH = _resource("plan_rules.md")
 PROFILE_RULES_PATH = _resource("profile_rules.md")
 PLAYBOOK_PATH = _resource("playbook_rules.md")
+BUILDS_PATH = _resource("builds_rules.md")
 
 # What each hotkey mode asks for: (system prompt file, instruction, "working" label)
 MODES = {
@@ -771,7 +772,9 @@ def _pob_skill_groups(root) -> list[dict]:
                 "name": (g.get("nameSpec") or "").strip(),
                 "level": _int(g.get("level"), 1), "quality": _int(g.get("quality"), 0),
                 "enabled": g.get("enabled", "true") != "false",
-                "support": "SupportGem" in gem_id or skill_id.startswith("Support"),
+                # "SupportingFirePlayer" is a skill of its own
+                "support": "SupportGem" in gem_id or re.match(r"Support(?!ingFire)", skill_id) is not None,
+                "skill_id": skill_id,
                 "corrupted": g.get("corrupted") == "true",
             })
         if not gems:
@@ -1155,6 +1158,10 @@ def _no_quest_rewards_saved(pob: dict, quests: list[dict]) -> bool:
     return not pob.get("quests") and not _quest_nodes_used(pob, quests)
 
 
+def _area_key(name: str | None) -> str:
+    return (name or "").lower().removeprefix("the ")
+
+
 def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dict]) -> list[dict]:
     """Quest rewards PoB doesn't count although you're past them (earlier act, or you've been
     in the area). Since 0.27 PoB2 keeps them as nodes on the passive tree. Older saves have them in
@@ -1163,12 +1170,12 @@ def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dic
     if not state or not pob or not quests:
         return []
     act, endgame = state.get("act") or 0, bool(state.get("endgame"))
-    seen = {a.lower() for a in state.get("areas_seen") or []}
+    seen = {_area_key(a) for a in state.get("areas_seen") or []}
     have = pob.get("quests") or {}
     on_tree = _quest_nodes_used(pob, quests)
     out = []
     for q in quests:
-        past = endgame or (q.get("act") or 99) < act or (q.get("area") or "").lower() in seen
+        past = endgame or (q.get("act") or 99) < act or _area_key(q.get("area")) in seen
         if not past:
             continue
         val = have.get(q.get("key"))
@@ -1844,7 +1851,7 @@ class RedactingFormatter(logging.Formatter):
 # --------------------------------------------------------------------------- stream parsing
 def parse_stream_line(line: str):
     """One line of stream-json -> ('delta', text) | ('assistant', text) |
-    ('final', text, meta) | ('error', text) | None."""
+    ('final', text, meta) | ('error', text) | ('retry', HTTP status or None) | None."""
     line = line.strip()
     if not line:
         return None
@@ -1869,7 +1876,45 @@ def parse_stream_line(line: str):
             return ("error", str(obj.get("result") or obj.get("subtype") or "Claude returned an error"))
         meta = {"cost": obj.get("total_cost_usd"), "ms": obj.get("duration_ms")}
         return ("final", obj.get("result") or "", meta)
+    if t == "system" and obj.get("subtype") == "api_retry":   # a request failed; Claude tries again by itself
+        status = obj.get("error_status")
+        return ("retry", status if isinstance(status, int) else None)
     return None
+
+
+# --------------------------------------------------------------------------- when Claude can't answer
+def retry_text(status: int | None) -> str:
+    """What's holding Claude up while it keeps trying (the status line)."""
+    if status is None:
+        return "Can't reach Claude, trying again"
+    if status == 429:
+        return "Claude is limiting requests, trying again"
+    if status >= 500:
+        return "Claude is busy, trying again"
+    return f"Claude's service answered with error {status}, trying again"
+
+
+FAILURES = (  # (pattern in the message, verdict line, what to do about it, does Setup help?)
+    (r"CLI not found|couldn't start claude", "CLAUDE CODE NOT FOUND",
+     "Install Claude Code and sign in, or show VISR where it is in Setup.", True),
+    (r"not logged in|/login\b|oauth|authentication|invalid api key|\b401\b", "NOT SIGNED IN TO CLAUDE",
+     "Open a terminal, run claude, sign in, then try again.", True),
+    (r"(usage|session|weekly|hour|opus|sonnet|your) limit|limit reached|credit balance", "CLAUDE LIMIT REACHED",
+     "Your Claude plan's limit covers VISR's checks too. Try again after it resets.", False),
+    (r"can't reach claude|connection error|unable to connect|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|fetch failed",
+     "CAN'T REACH CLAUDE", "Check your internet connection, then try again.", False),
+    (r"overloaded|claude is (busy|limiting)|rate.?limit|\b(429|5\d\d)\b", "CLAUDE IS BUSY",
+     "This is on Claude's side and usually passes. Try again in a minute.", False),
+    (r"no answer within", "NO ANSWER IN TIME", "Try again. If it keeps happening, pick a faster model in Setup.", True),
+)
+
+
+def explain_failure(message: str) -> tuple[str, str, bool]:
+    """An error from a Claude run -> (verdict line, what to do, offer Setup?)."""
+    for pattern, title, advice, setup in FAILURES:
+        if re.search(pattern, message, re.IGNORECASE):
+            return title, advice, setup
+    return "SOMETHING WENT WRONG", "Try again. If it keeps happening, visr.log has the details.", False
 
 
 # --------------------------------------------------------------------------- answer formatting

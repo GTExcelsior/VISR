@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 ENTRY_RE = re.compile(r'^\t\["(Metadata/[^"]+)"\] = \{\n(.*?)^\t\},?$', re.S | re.M)
-SKILL_RE = re.compile(r'^skills\["([^"]+)"\] = \{\n(.*?)^\}$', re.S | re.M)
+SKILL_RE = re.compile(r'^skills\["([^"]+)"\] = \{\n(.*?)^\}', re.S | re.M)  # the last one in a file ends "}end"
 
 
 def _str(block: str, key: str, indent: str = "\t\t") -> str | None:
@@ -86,13 +86,18 @@ def parse_skills(skills_dir: Path) -> dict[str, dict]:
 
 
 def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
+    """Gems by name. Where several share one, it's the version you can cut, or else the first that isn't
+    a triggered one (what a unique grants); "by_skill" has what differs in the others, by PoB skill id."""
     src = gems_lua.read_text(encoding="utf-8")
-    gems: dict[str, dict] = {}
+    found: dict[str, list[tuple[str, dict]]] = {}
     for _gid, block in ENTRY_RE.findall(src):
         name = _str(block, "name")
         if not name:
             continue
-        effect = skills.get(_str(block, "grantedEffectId") or "", {})
+        skill_id = _str(block, "grantedEffectId") or ""
+        if skill_id not in skills:
+            print(f"no skill data for {name} ({skill_id})")
+        effect = skills.get(skill_id, {})
         gem_type = _str(block, "gemType") or ""
         support = gem_type == "Support" or effect.get("support", False)
         entry = {
@@ -121,11 +126,13 @@ def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
             weapons = _str(block, "weaponRequirements")
             if weapons:
                 entry["weapons"] = weapons
-        prev = gems.get(name)
-        if prev and not support:  # variants of the same skill (e.g. Dagger Stab): merge types
-            prev["types"] = sorted(set(prev.get("types", [])) | set(entry.get("types", [])))
-            continue
-        gems[name] = entry
+        found.setdefault(name, []).append((skill_id, entry))
+    gems: dict[str, dict] = {}
+    for name, entries in found.items():
+        main_id, main = max(entries, key=lambda e: (e[1]["tier"], "Trigger" not in e[1]["tags"].split(", ")))
+        others = {sid: {k: v for k, v in e.items() if main.get(k) != v} for sid, e in entries if sid != main_id}
+        others = {sid: diff for sid, diff in others.items() if diff}
+        gems[name] = dict(main, by_skill=others) if others else main
     return gems
 
 
@@ -175,13 +182,14 @@ BASE_RE = re.compile(r'^itemBases\["([^"]+)"\] = \{\n(.*?)^\}', re.S | re.M)
 
 
 def parse_bases(bases_dir: Path) -> dict[str, dict]:
-    """Base items by name. Where two bases share a name (league variants), the first wins."""
-    out: dict[str, dict] = {}
+    """Base items by name. Where several share one, it's PoB's default (lowest level, unique-only bases
+    last) and "same_name" has the others; these have an "id", which PoB saves with the item."""
+    found: dict[str, list[tuple[tuple, dict]]] = {}
     for f in sorted(bases_dir.glob("*.lua")):
-        for _gid, b in BASE_RE.findall(f.read_text(encoding="utf-8")):
+        for gid, b in BASE_RE.findall(f.read_text(encoding="utf-8")):
             name = _str(b, "name", "\t")
             typ = _str(b, "type", "\t")
-            if not name or not typ or name in out:
+            if not name or not typ:
                 continue
             tags = re.search(r"^\ttags = \{([^}]*)\}", b, re.M)
             tag_list = re.findall(r"(\w+) = true", tags.group(1)) if tags else []
@@ -202,7 +210,16 @@ def parse_bases(bases_dir: Path) -> dict[str, dict]:
             imp = re.search(r'^\timplicit = "((?:[^"\\]|\\.)*)"', b, re.M)
             if imp:
                 e["implicit"] = imp.group(1).replace("\\n", "; ")
-            out[name] = e
+            order = (_bool(b, "hidden"), e.get("req_level", 1), gid)
+            found.setdefault(name, []).append((order, e))
+    out: dict[str, dict] = {}
+    for name, entries in found.items():
+        if len(entries) > 1:
+            entries.sort(key=lambda x: x[0])
+            for (_hidden, _level, gid), e in entries:
+                e["id"] = gid.rsplit("/", 1)[-1]
+            entries[0][1]["same_name"] = [e for _order, e in entries[1:]]
+        out[name] = entries[0][1]
     return out
 
 
@@ -245,6 +262,7 @@ def parse_runes(runes_lua: Path) -> list[dict]:
 
 
 TREE_NODE_RE = re.compile(r"^\t\t\[(\d+)\]=\{\n(.*?)^\t\t\},?$", re.S | re.M)
+SWITCH_RE = re.compile(r'^\t\t\t\t(?:\[")?([A-Za-z][\w ]*)(?:"\])?=\{\n(.*?)^\t\t\t\t\}', re.S | re.M)
 
 
 def _stat_lines(block: str) -> list[str]:
@@ -260,8 +278,9 @@ def latest_tree_dir(tree_root: Path) -> Path | None:
 
 
 def parse_tree(tree_lua: Path) -> dict:
-    """Passive tree nodes: id -> [name, kind, stats, ascendancy]. kind: keystone / notable /
-    jewel / attribute / small."""
+    """Passive tree nodes: id -> [name, kind, stats, ascendancy, options]. kind: keystone / notable /
+    jewel / attribute / small. options, where a node has them: effect id, or the class or ascendancy
+    that gets another node there -> [name, stats]."""
     src = tree_lua.read_text(encoding="utf-8")
     a, b = src.index("\n\tnodes={"), src.find("\n\tspriteCoords={")
     nodes = {}
@@ -278,6 +297,12 @@ def parse_tree(tree_lua: Path) -> dict:
                 ost = re.search(r"stats=\{\n(.*?)^\t+\}", ob, re.S | re.M)
                 if eid:
                     options[eid.group(1)] = [oname.group(1) if oname else "", _stat_lines(ost.group(1)) if ost else []]
+            for who, ob in SWITCH_RE.findall(opt_m.group(1)) if "isSwitchable=true" in body else ():
+                oname = re.search(r'name="((?:[^"\\]|\\.)*)"', ob)
+                ost = re.search(r"stats=\{\n(.*?)^\t+\}", ob, re.S | re.M)
+                other = [oname.group(1) if oname else name.group(1), _stat_lines(ost.group(1)) if ost else stats]
+                if other != [name.group(1), stats]:  # some only get another icon
+                    options[who] = other
         asc = re.search(r'^\t\t\tascendancyName="([^"]*)"', body, re.M)
         kind = ("keystone" if "isKeystone=true" in body else "notable" if "isNotable=true" in body
                 else "jewel" if "isJewelSocket=true" in body else "attribute" if "isAttribute=true" in body
@@ -290,26 +315,29 @@ def parse_tree(tree_lua: Path) -> dict:
     return nodes
 
 
-# Where each quest reward node on the passive tree is earned: act, label, area, area level, and its name
-# in PoB2 before 0.27, which kept rewards in Configuration (old saves still have those settings). The
-# tree itself doesn't say. From PoB2's former Data/QuestRewards.lua.
+# Where each quest reward node on the passive tree is earned in 1.0: act, area, area level (names, acts and
+# levels as in PoB2's Data/WorldAreas.lua; the tree itself doesn't say), what gives it, and the setting it
+# had in PoB2 before 0.27, which kept rewards in Configuration (old saves still have those).
 QUEST_AREAS = {
-    "CroneDropUsed": (1, "Act 1", "Clearfell", 2, "Beira"),
-    "SpiritDraught1Used": (1, "Act 1", "Freythorn", 11, "King In The Mists"),
-    "ManorGargoyleUsed": (1, "Act 1", "Ogham Manor", 15, "Candlemass"),
-    "Medallion": (2, "Act 2", "Valley of the Titans", 26, "Medallion"),
-    "KinarhaShrineActivated": (2, "Act 2", "Spires of Deshar", 30, "Sisters of Garukhan Shrine"),
-    "SpiritDraught2Used": (3, "Act 3", "Azak Bog", 36, "Ignagduk"),
-    "SnakeLadyPotion": (3, "Act 3", "Venom Crypts", 35, "Venom Draught"),
-    "SoulCoreConsumableUsed": (3, "Act 3", "Jiquani's Machinarium", 37, "Blackjaw"),
-    "NavaliCorpseActivated": (4, "Act 4", "Eye of Hinekora", 51, "Silent Hall"),
-    "Act4Totem": (4, "Act 4", "Eye of Hinekora", 51, "Tribal Medicine"),
-    "Tattoo1": (4, "Act 4", "Halls Of The Dead", 52, "Tawhoa's Test"),
-    "Tattoo2": (4, "Act 4", "Halls Of The Dead", 52, "Tasalio's Test"),
-    "Tattoo3": (4, "Act 4", "Halls Of The Dead", 52, "Ngamahu's Test"),
-    "JusticeScaleActive": (4, "Act 4", "Abandoned Prison", 51, "Goddess of Justice"),
-    "WaterWheelVial-TitansHeadUsed": (5, "Interlude 2", "Khari Crossing", 61, "Molten Shrine"),
-    "GemcrustSkullUsed": (5, "Interlude 3", "Kriar Village", 61, "Lythara"),
+    "CroneDropUsed": (1, "Clearfell", 2, "Beira", "Act 1ClearfellBeira"),
+    "SpiritDraught1Used": (1, "Freythorn", 11, "King In The Mists", "Act 1FreythornKing In The Mists"),
+    "ManorGargoyleUsed": (1, "Ogham Manor", 15, "Candlemass", "Act 1Ogham ManorCandlemass"),
+    "Medallion": (2, "Valley of the Titans", 21, "Medallion", "Act 2Valley of the TitansMedallion"),
+    "KinarhaShrineActivated": (2, "The Spires of Deshar", 30, "Sisters of Garukhan Shrine",
+                               "Act 2Spires of DesharSisters of Garukhan Shrine"),
+    "SpiritDraught2Used": (3, "The Azak Bog", 40, "Ignagduk", "Act 3Azak BogIgnagduk"),
+    "SnakeLadyPotion": (3, "The Venom Crypts", 35, "Venom Draught", "Act 3Venom CryptsVenom Draught"),
+    "SoulCoreConsumableUsed": (3, "Jiquani's Machinarium", 37, "Blackjaw", "Act 3Jiquani's MachinariumBlackjaw"),
+    "NavaliCorpseActivated": (4, "Eye of Hinekora", 46, "Silent Hall", "Act 4Eye of HinekoraSilent Hall"),
+    "Act4Totem": (4, "Eye of Hinekora", 46, "Tribal Medicine", "Act 4Eye of HinekoraTribal Medicine"),
+    "Tattoo1": (4, "Halls of the Dead", 47, "Tawhoa's Test", "Act 4Halls Of The DeadTawhoa's Test"),
+    "Tattoo2": (4, "Halls of the Dead", 47, "Tasalio's Test", "Act 4Halls Of The DeadTasalio's Test"),
+    "Tattoo3": (4, "Halls of the Dead", 47, "Ngamahu's Test", "Act 4Halls Of The DeadNgamahu's Test"),
+    "JusticeScaleActive": (4, "Abandoned Prison", 46, "Goddess of Justice", "Act 4Abandoned PrisonGoddess of Justice"),
+    # in the interludes until 1.0 replaced them with Acts 5 and 6
+    "WaterWheelVial-TitansHeadUsed": (5, "The Cisterns", 55, "Mysterious Vial",
+                                      "Interlude 2Khari CrossingMolten Shrine"),
+    "GemcrustSkullUsed": (5, "Blighted Crypt", 58, "Heart of the Blight", "Interlude 3Kriar VillageLythara"),
 }
 
 
@@ -325,11 +353,11 @@ def parse_quests(tree_lua: Path, nodes: dict) -> list[dict]:
         if not where:
             print(f"quest reward left out, area unknown: {nodes[nid][0]} ({'; '.join(nodes[nid][2])})")
             continue
-        act, label, area, level, info = where
+        act, area, level, info, old_key = where
         options = ["; ".join(o[1]) for o in nodes[nid][4].values()] if len(nodes[nid]) > 4 else None
-        quests.append({"act": act, "label": label, "area": area, "info": info,
+        quests.append({"act": act, "label": f"Act {act}", "area": area, "info": info,
                        "stat": "; ".join(nodes[nid][2]) or None, "options": options, "area_level": level,
-                       "node": nid, "key": f"quest{label}{area}{info}"})
+                       "node": nid, "key": "quest" + old_key})
     return sorted(quests, key=lambda q: (q["act"], q["area_level"], q["key"]))
 
 

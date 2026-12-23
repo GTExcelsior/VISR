@@ -38,6 +38,7 @@ sequenceDiagram
    | Path of Building calculation | PoB's engine |
    | Market value | optional price feed |
    | What crafting options cost now | optional price feed: orbs, omens, this item's essences/runes, the slot's bones and reforging materials |
+   | What this build wants from gear | `builds_rules.md`: the one section that fits your ascendancy and skills, if there is one |
    | Game knowledge | `playbook_rules.md` (researched 1.0 benchmarks, crafting routes, economy notes) |
    | Item to evaluate | the item text |
 
@@ -45,7 +46,7 @@ sequenceDiagram
    - for each equipped item, what PoB says it adds (`visr_gear_report` in `visr_pob.lua`: the build vs that slot holding a plain copy of the base),
    - its mod tiers (`plain_mod_tiers`): PoB2 0.27 saves name each mod; for plain lines from older saves, the mod whose roll ranges hold the values,
    - better bases, and the skills list,
-   - orb prices and the playbook.
+   - orb prices, the notes for your build and the playbook.
 
 4. **Claude.** VISR runs the Claude Code CLI headless (`claude -p`) with the matching rules file as the system prompt, no tools, and streaming JSON output. The rules files are `rules.md` for checks, `crafting_rules.md` for F3 and `gem_rules.md` for gems.
 5. **HUD.** The answer streams in. VISR colours lines by their first character (`+`, `-`, `~`, `>`, or numbered steps), and the verdict line sets the banner colour.
@@ -110,6 +111,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_gems.py` | Gem detection and advice inputs: support fitting by skill types, capacity per colour, notes-only skills |
 | `visr_tree.py` | Passive tree summary from the PoB save |
 | `visr_swaps.py` | "I equipped this": gear marked as worn since the last PoB save |
+| `visr_builds.py`, `builds_rules.md` | What popular 1.0 builds want from their gear, with dates and sources, and picking the one that fits your save |
 | `visr_setup.py` | The Setup window and build-profile creation |
 | `visr_update.py` | Checking GitHub for a new release, downloading and verifying it, going back a version |
 | `visr_pob_engine.py`, `visr_lua.py`, `visr_luapatch.py`, `pob_headless/` | PoB's calculation engine |

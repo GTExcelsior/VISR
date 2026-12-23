@@ -17,7 +17,7 @@ Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude a
 | Earlier steps of a crafting session, or earlier follow-ups | VISR's memory of this session |
 | Items you marked with **I equipped this** | `swaps.json` |
 | Market prices for uniques and currency | The price list VISR downloads, if you turned prices on |
-| VISR's instructions to Claude | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `playbook_rules.md` |
+| VISR's instructions to Claude | `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `playbook_rules.md`, `builds_rules.md` |
 
 **Create build profile** sends the guide links and notes you typed into Setup, plus the skill list from your PoB save.
 

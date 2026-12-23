@@ -103,7 +103,7 @@ def clear(path: Path | None = None) -> None:
 def _base(text: str | None, data: dict | None) -> dict:
     it = items.items_data(data)
     name = items.find_base(core.parse_item_header(text), it) if it and text else None
-    return dict(it["bases"][name], rarity=core.parse_item_header(text)["rarity"].lower()) if name else {}
+    return dict(items.resolve_base(name, text, it), rarity=core.parse_item_header(text)["rarity"].lower()) if name else {}
 
 
 def off_hand_fits(main: dict, off: dict, passives: set[str]) -> bool:

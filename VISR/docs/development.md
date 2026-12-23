@@ -60,7 +60,7 @@ These are design constraints, not style preferences. Please keep them.
 ```sh
 python tools/build_pob_data.py <PoB2 checkout> pob_data.json
 ```
-It reads PoB2's gem, skill, quest-reward, mod, base, essence, rune, flask/charm/jewel, corrupted and desecrated mod tables, and the passive tree. The script fails if a section is missing, so a partial checkout can't replace good data. CI rebuilds it from PoB2's dev branch on every build, and weekly.
+It reads PoB2's gem, skill, quest-reward, mod, base, essence, rune, flask/charm/jewel, corrupted and desecrated mod tables, and the passive tree. Bases and skills that share a name are kept together under it (`same_name`, `by_skill`), and passives list what they turn into for a class or ascendancy. The script fails if a section is missing, so a partial checkout can't replace good data. CI rebuilds it from PoB2's dev branch on every build, and weekly.
 
 Mod weights go in afterwards, under `weights` in the same file (so every VISR build ships and accepts them):
 ```sh
@@ -141,5 +141,6 @@ The User-Agent poe.ninja sees includes `github.com/<repository owner>` as a cont
 ## Changing Claude's behaviour
 - **Answer format and judgement:** the rules files (`rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md`).
 - **Game knowledge:** `playbook_rules.md`. Keep it short (a test caps it at 800 words) and list a source for anything added. Re-check it against patch notes each league. `test_plan.py` compares the crafting materials VISR prices with PoB2's currency list, so a renamed one fails the build (rename it in `SLOT_MATERIALS` and the rules files). A new file read through `_resource()` must also be added to `tools/build_linux.sh`, the workflow's Windows build and `VISR.spec`; a test checks this. Keep the output format lines intact: the HUD parses `VERDICT:` / `PLAN:` and the `+ - ~ >` prefixes.
+- **Build notes:** `builds_rules.md`, one section per popular build. `visr_builds.py` sends a section only when both the ascendancy and a skill in the PoB save match its `Applies:` line, so nobody gets another build's advice. Each section needs a source and an `As of:` date (Claude is told when it is over 60 days old), and `test_builds.py` checks every ascendancy and skill name against PoB2's data. Re-check them after a balance patch.
 - **What Claude knows:** the prompt sections built in `visr_core.py`, `visr_items.py`, `visr_gems.py`, `visr_tree.py` and `visr_pob_engine.py`. Add facts there rather than instructions in the rules.
 - `test_app_smoke.py` and `tests/e2e/fake_claude.py` show the stream format VISR expects from the CLI.
