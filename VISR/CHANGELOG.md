@@ -2,19 +2,19 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Next version
+## 1.0.3 (2026-12-23)
+- **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.
+- **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.
+- **Check again on the start screen.** After you fix something in Path of Building, click it and the notices that no longer apply go away. A new save is also noticed by itself within about 30 seconds, and clicking the **V I S R** title brings the start screen back.
+- **Setup fits on low screens.** On a screen under about 950 pixels high, its lower part and the **Save and close** button could end up out of reach. The boxes now scroll and the button is always visible.
+- **Setup makes it clear where to paste your build.** The paste box has a label and an outline, and the second box, which only shows Claude's finished profile, stays hidden until there is one.
+- **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
+- **The old-save notice no longer claims hours played.** "You've played about 20 h" was really the clock time since your save, breaks included. It now says how old the save is.
 - **`visr.log` no longer shows your user name.** Your own folder is written as `~` in file paths, so the log is safer to send when you ask for help.
 - **The first start from source shows what it's doing.** A small window says that VISR is installing its packages, where before nothing happened for up to a minute. Starting VISR again in the meantime waits for that install; it used to run a second one at the same time.
 - **Linux:** `start.sh` repairs its private Python environment when setting it up was cut off, or when a system upgrade replaced Python. Before, you had to delete `.venv` yourself.
-- **Windows:** clicking VISR's window no longer takes the keyboard away from the game, and the window stays out of Alt+Tab. VISR always meant to do this, but its see-through effect switched it off. Typing a follow-up question still works. Opening VISR while you play, for example after an update, leaves the keyboard with the game too.
 - **The window really opens fully on screen.** On Windows its right edge was still cut off for about half a second at every start, and wide letters in the line at the bottom could push the ✕ button off the screen.
 - **Linux:** on a desktop without a system tray, `visr.log` has one plain line about it instead of two long error reports at every start.
-- **Setup shows what Path of Building is really doing.** Its row changes from *Starting* to *Ready* by itself. If you install Path of Building while VISR is running, **Save and close** now starts using it; before, you had to restart VISR.
-- **Setup makes it clear where to paste your build.** The paste box has a label and an outline, and the second box, which only shows Claude's finished profile, stays hidden until there is one.
-- **Check again on the start screen.** After you fix something in Path of Building, click it and the notices that no longer apply go away. A new save is also noticed by itself within about 30 seconds, and clicking the **V I S R** title brings the start screen back.
-- **The old-save notice no longer claims hours played.** "You've played about 20 h" was really the clock time since your save, breaks included. It now says how old the save is.
-- **Setup fits on low screens.** On a screen under about 950 pixels high, its lower part and the **Save and close** button could end up out of reach. The boxes now scroll and the button is always visible.
-- **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default) and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version or any other setup. The start screen shows how old they are, and Claude is told when they're too old to trust. If you already use your own `prices_url`, it keeps working; it now also refreshes while you play, not only when you press F2 or F3.
 
 ## 1.0.2 (2026-12-22)
 - **The first start from source works on a clean computer.**
