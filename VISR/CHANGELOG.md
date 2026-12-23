@@ -3,7 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
-- **F2 works right after you close Setup.** The keyboard stayed with VISR's own window, so F2 did nothing until you clicked the game. It now goes back to the window you came from.
+- **F2 works right after you close Setup.** The keyboard stayed with VISR's own window, so F2 did nothing until you clicked the game. It now goes back to the window you came from. If you press F2 while you're in Setup or the follow-up box, VISR tells you to click the game first.
 - **Long answers stay on the screen.** When the follow-up box appeared under a long answer, the bottom of the window could end up below a low screen.
 - **Char opens your build notes on a fresh Windows.** Without a program for `.md` files, Windows asked which app to use. VISR now uses Notepad then.
 - **Setup is easier to use on a small screen.** The mouse wheel no longer gets stuck over the notes box, messages under **5. Your build** aren't cut off, a new profile shows from its start, and Setup opens in the same place every time, next to VISR's window.

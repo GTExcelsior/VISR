@@ -4,7 +4,8 @@
 
 Starts a fake PoE2 window and VISR (from source, or the built binary), focuses the game,
 presses F2 like a player, and checks that VISR copied the item, asked "Claude" (a stub that
-records the prompt) and saved the answer. Also checks F4 hide/show. Exit code 0 = pass.
+records the prompt) and saved the answer. Also checks F4 hide/show, and that the game has the
+keyboard again after Setup closes. Exit code 0 = pass.
 """
 import json
 import os
@@ -37,6 +38,39 @@ def window_id(name):
     r = sh("xdotool", "search", "--name", f"^{name}$")
     ids = r.stdout.split()
     return ids[0] if ids else None
+
+
+def in_front() -> str:
+    return sh("xdotool", "getactivewindow", "getwindowname").stdout.strip()
+
+
+def setup_button():
+    """The middle of Setup, the fourth label from the right in the title bar (after the close, hide
+    and Clear buttons), found from the windows inside VISR's own."""
+    from Xlib import X, display, error
+    d = display.Display()
+    try:
+        for wid in sh("xdotool", "search", "--name", "^VISR$").stdout.split():
+            top = d.create_resource_object("window", int(wid))
+            try:
+                if top.get_attributes().map_state != X.IsViewable:
+                    continue
+                at, found, todo = top.translate_coords(d.screen().root, 0, 0), [], list(top.query_tree().children)
+                left, up = -at.x, -at.y
+                while todo:
+                    w = todo.pop()
+                    g, t = w.get_geometry(), w.translate_coords(d.screen().root, 0, 0)
+                    x, y = -t.x, -t.y
+                    todo += w.query_tree().children
+                    if y - up < 20 and g.width < 100 and 8 < g.height < 50 and x > left:
+                        found.append((x + g.width, x + g.width // 2, y + g.height // 2))
+                if len(found) > 3:
+                    return sorted(set(found), reverse=True)[3][1:]
+            except error.XError:
+                continue  # it closed in the meantime
+    finally:
+        d.close()
+    return None
 
 
 def main() -> int:
@@ -98,6 +132,20 @@ def main() -> int:
         sh("xdotool", "key", "F4")
         check(wait_for(lambda: (work / "visr.log").read_text().count("after toggle: visible=True") >= 1, 5),
               "F4 shows it again")
+        sh("xdotool", "windowactivate", "--sync", gid)
+        spot = wait_for(setup_button, 5)
+        check(spot, "the Setup button is there")
+        if spot:
+            sh("xdotool", "mousemove", str(spot[0]), str(spot[1]), "click", "1")
+            check(wait_for(lambda: in_front() == "VISR setup", 5), "the Setup button opens Setup")
+            time.sleep(0.5)
+            sh("xdotool", "key", "alt+F4")  # the window manager's own way to close it
+            check(wait_for(lambda: not window_id("VISR setup"), 5), "Setup closes")
+            check(wait_for(lambda: in_front() == "Path of Exile 2", 3), "after Setup the game has the keyboard again")
+            n = len(claude_log.read_text().splitlines())
+            time.sleep(0.5)
+            sh("xdotool", "key", "F2")
+            check(wait_for(lambda: len(claude_log.read_text().splitlines()) > n, 10), "and F2 works right away")
         # F2 with something else focused must be ignored (hotkeys only act in the game)
         sh("xdotool", "key", "--window", "root", "F2")
     finally:
