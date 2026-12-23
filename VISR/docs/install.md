@@ -127,7 +127,7 @@ VISR can get an update for you, or you can add the file yourself. It works the s
 
 **Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version or new game data is out, and still downloads nothing until you click.
 
-**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. It then appears as a link on VISR's welcome screen.
+**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. It then appears as a link on the start screen (click **VISR** at the top to get there).
 
 **Going back:** **Updates > Go back to the previous version** restarts VISR as the version you had before. The current one is kept, so you can switch back the same way.
 
