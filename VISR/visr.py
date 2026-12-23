@@ -24,6 +24,7 @@ from tkinter import messagebox, simpledialog
 import visr_bootstrap
 import visr_builds as builds
 import visr_core as core
+import visr_craft as craft
 import visr_gems as gems
 import visr_items as items
 import visr_tree as tree_mod
@@ -824,6 +825,8 @@ class App:
                 costs = self._craft_cost_lines("\n".join(facts) + "\n" + item_text, omens=mode != "check")
                 if costs:
                     extra += [""] + costs
+                    if mode != "check":
+                        extra += self._route_lines(item_text, data, pob)
             for sec in (builds.build_section(pob), core.playbook_section()):
                 if sec:
                     extra += [""] + sec
@@ -963,6 +966,17 @@ class App:
         except Exception as exc:  # noqa: BLE001 - prices are a nicety
             log.warning("crafting prices: %s", exc)
             return []
+
+    def _route_lines(self, item_text: str, data: dict | None, pob: dict | None) -> list[str]:
+        """The crafting routes VISR worked out for this item, for Claude to choose from."""
+        t0 = time.time()
+        try:
+            lines = craft.routes_section(item_text, data, pob, core.load_price_feed(), craft.budget(self.cfg))
+        except Exception:  # noqa: BLE001 - the plan still works without them
+            log.exception("crafting routes failed")
+            return []
+        log.info("crafting routes worked out in %.1fs", time.time() - t0)
+        return [""] + lines if lines else []
 
     def _load_pob_raw(self) -> dict | None:
         path = core.find_pob_build(self.cfg)
