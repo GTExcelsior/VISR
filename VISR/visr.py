@@ -1109,8 +1109,12 @@ class App:
 
     @staticmethod
     def _on_click(box: tk.Text, tag: str, action) -> None:
-        """When the button comes up: a new page under a button that's still down would get text selected in it."""
-        box.tag_bind(tag, "<ButtonRelease-1>", lambda _e: action())
+        """When the button comes up: a new page under a button that's still down would get text selected in it.
+        Letting go somewhere else cancels the click, as in other programs."""
+        def released(event) -> None:
+            if tag in box.tag_names(f"@{event.x},{event.y}"):
+                action()
+        box.tag_bind(tag, "<ButtonRelease-1>", released)
 
     @staticmethod
     def _clickable(box: tk.Text, tag: str, action) -> None:

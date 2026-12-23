@@ -1631,3 +1631,25 @@ def test_a_click_that_changes_the_page_selects_nothing(app):
     app.root.update()
     assert done == [1] and not app.text.tag_ranges("sel")
     app.go_home()
+
+
+def test_letting_go_beside_a_link_cancels_the_click(app):
+    done = []
+    app.open_page("Page", "one")
+    app._show_choices([("first line", lambda: done.append(1)), ("second line", lambda: done.append(2))])
+    _settle(app)
+
+    def drag(start, end):
+        x, y, _w, _h = app.text.bbox(start)
+        x2, y2, _w, _h = app.text.bbox(end)
+        app.text.event_generate("<Motion>", x=x, y=y)
+        app.text.event_generate("<Button-1>", x=x, y=y)
+        app.text.event_generate("<B1-Motion>", x=x2, y=y2)
+        app.text.event_generate("<ButtonRelease-1>", x=x2, y=y2)
+        app.root.update()
+    first, second = (app.text.search(t, "1.0", "end") for t in ("first line", "second line"))
+    drag(first, second)
+    assert done == []
+    drag(first, f"{first} + 3 chars")                            # a small slip on the same link is still a click
+    assert done == [1]
+    app.go_home()
