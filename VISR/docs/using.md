@@ -3,6 +3,7 @@
 - [Checking an item (F2)](#checking-an-item-f2)
 - [Reading an answer](#reading-an-answer)
 - [What next?](#what-next)
+- [Check-up](#check-up)
 - [Crafting (F3)](#crafting-f3)
 - [Gems](#gems)
 - [Follow-up questions](#follow-up-questions)
@@ -77,6 +78,24 @@ For this, VISR gives Claude, on top of what it gets for an item check:
 - **Stronger bases** you can already wear, and your skills and supports.
 
 Steps are ranked big gain on a real gap divided by cost (cheap / medium / expensive). Defence floors come first (uncapped resistances, life for your act), then requirements and sustain, then damage, then gems. Only things you can use now, or within a few levels, are suggested. Ask follow-ups under the answer ("what would it cost to fix cold res?").
+
+## Check-up
+
+**Next** compares you with your build guide. **Check-up** (next to it in the title bar, and in the tray menu) measures what your character can really do, with Path of Building's own engine on your latest save. It takes a few seconds and doesn't ask Claude anything.
+
+![The check-up page](images/hud-checkup.png)
+
+- **Why you die:** the biggest single hit you survive for each damage type, weakest first, next to one big hit from an ordinary enemy, a boss and (from area level 65) an endgame boss. Below it, what causes it: resistances under their maximum, little evasion, armour or block, low recovery, empty slots.
+- **Why your damage is low:** what each support gem really adds (the skill calculated without it), supports that add no damage, missed hits, running out of mana, and attributes or Spirit you're short of. Click **change** to look at another skill.
+- **Best fixes:** VISR tries hundreds of real changes and lists up to five that help most, for both survival and damage: a good (not perfect) mod in an open slot or instead of the weakest one, a better support gem, or a notable passive within 5 points. "or Belt, Gloves" means the same mod helps about as much there.
+- **Ask Claude which first** sends the measurements with your build notes to Claude, which picks an order and says how to do each step.
+
+Good to know:
+- It needs Path of Building 2 and a recent import. Items you marked with **I equipped this** count, but no other mods are tried on them until your next import.
+- Enemy hits are Path of Building's estimates for a standard enemy at your area's level. Real bosses have attacks that hit harder or softer.
+- The resistance penalty follows the act in your game log, whatever Path of Building is set to.
+- Mods with movement speed, Spirit or attributes are never offered for replacing. Uniques, corrupted items, flasks, charms and jewels are left alone.
+- A support that adds no damage may still do something useful, such as piercing.
 
 ## Crafting (F3)
 

@@ -1653,3 +1653,153 @@ def test_letting_go_beside_a_link_cancels_the_click(app):
     drag(first, f"{first} + 3 chars")                            # a small slip on the same link is still a click
     assert done == [1]
     app.go_home()
+
+
+def test_a_page_that_goes_on_below_says_so(app):
+    app.open_page("Notes", "")
+    app.set_body("short")
+    _settle(app)
+    keys = app.hint_lbl.cget("text")
+    assert "F2 check" in keys
+    app.set_body("\n".join(f"line {i}" for i in range(80)))
+    _settle(app)
+    assert "more below" in app.hint_lbl.cget("text")
+    app.hint_lbl.event_generate("<Button-1>")                  # the hint is a way to get there, too
+    _settle(app)
+    assert app.text.yview()[0] > 0
+    app.text.yview_moveto(1)
+    _settle(app)
+    assert app.hint_lbl.cget("text") == keys                   # the end is in sight
+    app.text.yview_moveto(0)
+    _settle(app)
+    app.clear()
+    _settle(app)
+    assert app.hint_lbl.cget("text") == keys
+    app.go_home()
+
+
+# --------------------------------------------------------------------------- the build check-up
+def _check(fixes=(), **stats):
+    cu = visr.checkup_mod
+    raw = {"vitals": {"dps": 1000.0, "ehp": 5000.0, "hits": {"Physical": 2500.0, "Fire": 700.0, "Cold": 9000.0, "Lightning": 9000.0, "Chaos": 1e9}},
+           "stats": {"Life": 2000, "LifeRegenRecovery": 100, "EvadeChance": 50, "FireResist": 20, "ColdResist": 75, "LightningResist": 75, **stats},
+           "enemy": {"level": 80, "normal": 501, "boss": 2003, "endgame": 4005}, "skill": "Lightning Arrow", "group": 1, "dps": 1000.0, "setup": "x",
+           "skills": [{"group": 1, "name": "Lightning Arrow", "dps": 1000.0}, {"group": 2, "name": "Lightning Rod", "dps": 300.0}],
+           "supports": [{"gem": 2, "name": "Rapid Attacks II", "without": 800.0}, {"gem": 3, "name": "Pierce II", "without": 1000.0}]}
+    return cu.Check(raw, cu.causes_of_death(raw), cu.damage_leaks(raw), list(fixes))
+
+
+@pytest.fixture
+def checkup(app, monkeypatch):
+    """The page with made-up measurements; asked: every check-up that was started."""
+    import types
+    cu, asked = visr.checkup_mod, []
+    fix = cu.Fix("craft", "Boots", "add +28% to Fire Resistance", [("fire hit survived", 0.41)], score=0.3, cost="open slot, about 1 in 29 per Exalted Orb", also=["Belt"])
+    monkeypatch.setattr(app, "engine", types.SimpleNamespace(state="ready", error=""), raising=False)
+    monkeypatch.setitem(app.cfg, "pob_engine", True)
+    monkeypatch.setattr(app, "_load_pob", lambda: core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml"))
+    monkeypatch.setattr(app, "_read_area", lambda: None)
+    monkeypatch.setattr(cu, "examine", lambda eng, pob, area, group: asked.append(group) or _check())
+    monkeypatch.setattr(cu, "find_fixes", lambda *a, **k: [fix])
+    app.prompts.clear()
+    app.working = app.viewing = False
+    yield asked
+    app.checkup, app.working = None, False
+    while not app.q.empty():  # check-ups the test started and didn't wait for
+        app.q.get_nowait()
+    app.hide_ask()
+
+
+def test_check_up_shows_findings_then_fixes(app, checkup):
+    app.start_checkup()
+    assert "measuring" in body(app)
+    n, check, searching, error = app.q.get_nowait()[1:]
+    app._on_checkup(n, check, searching, error)
+    first = body(app)
+    assert "trying changes" in first and "Boots" not in first and "Ask Claude" not in first
+    assert app.verdict_lbl.cget("text") == "A BOSS CAN KILL YOU IN ONE HIT"
+    app._on_checkup(*app.q.get_nowait()[1:])
+    text = body(app)
+    assert text.index("WHY YOU DIE") < text.index("WHY YOUR DAMAGE IS LOW") < text.index("BEST FIXES")
+    assert "Fire\t700\t\u2713\tkills you\tkills you" in text and "Chaos\tany" in text
+    assert "fire 20% (55 short)" in text and "Rapid Attacks II +25%" in text and "No damage from Pierce II" in text
+    assert "1. Boots (or Belt): add +28% to Fire Resistance" in text and "+41% fire hit survived \u00b7 open slot" in text
+    assert app.prompts == [] and not app.working  # Claude is only asked when you click
+
+
+def test_check_up_never_covers_what_you_opened_since(app, checkup):
+    app.start_checkup()
+    app.show_history()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    assert app.name_lbl.cget("text") == "History" and app.checkup["check"].fixes
+    app.start_checkup()
+    app.clear()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    assert app.compact
+    app.show_checkup()
+    assert "BEST FIXES" in body(app) and "Boots" in body(app)
+
+
+def test_an_older_check_up_is_ignored(app, checkup):
+    app.start_checkup()
+    old = app.q.get_nowait()
+    app.start_checkup(2)
+    app._handle(old)
+    assert "measuring" in body(app) and checkup == [None, 2]
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    assert app.checkup["group"] == 2
+
+
+def test_check_up_of_another_skill_and_asking_claude(app, checkup):
+    app.start_checkup()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    _click(app, "change")
+    assert app.name_lbl.cget("text") == "Which skill?" and "Lightning Rod, 300 a second" in body(app)
+    _click(app, "Lightning Rod")
+    assert checkup == [None, 2]
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    _click(app, "Ask Claude which first")
+    (mode, prompt), = app.prompts
+    assert mode == "checkup" and app.working
+    assert "## Check-up" in prompt and "add +28% to Fire Resistance -> +41% fire hit survived" in prompt
+    assert "Say which of the measured changes" in prompt and "Item to evaluate" not in prompt
+    app._finish("VERDICT: DO THIS FIRST\nFire kills you.\n1. Boots\n+ more", {})
+    assert app.ask_var.get() == "Ask a follow-up, then Enter"  # there's no item here
+    assert "checkup" in (app.history[0]["mode"], app.history[-1]["mode"])
+    _click(app, "Back to the check-up")
+    assert "WHY YOU DIE" in body(app) and app.name_lbl.cget("text") == "Check-up"
+    assert app.status_lbl.cget("text") == f"Measured at {app.checkup['at']}"  # not what the last answer left there
+    app.start_checkup()
+    assert checkup == [None, 2, 2]  # still the skill you picked
+    app.checkup["pob"]["mtime"] = -1
+    app.start_checkup()
+    assert checkup == [None, 2, 2, None]  # a newer save starts over
+
+
+def test_check_up_says_what_it_needs(app, checkup, monkeypatch):
+    monkeypatch.setattr(app.engine, "state", "starting")
+    app.start_checkup()
+    assert "still starting" in body(app) and checkup == []
+    monkeypatch.setattr(app.engine, "state", "failed")
+    monkeypatch.setattr(app.engine, "error", "not found")
+    app.start_checkup()
+    assert "isn't running: not found" in body(app)
+    monkeypatch.setattr(app, "_load_pob", lambda: None)
+    app.start_checkup()
+    assert "needs your character" in body(app) and app.q.empty()
+
+
+def test_a_failed_check_up_says_so(app, checkup, monkeypatch):
+    def broken(*_a):
+        raise RuntimeError("Path of Building calculation timed out")
+    monkeypatch.setattr(visr.checkup_mod, "examine", broken)
+    monkeypatch.setattr(visr.log, "exception", lambda *a: None)
+    app.start_checkup()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    assert "timed out" in body(app) and "Check again" in body(app)

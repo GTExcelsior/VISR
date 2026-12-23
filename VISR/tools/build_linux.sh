@@ -15,7 +15,7 @@ fi
 python -m pytest -q tests
 pyinstaller --noconfirm --clean --onefile --windowed --name VISR \
   --add-data "rules.md:." --add-data "crafting_rules.md:." --add-data "gem_rules.md:." \
-  --add-data "profile_rules.md:." --add-data "plan_rules.md:." --add-data "playbook_rules.md:." --add-data "builds_rules.md:." --add-data "pob_data.json:." --add-data "build_info.json:." \
+  --add-data "profile_rules.md:." --add-data "plan_rules.md:." --add-data "checkup_rules.md:." --add-data "playbook_rules.md:." --add-data "builds_rules.md:." --add-data "pob_data.json:." --add-data "build_info.json:." \
   --add-data "character.example.md:." --add-data "assets/visr.ico:assets" \
   --hidden-import pynput.keyboard._xorg --hidden-import pynput.mouse._xorg \
   --hidden-import pystray._xorg --hidden-import Xlib.ext.shape --hidden-import Xlib.ext.xtest \

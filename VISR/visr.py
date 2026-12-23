@@ -8,6 +8,7 @@ Hotkeys only act while the Path of Exile 2 window is focused.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 import queue
@@ -23,6 +24,7 @@ from tkinter import messagebox, simpledialog
 
 import visr_bootstrap
 import visr_builds as builds
+import visr_checkup as checkup_mod
 import visr_core as core
 import visr_craft as craft
 import visr_craft_plan as craft_plan
@@ -71,6 +73,7 @@ PLAN_COLOURS = {"head": GOLD, "text": TEXT, "dim": DIM, "goal": TEXT, "link": DI
                 "bad": "#de6f5f", "steps": DIM}
 LINE_COLOURS = {"pro": "#86c565", "con": "#de6f5f", "act": GOLD, "odds": "#7fb2d9", "q": DIM}
 SERIF_CANDIDATES = ("Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", "Georgia")
+CHECKUP_LINES = 40      # the check-up may be longer than an answer (max_body_lines), if the screen has room
 PRICES_WAIT_S = 1.5     # how long an answer waits for prices that are still downloading
 PRICES_RETRY_S = 300    # after a failed price download
 SANS_CANDIDATES = ("Segoe UI", "Calibri", "Arial")
@@ -113,6 +116,8 @@ class App:
         self.mode = "check"
         self.followup_q: str | None = None
         self.craft: dict | None = None  # the current crafting session (F3)
+        self.checkup: dict | None = None  # the last check-up: {pob, area, group, check, searching}
+        self.check_n = self.check_page = 0  # its number, and the page it's shown on
         self.plan_n = 0  # the newest crafting calculation; older ones are ignored
         self.tray = None
         self.setup_win = None
@@ -227,7 +232,8 @@ class App:
         for key, text, cmd in (("quit", "✕", self.quit), ("hide", "–", self.hide),
                                ("clear", "Clear", self.clear), ("setup", "Setup", self.open_setup),
                                ("char", "Char", self.open_character), ("gear", "Gear", self.show_gear),
-                               ("hist", "History", self.show_history), ("next", "Next", self.start_plan)):
+                               ("hist", "History", self.show_history), ("next", "Next", self.start_plan),
+                               ("checkup", "Check-up", self.start_checkup)):
             b = tk.Label(tb, text=text, bg=TITLE_BG, fg=DIM, font=(self.serif, 9), cursor="hand2")
             b.pack(side="right", padx=6)
             b.bind("<Button-1>", lambda _e, c=cmd: c())
@@ -258,6 +264,8 @@ class App:
                 f"{self.cfg['hotkey_toggle'].upper()} hide")
         self.hint_lbl = tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=self.status_font)
         self.hint_lbl.pack(side="right", padx=8)
+        self._hint, self._hint_width = hint, self.hint_lbl.winfo_reqwidth()
+        self.hint_lbl.bind("<Button-1>", lambda _e: self._more_below and self.text.yview_scroll(1, "pages"))
 
         body_font = tkfont.Font(family=self.sans, size=10)
         chars = max(30, int((self.width - 30) / max(1, body_font.measure("0"))))
@@ -265,6 +273,8 @@ class App:
                             highlightthickness=0, padx=12, pady=6, width=chars, height=4,
                             cursor="arrow", spacing1=1, spacing3=3)
         self.text.pack(fill="both", expand=True)
+        self._more_below = False
+        self.text.configure(yscrollcommand=lambda _first, last: self._show_more(float(last) < 0.999))
 
         # crafting panel: goals, budget and routes (shown above the answer during a crafting session)
         self.plan_box = tk.Text(frame, bg=VERDICT_BG, fg=TEXT, font=tkfont.Font(family=self.sans, size=9), wrap="word",
@@ -283,7 +293,7 @@ class App:
                             insertbackground=GOLD, relief="flat", font=(self.sans, 9),
                             highlightthickness=1, highlightbackground=BORDER_OUT, highlightcolor=BORDER_IN)
         self.ask.pack(fill="x", padx=10, pady=(2, 8), ipady=4)
-        self._ask_placeholder = "Ask a follow-up about this item, then Enter"
+        self._ask_placeholder = ""
         self.ask_var.set(self._ask_placeholder)
         self.focus_prev = 0
         self.ask.bind("<Button-1>", self._ask_click)
@@ -292,8 +302,10 @@ class App:
         self.ask.bind("<FocusOut>", lambda _e: self._ask_release(refocus=False))
         for kind, colour in LINE_COLOURS.items():
             self.text.tag_configure(kind, foreground=colour)
-        self.text.tag_configure("dim", foreground=DIM)
-        self.text.configure(state="disabled")
+        for style, colour in PLAN_COLOURS.items():
+            self.text.tag_configure(style, foreground=colour)
+        self.text.configure(state="disabled", tabs=[int(self.width * f) for f in (0.17, 0.28, 0.48, 0.7)])
+        self.text.tag_configure("head", spacing1=7)
 
         # The title bar can need more than the configured width. Tk only knows the real width after a
         # layout pass, so do that while the window is hidden: it must not show up partly off screen.
@@ -364,6 +376,8 @@ class App:
             self.ask_frame.pack_forget()
 
     def _ask_reset(self) -> None:
+        about = "" if (self.current or {}).get("mode") in ("plan", "checkup") else " about this item"
+        self._ask_placeholder = f"Ask a follow-up{about}, then Enter"
         self.ask_var.set(self._ask_placeholder)
         self.ask.configure(fg=DIM)
 
@@ -469,6 +483,7 @@ class App:
                 w.pack_forget()
         self.compact = True
         self.home = False
+        self._show_more(False)
         self.name_lbl.config(text=f"Hover an item and press {self.cfg['hotkey_check'].upper()}", fg=DIM)
         self.name_lbl.pack_configure(pady=(6, 6))
         self.set_status("")
@@ -512,8 +527,8 @@ class App:
             self._on_click(t, tag, callback)
         self._fit_body()
 
-    def _fit_body(self) -> None:
-        """As high as its text, up to max_body_lines and what the screen has room for."""
+    def _fit_body(self, most: int = 0) -> None:
+        """As high as its text, up to max_body_lines (or most) and what the screen has room for."""
         t = self.text
         t.update_idletasks()
         try:
@@ -521,7 +536,7 @@ class App:
             n = n[0] if isinstance(n, tuple) else int(n or 1)
         except (tk.TclError, TypeError):
             n = int(t.index("end-1c").split(".")[0])
-        n = max(2, min(n, int(self.cfg["window"].get("max_body_lines", 22))))
+        n = max(2, min(n, max(most, int(self.cfg["window"].get("max_body_lines", 22)))))
         t.configure(height=n, state="disabled")
         # On a low screen, scroll a long answer rather than push the follow-up box off the bottom.
         self.root.update_idletasks()
@@ -533,13 +548,20 @@ class App:
             t.configure(height=max(4, n - over // line - 1))
         self.root.after_idle(self.reposition)
 
+    def _show_more(self, more: bool) -> None:
+        """Say so when the page goes on below what fits: nothing else shows that it can be scrolled."""
+        more = more and not getattr(self, "compact", False)
+        if more != self._more_below:
+            self._more_below = more
+            self.hint_lbl.config(text="\u25be more below: scroll" if more else self._hint, fg=GOLD if more else DIM)
+
     def set_status(self, text: str) -> None:
         self.status_lbl.config(text=core.shorten(text, self._status_room(), self.status_font.measure))
 
     def _status_room(self) -> int:
         """Pixels the status text may use before the footer would make the window wider."""
         widest = max(self.title_bar.winfo_reqwidth(), self.text.winfo_reqwidth())
-        return widest - self.hint_lbl.winfo_reqwidth() - 48  # 48: the padding around both texts
+        return widest - self._hint_width - 48  # 48: the padding around both texts
 
     def _update_lines(self) -> str:
         note = f"- {core.config_note}\n" if core.config_note else ""
@@ -882,25 +904,30 @@ class App:
 
     def start_plan(self) -> None:
         """"What next?": the character's gaps against the build guide, ranked by return on effort."""
+        self._ask_about_build("plan", "What next?", "Your gaps against your build guide, best return first",
+                              self._plan_prompt, self.start_plan)
+
+    def _ask_about_build(self, mode: str, name: str, base: str, make_prompt, again) -> None:
+        """A question about the whole character instead of one item."""
         self._kill_proc()
         self.followup_q = None
         self.hide_ask()
         self.gen += 1
         gen = self.gen
-        header = ("What next?", "Your gaps against your build guide, best return first", GOLD)
+        header = (name, base, GOLD)
         self.show()
         self.set_header(*header)
-        self.mode = "plan"
-        self.current = {"item": "", "name": "What next?", "base": "", "class": "", "rarity": "", "mode": "plan",
+        self.mode = mode
+        self.current = {"item": "", "name": name, "base": "", "class": "", "rarity": "", "mode": mode,
                         "header": header}
-        self.set_verdict(core.MODES["plan"][2], GOLD)
+        self.set_verdict(core.MODES[mode][2], GOLD)
         self.set_body("")
-        self._start_working(self.start_plan)
-        threading.Thread(target=self._plan_worker, args=(gen,), daemon=True).start()
+        self._start_working(again)
+        threading.Thread(target=self._build_worker, args=(gen, mode, make_prompt), daemon=True).start()
 
-    def _plan_worker(self, gen: int) -> None:
+    def _build_worker(self, gen: int, mode: str, make_prompt) -> None:
         try:
-            prompt = self._plan_prompt()
+            prompt = make_prompt()
         except Exception as exc:  # noqa: BLE001
             log.exception("building the plan failed")
             self.q.put(("error", gen, f"Couldn't read your build: {exc}"))
@@ -908,7 +935,7 @@ class App:
         if gen != self.gen or self.current is None:
             return
         self.current["prompt"] = prompt
-        self._run_claude(gen, prompt, "plan")
+        self._run_claude(gen, prompt, mode)
 
     def _plan_prompt(self) -> str:
         character = core.read_notes()
@@ -931,6 +958,115 @@ class App:
             if sec:
                 extra += [""] + sec
         return core.build_plan_prompt(character, pob, extra)
+
+    # ------------------------------------------------------------------ check-up: why you die, what helps
+    def start_checkup(self, group: int | None = None) -> None:
+        """Measure the build in the background. group: the skill to look at, else the one you picked
+        for this save, else Path of Building's main skill."""
+        self.open_page("Check-up", "What kills you, what holds you back, what helps most")
+        self.check_n += 1  # a check-up that's still running stops trying things
+        self.check_page = self.page
+        n, eng, pob = self.check_n, getattr(self, "engine", None), self._load_pob()
+        again = ("Check again", lambda: self.start_checkup(group))
+        if not pob:
+            self.checkup = None
+            self.set_body("- The check-up needs your character in Path of Building 2.\n"
+                          "> In PoB2: Import/Export Build > import your character, then Ctrl+S.", again)
+            return
+        if not eng or eng.state != "ready" or self.cfg.get("pob_engine") is False:
+            self.checkup = None
+            why = ("Path of Building's engine is still starting. Try again in a few seconds." if eng and eng.state == "starting"
+                   else f"Path of Building's engine isn't running: {eng.error}" if eng and eng.error
+                   else "Path of Building's engine is switched off (pob_engine in config.json).")
+            self.set_body(f"- {why}", again)
+            return
+        if group is None and self.checkup and self._save_key(self.checkup["pob"]) == self._save_key(pob):
+            group = self.checkup["group"]
+        area, data = self._read_area(), gems.load_pob_data()
+        self.checkup = {"pob": pob, "area": area, "group": group, "check": None, "searching": True, "error": "", "at": time.strftime("%H:%M")}
+        self.show_checkup(new_page=False)
+
+        def run() -> None:
+            t0, check = time.time(), None
+            try:
+                check = checkup_mod.examine(eng, pob, area, group)
+                self.q.put(("checkup", n, check, True, ""))
+                fixes = checkup_mod.find_fixes(eng, pob, data, check, area, wanted=lambda: n == self.check_n)
+                self.q.put(("checkup", n, dataclasses.replace(check, fixes=fixes), False, ""))
+                log.info("check-up done in %.1fs, %d fixes", time.time() - t0, len(fixes))
+            except Exception as exc:  # noqa: BLE001 - say so, or the page would wait forever
+                log.exception("check-up failed")
+                self.q.put(("checkup", n, check, False, str(exc)[:200]))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _on_checkup(self, n: int, check, searching: bool, error: str) -> None:
+        if n != self.check_n or not self.checkup:
+            return
+        self.checkup.update(check=check, searching=searching, error=error)
+        if self.page == self.check_page and not getattr(self, "compact", False):
+            self.show_checkup(new_page=False)  # never on top of something you opened since
+
+    def show_checkup(self, new_page: bool = True) -> None:
+        c = self.checkup
+        if not c:
+            self.start_checkup()
+            return
+        if new_page:
+            self.open_page("Check-up", "")
+            self.check_page = self.page
+        pob, area, check = c["pob"], c["area"], c["check"]
+        level = check.enemy["level"] if check else (area or {}).get("area_level")
+        self.base_lbl.config(text=f"{core.pob_short(pob)}" + (f" \u00b7 area level {level}" if level else ""))
+        again = ("Check again", lambda: self.start_checkup(c["group"]))
+        self.set_status(f"Measured at {c['at']}" if check else "")
+        if not check:
+            self.set_body(f"- Path of Building couldn't measure this build: {c['error']}" if c["error"]
+                          else "Path of Building is measuring your build\u2026", again if c["error"] else None)
+            return
+        # The check-up corrects the resistance penalty itself, so that warning would only confuse.
+        notes = [w for w in self._sync_warnings(area, pob) if w != core.penalty_mismatch(area, pob)][:1]
+        rows = checkup_mod.report_rows(check, c["searching"], notes)
+        line, style = checkup_mod.verdict(check)
+        self.set_verdict(line, PLAN_COLOURS[style])
+        if not c["searching"]:
+            rows.append([("Enemy hits are Path of Building's estimates.   ", "dim", None), ("Check again", "link", ("again",))])
+        if c["error"]:
+            rows.append([(f"\u2212 Trying changes failed: {c['error']}", "bad", None)])
+        self._expand()
+        self._draw_rows(self.text, rows, self._checkup_click)
+        self._fit_body(CHECKUP_LINES)
+
+    def _checkup_click(self, action: tuple) -> None:
+        if action[0] == "ask":
+            self.ask_checkup()
+        elif action[0] == "again":
+            self.start_checkup((self.checkup or {}).get("group"))
+        elif action[0] == "skill":
+            self._choose_checkup_skill()
+
+    def _choose_checkup_skill(self) -> None:
+        raw = self.checkup["check"].raw
+        self.open_page("Which skill?", "Every skill that does damage in Path of Building")
+        rows = [(("\u25c6 " if s["group"] == raw["group"] else "   ") + f"{s.get('name') or 'Skill'}, {s['dps']:,.0f} a second",
+                 lambda s=s: self.start_checkup(s["group"])) for s in sorted(raw["skills"], key=lambda s: -s["dps"])]
+        self._show_choices(rows + [("", None), ("Back", self.show_checkup)])
+
+    def ask_checkup(self) -> None:
+        """Claude says which of the measured fixes comes first. Only when you click."""
+        c = self.checkup
+        if not c or not c["check"]:
+            self.start_checkup()
+            return
+
+        def prompt() -> str:
+            pob, area = c["pob"], c["area"]
+            extra = core.area_section(area, pob) + core.sync_section(area, pob, (gems.load_pob_data() or {}).get("quests"))
+            for sec in (checkup_mod.prompt_section(c["check"]), core.skills_section(pob), swaps_mod.prompt_section(pob.get("swaps") or []),
+                        builds.build_section(pob), core.playbook_section()):
+                if sec:
+                    extra += [""] + sec
+            return core.build_plan_prompt(core.read_notes(), pob, extra, "Say which of the measured changes to make first.")
+        self._ask_about_build("checkup", "Check-up", "What to do first", prompt, self.ask_checkup)
 
     def _read_area(self) -> dict | None:
         path = core.find_client_log(self.cfg)
@@ -1089,6 +1225,17 @@ class App:
             return
         else:
             rows = [[("Goals, odds and costs need market prices: ", "dim", None), ("switch them on in Setup", "link", ("setup",))]]
+        self._draw_rows(box, rows, self._plan_click)
+        self._expand()
+        if not box.winfo_manager():
+            box.pack(fill="x", padx=10, pady=(2, 2), after=self.verdict_lbl)
+        box.update_idletasks()
+        lines = box.count("1.0", "end", "displaylines")
+        box.configure(height=max(1, lines[0] if isinstance(lines, tuple) else int(lines or 1)), state="disabled")
+        self._fit_body()
+
+    def _draw_rows(self, box: tk.Text, rows: list, on_click) -> None:
+        """Lines of (text, style, action) pieces; an action makes the piece clickable."""
         box.configure(state="normal")
         box.delete("1.0", "end")
         for i, row in enumerate(rows):
@@ -1098,14 +1245,7 @@ class App:
                 tag = f"do{i}_{j}"
                 box.insert("end", text, (style, tag) if action else (style,))
                 if action:
-                    self._clickable(box, tag, lambda a=action: self._plan_click(a))
-        self._expand()
-        if not box.winfo_manager():
-            box.pack(fill="x", padx=10, pady=(2, 2), after=self.verdict_lbl)
-        box.update_idletasks()
-        lines = box.count("1.0", "end", "displaylines")
-        box.configure(height=max(1, lines[0] if isinstance(lines, tuple) else int(lines or 1)), state="disabled")
-        self._fit_body()
+                    self._clickable(box, tag, lambda a=action: on_click(a))
 
     @staticmethod
     def _on_click(box: tk.Text, tag: str, action) -> None:
@@ -1422,6 +1562,8 @@ class App:
             self._on_update(*msg[1:])
         elif kind == "plan":
             self._on_plan(*msg[1:])
+        elif kind == "checkup":
+            self._on_checkup(*msg[1:])
         elif msg[1] != self.gen:
             return  # stale answer from an older check
         elif kind == "holdup":
@@ -1473,6 +1615,8 @@ class App:
             elif mode == "check" and verdict and core.verdict_kind(verdict) == "craft" and self.current:
                 item = self.current["item"]
                 links.append((f"Plan the craft ({self.cfg['hotkey_craft'].upper()})", lambda: self.begin_craft(item)))
+            elif mode == "checkup" and self.checkup:
+                links.append(("Back to the check-up", self.show_checkup))
             links += self._equip_links()
             if self.current and self.current.get("prompt"):
                 links.append(("Flag this answer", self.flag_answer))
@@ -1635,7 +1779,7 @@ class App:
         for e in self.history:
             when = time.strftime("%H:%M", time.localtime(e.get("time", 0)))
             verdict, _ = core.split_verdict(e.get("answer", ""))
-            kind = {"craft": "craft", "craft_next": "craft", "gem": "gem", "plan": "next"}.get(e.get("mode"), "check")
+            kind = {"craft": "craft", "craft_next": "craft", "gem": "gem", "plan": "next", "checkup": "check-up"}.get(e.get("mode"), "check")
             lines.append(f"{when} · {e.get('name') or 'Item'}: {verdict or '?'} ({kind})")
         self._show_choices([(line, lambda n=n: self.open_history(n)) for n, line in enumerate(lines)])
 
@@ -1662,6 +1806,7 @@ class App:
             Item("Update available: see what's new", "update_show",
                  visible=lambda: self.update_offer is not None and self.update_ready is None),
             Item("What next? (gaps and upgrades)", "plan"),
+            Item("Check-up (why you die, what helps)", "checkup"),
             Item("History", "history"),
             Item("Setup (Claude, PoB, build profile)", "setup"),
             Item("Auto-hide", submenu=[hide_secs(n) for n in (0, 15, 30, 60)]),
@@ -1691,6 +1836,8 @@ class App:
             self.show_history()
         elif action == "plan":
             self.start_plan()
+        elif action == "checkup":
+            self.start_checkup()
         elif action == "autohide":
             self.cfg["auto_hide_s"] = int(arg)
             core.save_config(self.cfg)

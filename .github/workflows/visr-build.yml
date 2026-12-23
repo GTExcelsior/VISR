@@ -103,7 +103,7 @@ jobs:
           --add-data "crafting_rules.md;."
           --add-data "gem_rules.md;."
           --add-data "profile_rules.md;."
-          --add-data "plan_rules.md;."
+          --add-data "plan_rules.md;." --add-data "checkup_rules.md;."
           --add-data "playbook_rules.md;." --add-data "builds_rules.md;."
           --add-data "pob_data.json;."
           --add-data "build_info.json;."

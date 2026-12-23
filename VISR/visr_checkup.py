@@ -7,7 +7,7 @@ import logging
 import math
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import visr_core as core
 import visr_gems as gems
@@ -75,10 +75,10 @@ def _n(v: float) -> str:
 def causes_of_death(raw: dict, pob: dict | None = None) -> list[str]:
     """What the numbers say about your defences, biggest hole first. Facts only: the advice is Claude's."""
     s, out = raw["stats"], []
-    low = [(s.get(t + "ResistMax", 75) - s.get(t + "Resist", 0), t) for t in ("Fire", "Cold", "Lightning")]
-    for gap, t in sorted(low, reverse=True):
-        if gap >= 1:
-            out.append(f"{t} resistance is {s.get(t + 'Resist', 0):.0f}%, {gap:.0f}% under its maximum")
+    low = sorted(((s.get(t + "ResistMax", 75) - s.get(t + "Resist", 0), t) for t in ("Fire", "Cold", "Lightning")), reverse=True)
+    short = [f"{t.lower()} {s.get(t + 'Resist', 0):.0f}% ({gap:.0f} short)" for gap, t in low if gap >= 1]
+    if short:
+        out.append("Resistances under their maximum: " + ", ".join(short))
     hits = Check(raw).hits
     if hits and hits[0][0] == "Chaos":
         out.append(f"Chaos resistance is {s.get('ChaosResist', 0):.0f}%, and chaos is your weakest side")
@@ -231,12 +231,12 @@ def _gear(slot: str, text: str, data: dict | None, level: int | None) -> _Gear |
 def _effort(g: _Gear, mod: dict, kind: str) -> tuple[float, str]:
     """(how much of the gain counts, roughly what it costs)."""
     if kind == "swap":
-        return EASE[kind], "a better item: buy it, or craft one with F3"
+        return EASE[kind], "a better item, bought or crafted (F3)"
     odds = g.odds(mod) if core.parse_item_header(g.text)["rarity"].upper() == "RARE" else 0
     if not odds:
-        return EASE[kind], "an open slot: F3 on the item shows how to fill it"
+        return EASE[kind], "an open slot, F3 on the item shows how to fill it"
     return (EASE[kind] * min(1.0, odds / FAIR_ODDS) ** 0.3,
-            f"an open slot: an Exalted Orb adds this or better about 1 time in {max(1, round(1 / odds))}")
+            f"open slot, about 1 in {max(1, round(1 / odds))} per Exalted Orb")
 
 
 def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
@@ -304,7 +304,7 @@ def _support_fix(engine, pob: dict, data: dict, check: Check) -> Fix | None:
     c = cands[best]
     return Fix("support", raw["skill"], f"{c['name']} instead of {weak['name']}", [("damage", gain)], "damage",
                math.log(1 + gain) * EASE["support"], note=c["desc"],
-               cost=f"an Uncut Support Gem (Level {c['tier']}) or higher")
+               cost=f"Uncut Support Gem (Level {c['tier']}) or higher")
 
 
 def _passive_fixes(engine, pob: dict, check: Check) -> list[Fix]:
@@ -360,4 +360,99 @@ def pick(found: list[Fix]) -> list[Fix]:
             out.append(f)
     for f in out:  # a slot that has its own fix isn't offered twice
         f.also = [slot for slot in f.also if all(o.where != slot for o in out)]
+    return out
+
+
+# --------------------------------------------------------------------------- what the player and Claude read
+Row = list  # one line of the page: (text, style, action or None) pieces, like the crafting panel's
+ENEMIES = (("normal", "Enemy"), ("boss", "Boss"), ("endgame", "Endgame boss"))
+ENDGAME_LEVEL = 65   # below this area level, an endgame boss is no concern yet
+
+
+def _enemies(check: Check) -> list[tuple[str, str]]:
+    return [e for e in ENEMIES if e[0] != "endgame" or check.enemy["level"] >= ENDGAME_LEVEL]
+
+
+def adds(check: Check) -> list[tuple[str, float]]:
+    """What each support adds to the skill without it, best first."""
+    dps = check.raw["dps"]
+    got = [(x["name"], dps / x["without"] - 1 if x["without"] > 0 else math.inf) for x in check.raw["supports"]] if dps > 0 else []
+    return sorted(got, key=lambda x: -x[1])
+
+
+def _pct(v: float) -> str:
+    return "all of it" if v == math.inf else ("+" if v >= 0 else "\u2212") + f"{abs(v):.0%}"
+
+
+def gain_text(f: Fix) -> str:
+    """The main gain, a second one that's nearly as big, and the worst loss if there is a real one."""
+    ups, downs = [g for g in f.gains if g[1] > 0], [g for g in f.gains if g[1] <= -MIN_GAIN]
+    ups = ups[:1] + [g for g in ups[1:2] if g[1] >= 0.5 * ups[0][1]]
+    return ", ".join(f"{_pct(v)} {what}" for what, v in ups + downs[-1:])
+
+
+def verdict(check: Check) -> tuple[str, str]:
+    """(the headline, "bad" or "good"): the weakest standard enemy whose one big hit can kill you."""
+    t, hit = check.hits[0] if check.hits else ("", 0)
+    who = next((name for k, name in (("normal", "AN ORDINARY ENEMY"), ("boss", "A BOSS"), ("endgame", "AN ENDGAME BOSS"))
+                if hit < check.enemy[k] and k in dict(_enemies(check))), "")
+    return (f"{who} CAN KILL YOU IN ONE HIT", "bad") if who else ("YOU SURVIVE ANY SINGLE HIT", "good")
+
+
+def report_rows(check: Check, searching: bool = False, notes: list[str] | None = None) -> list[Row]:
+    raw, e = check.raw, check.enemy
+    kinds = _enemies(check)
+    rows: list[Row] = [[("\u2212 " + n, "bad", None)] for n in notes or []]
+    rows.append([("WHY YOU DIE", "head", None), ("   the biggest hit you survive, and one big hit from:", "dim", None)])
+    rows.append([("\tYou" + "".join(f"\t{label} {_n(e[k])}" for k, label in kinds), "dim", None)])
+    for t, hit in check.hits:
+        row = [(f"{t}\t{_n(hit) if hit < 1e8 else 'any'}", "text", None)]
+        for k, _label in kinds:
+            row.append(("\t\u2713", "good", None) if hit >= e[k] else ("\tkills you", "bad", None))
+        rows.append(row)
+    rows += [[("\u2212 " + c, "text", None)] for c in check.dying]
+    more = [("   ", "dim", None), ("change", "link", ("skill",))] if len(raw["skills"]) > 1 else []
+    rows.append([("WHY YOUR DAMAGE IS LOW", "head", None), (f"   {raw['skill'] or 'Main skill'}, {_n(raw['dps'])} a second", "text", None), *more])
+    got = [(n, v) for n, v in adds(check) if v >= USELESS]
+    if got:
+        rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
+    rows += [[("\u2212 " + c, "text", None)] for c in check.damage]
+    if searching:
+        return rows + [[("BEST FIXES", "head", None), ("   trying changes in Path of Building\u2026", "dim", None)]]
+    if not check.fixes:
+        return rows + [[("BEST FIXES", "head", None), ("   nothing VISR tried helps by 2% or more", "dim", None)]]
+    rows.append([("BEST FIXES", "head", None), ("   tried in Path of Building   ", "dim", None),
+                 ("Ask Claude which first", "pick", ("ask",))])
+    for i, f in enumerate(check.fixes, 1):
+        rows.append([(f"{i}. {fix_text(f)}", "text", None)])
+        rows.append([(gain_text(f), "good", None), (f" \u00b7 {f.cost}", "dim", None)])
+    return rows
+
+
+def fix_text(f: Fix) -> str:
+    if f.kind != "passive" and re.search(r"to (Strength|all Attributes)", f.do):
+        f = replace(f, do=f"{f.do} (Strength gives Life)")
+    do = f.do[:1].upper() + f.do[1:]
+    if f.kind == "passive":
+        return do
+    also = f" (or {', '.join(f.also)})" if f.also else ""
+    return f"{f.where}{also}: {f.do}"
+
+
+def prompt_section(check: Check) -> list[str]:
+    """The whole check-up as facts for Claude."""
+    raw, e = check.raw, check.enemy
+    out = ["## Check-up (measured with Path of Building's engine on this save; the act's resistance penalty is already in)",
+           f"- One big hit at area level {e['level']}, Path of Building's estimate: " + ", ".join(f"{label.lower()} {_n(e[k])}" for k, label in _enemies(check)) + ".",
+           "- Biggest hit survived, weakest first: " + ", ".join(f"{t.lower()} {_n(h)}" for t, h in check.hits) + "."]
+    out += [f"- {c}." for c in check.dying]
+    out.append(f"- Main skill: {raw['skill']}, {_n(raw['dps'])} damage a second."
+               + (" Damage each support adds: " + ", ".join(f"{n} {_pct(v)}" for n, v in adds(check)) + "." if raw["supports"] else ""))
+    out += [f"- {c}." for c in check.damage]
+    if check.fixes:
+        out.append("### Changes VISR tried, with their measured gains")
+        for i, f in enumerate(check.fixes, 1):
+            out.append(f"{i}. {fix_text(f)} -> {gain_text(f)}. Cost: {f.cost}." + (f" What it does: {f.note}" if f.note else ""))
+    else:
+        out.append("- None of the changes VISR tried helps by 2% or more.")
     return out
