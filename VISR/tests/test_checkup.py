@@ -257,9 +257,9 @@ def text_of(rows):
 def test_an_endgame_boss_is_no_worry_during_the_campaign():
     c = cu.Check(raw(**dict.fromkeys(cu.HITS, 700.0)))
     c.raw["enemy"] = {"level": 30, "normal": 80, "boss": 320, "endgame": 640 * 2}
-    assert "Endgame boss" not in text_of(cu.report_rows(c)) and cu.verdict(c) == ("YOU SURVIVE ANY SINGLE HIT", "good")
+    assert "End boss" not in text_of(cu.report_rows(c)) and cu.verdict(c) == ("YOU SURVIVE ANY SINGLE HIT", "good")
     c.raw["enemy"]["level"] = 70
-    assert "Endgame boss 1,280" in text_of(cu.report_rows(c)) and cu.verdict(c)[0].startswith("AN ENDGAME BOSS")
+    assert "End boss 1,280" in text_of(cu.report_rows(c)) and cu.verdict(c)[0].startswith("AN ENDGAME BOSS")
 
 
 def test_gains_and_losses_in_words():
