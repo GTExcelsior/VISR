@@ -6,6 +6,10 @@
 #   Fedora: sudo dnf install python3-tkinter luajit   Arch: sudo pacman -S tk luajit
 set -euo pipefail
 cd "$(dirname "$0")"
+if [ ! -w . ]; then
+  echo "VISR can't save files in its own folder: $PWD"
+  echo "Move VISR to a folder of your own, for example a new one in your home folder, and start it again."; exit 1
+fi
 PY="${PYTHON:-python3}"
 if ! command -v "$PY" >/dev/null; then
   echo "Python 3 not found. Install python3 (3.10 or newer) first."; exit 1

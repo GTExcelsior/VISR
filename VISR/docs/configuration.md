@@ -93,6 +93,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | File | What it is | Yours? |
 |---|---|---|
 | `config.json` | These settings | yes |
+| `config.broken.json` | Your settings from when `config.json` had a mistake in it (see [Troubleshooting](troubleshooting.md#my-settings-are-gone)) | yes |
 | `character.md` | Your build profile | yes |
 | `history.json` | Your last 10 answers | yes |
 | `swaps.json` | Items you marked with **I equipped this** since your last PoB import | yes |

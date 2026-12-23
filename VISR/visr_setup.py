@@ -5,6 +5,7 @@ Opens by itself on first run, and from the HUD's "Setup" button or the tray menu
 """
 from __future__ import annotations
 
+import logging
 import queue
 import subprocess
 import sys
@@ -15,6 +16,8 @@ from pathlib import Path
 from tkinter import filedialog
 
 import visr_core as core
+
+log = logging.getLogger("visr")
 
 BG, PANEL, GOLD, TEXT, DIM, OK, BAD = "#0c0a08", "#17130e", "#d8bd86", "#cfc8bb", "#80776a", "#86c565", "#de6f5f"
 
@@ -72,13 +75,15 @@ class SetupWindow:
         self.app = app
         self.cfg = app.cfg
         self.q: queue.Queue = queue.Queue()
-        self.proc: subprocess.Popen | None = None
+        self.procs: dict[str, subprocess.Popen] = {}  # the Claude runs going on: "check" and "profile"
+        self.running: set[str] = set()
+        self.closed = False
         self.profile_text = ""
         w = self.win = tk.Toplevel(app.root)
         w.title("VISR setup")
         w.configure(bg=BG)
         w.attributes("-topmost", True)
-        w.protocol("WM_DELETE_WINDOW", self.close)
+        w.protocol("WM_DELETE_WINDOW", lambda: self._leave(self.close))
         serif = getattr(app, "serif", "Georgia")
         sans = getattr(app, "sans", "Segoe UI")
         self.f_head = (serif, 12, "bold")
@@ -172,9 +177,19 @@ class SetupWindow:
         # The boxes get the room that's left: Save and close is always visible.
         foot = tk.Frame(w, bg=BG)
         foot.pack(side="bottom", before=w.pack_slaves()[0], fill="x", padx=12, pady=10)
-        self._button(foot, "Save and close", self.save_and_close).pack(side="right")
-        tk.Label(foot, text="You can reopen this from the Setup button on the HUD or the tray icon.",
-                 bg=BG, fg=DIM, font=self.f_small).pack(side="left")
+        self._button(foot, "Save and close", lambda: self._leave(self.save_and_close)).pack(side="right")
+        self.foot_note = tk.Label(foot, text="You can reopen this from the Setup button on the HUD or the tray icon.",
+                                  bg=BG, fg=DIM, font=self.f_small)
+        self.foot_note.pack(side="left")
+
+        # Shown when you close Setup while Claude is still writing: closing would stop it.
+        self.leaving = None
+        self.ask_leave = tk.Frame(w, bg=PANEL, padx=10, pady=6)
+        tk.Label(self.ask_leave, text="Claude is still writing your build profile. Closing Setup stops it.",
+                 bg=PANEL, fg=TEXT, font=self.f_body).pack(side="left")
+        self._button(self.ask_leave, "Close anyway", lambda: self.leaving()).pack(side="right")
+        self._button(self.ask_leave, "Keep waiting", self._stay).pack(side="right", padx=6)
+        self.ask_leave_after = foot
 
         self.middle.pack(fill="both", expand=True)
         self.refresh_status()
@@ -287,32 +302,40 @@ class SetupWindow:
 
     # ------------------------------------------------------------------ running claude
     def _start(self, args, prompt, kind):
-        if self.proc is not None:
+        """Run Claude in the background. The login check and the profile can run side by side."""
+        if kind in self.running:
             return
+        self.running.add(kind)
 
         def worker():
+            error = ""
             try:
                 import visr_platform as plat
                 proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, cwd=str(core.APP_DIR),
-                                        creationflags=plat.subprocess_flags(), text=True, encoding="utf-8")
-                self.proc = proc
-                proc.stdin.write(prompt)
-                proc.stdin.close()
+                                        text=True, encoding="utf-8", **plat.child_options())
+                self.procs[kind] = proc
+                if self.closed:  # Setup was closed while Claude was starting
+                    plat.kill_tree(proc)
+                try:
+                    proc.stdin.write(prompt)
+                    proc.stdin.close()
+                except OSError:
+                    pass  # it stopped early: what it says about that comes below
                 final = None
                 for line in proc.stdout:
                     ev = core.parse_stream_line(line)
                     if ev and ev[0] in ("delta", "assistant", "final", "error"):
                         if ev[0] == "final":
                             final = ev[1]
+                        elif ev[0] == "error":
+                            error = ev[1]
                         self.q.put((kind, ev[0], ev[1]))
                 proc.wait(timeout=10)
-                err = proc.stderr.read().strip()
-                self.q.put((kind, "done", final, proc.returncode, err))
+                err = error or proc.stderr.read().strip()  # its answer says more than its error output
+                self.q.put((kind, "done", final, proc.returncode or int(bool(error)), err))
             except Exception as exc:  # noqa: BLE001 - shown to the user
-                self.q.put((kind, "done", None, -1, str(exc)))
-            finally:
-                self.proc = None
+                self.q.put((kind, "done", None, -1, error or str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
     def check_claude(self):
@@ -421,7 +444,12 @@ class SetupWindow:
         try:
             while True:
                 msg = self.q.get_nowait()
-                self._handle(msg)
+                try:
+                    self._handle(msg)
+                except Exception as exc:  # noqa: BLE001 - say so, and keep listening to Claude
+                    log.exception("Setup: handling %s failed", msg[0])
+                    self._set(self.profile_status if msg[0] == "profile" else self.claude_status,
+                              f"That didn't work: {exc}", False)
         except queue.Empty:
             pass
         if self.win.winfo_exists():
@@ -432,17 +460,28 @@ class SetupWindow:
                 self._refresh_engine()
             self.win.after(100, self._pump)
 
+    @staticmethod
+    def _why(err: str, advice: str) -> str:
+        """What went wrong in one line, and what to do; advice is for when the message doesn't tell."""
+        lines = core.redact_secrets(err).strip().splitlines()
+        detail = (lines[-1] if lines else "no answer")[:200].rstrip(".")
+        title, known, _setup = core.explain_failure(detail)
+        return f"{detail}. {advice if title == core.UNKNOWN_FAILURE[0] else known}"
+
     def _handle(self, msg):
         kind, what = msg[0], msg[1]
+        if what == "done":
+            self.running.discard(kind)
+            self.procs.pop(kind, None)
         if kind == "check":
             if what == "done":
                 final, code, err = msg[2], msg[3], msg[4]
                 if final and "VISR OK" in final:
                     self._set(self.claude_status, "Claude works and you're signed in.", True)
                 else:
-                    detail = core.redact_secrets(err or final or "no answer").strip().splitlines()[-1:] or ["no answer"]
-                    self._set(self.claude_status, f"Claude didn't answer (exit {code}): {detail[0][:200]}. "
-                                                  "Open a terminal, run `claude` and sign in, then Check again.", False)
+                    why = self._why(err or final or "", "Open a terminal, run `claude` and sign in, then Check again.")
+                    log.warning("Setup's Claude check failed (exit %s): %s", code, why)
+                    self._set(self.claude_status, f"Claude didn't answer: {why}", False)
             return
         # profile
         if what == "delta":
@@ -451,10 +490,9 @@ class SetupWindow:
         elif what == "assistant" and not self.profile_text:
             self.profile_text = msg[2]
             self._show_preview(self.profile_text)
-        elif what == "error":
-            self._set(self.profile_status, f"Claude reported an error: {core.redact_secrets(msg[2])[:200]}", False)
         elif what == "done":
             self.make_btn.configure(state="normal")
+            self._stay()
             final, code, err = msg[2], msg[3], msg[4]
             text = final or self.profile_text
             if code == 0 and text and "# Build profile" in text:
@@ -463,12 +501,28 @@ class SetupWindow:
                 core.save_config(self.cfg)
                 secs = time.time() - getattr(self, "started", time.time())
                 self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Press Open profile to read or edit it.", True)
-                self._show_preview(path.read_text(encoding="utf-8"))
+                self._show_preview(core.read_notes(path))
             else:
-                detail = core.redact_secrets(err or "").strip().splitlines()[-1:] or [""]
-                self._set(self.profile_status, f"No profile came back (exit {code}). {detail[0][:200]}", False)
+                why = self._why(err or "", "Press Create build profile to try again.")
+                log.warning("creating the build profile failed (exit %s): %s", code, why)
+                self._set(self.profile_status, f"No profile came back: {why}", False)
 
     # ------------------------------------------------------------------ closing
+    def _leave(self, close):
+        """Close Setup with close(), after asking when that would stop the profile Claude is writing."""
+        if "profile" not in self.running:
+            close()
+            return
+        self.leaving = close
+        if not self.ask_leave.winfo_manager():
+            self.ask_leave.pack(side="bottom", fill="x", padx=12, after=self.ask_leave_after)
+            self._fit()
+
+    def _stay(self):
+        if self.ask_leave.winfo_manager():
+            self.ask_leave.pack_forget()
+            self._fit()
+
     def save_and_close(self):
         for key, var in (("claude_path", self.claude_var), ("pob_build_dir", self.pob_var),
                          ("client_log_path", self.log_var), ("pob_install_dir", self.engine_var)):
@@ -483,15 +537,21 @@ class SetupWindow:
             self.app.set_daily_updates(bool(self.update_var.get()))
         if bool(self.prices_var.get()) != bool(core.price_feed_url(self.cfg)):
             self.app.set_live_prices(bool(self.prices_var.get()))
-        core.save_config(self.cfg)
+        try:
+            core.save_config(self.cfg)
+        except OSError as exc:
+            log.warning("saving the settings failed: %s", exc)
+            self.foot_note.config(text=f"Couldn't save your settings: {exc.strerror or exc}. They count until "
+                                       "you quit VISR.", fg=BAD)
+            return
         self.close()
 
     def close(self):
-        if self.proc is not None:
-            try:
-                self.proc.kill()
-            except OSError:
-                pass
+        self.closed = True
+        import visr_platform as plat
+        for proc in list(self.procs.values()):
+            plat.kill_tree(proc)
         self.app.setup_win = None
         self.win.destroy()
-        self.app._show_welcome()
+        if self.app.home:  # with what you just set; an answer or another page stays
+            self.app._show_welcome()
