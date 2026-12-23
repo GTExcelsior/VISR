@@ -45,14 +45,14 @@ def test_hits_come_weakest_first_with_what_they_survive():
 
 def test_causes_name_the_biggest_hole_first():
     got = cu.causes_of_death(raw({"FireResist": 60, "ColdResist": 10, "EvadeChance": 5, "LifeRegenRecovery": 8}, Chaos=900.0))
-    assert got[0].startswith("Cold resistance is 10%, 65% under") and got[1].startswith("Fire resistance is 60%, 15% under")
+    assert got[0] == "Resistances under their maximum: cold 10% (65 short), fire 60% (15 short)"
     text = "\n".join(got)
-    assert "Lightning" not in text and "Chaos resistance is 0%" in text
+    assert "Chaos resistance is 0%" in text
     assert "evasion 5%" in text and "0.4% of your life" in text
 
 
 def test_causes_respect_a_raised_maximum_and_a_healthy_build():
-    assert cu.causes_of_death(raw({"FireResist": 75, "FireResistMax": 80})) == ["Fire resistance is 75%, 5% under its maximum"]
+    assert cu.causes_of_death(raw({"FireResist": 75, "FireResistMax": 80})) == ["Resistances under their maximum: fire 75% (5 short)"]
     assert cu.causes_of_death(raw()) == []
 
 
@@ -232,3 +232,34 @@ def test_unique_and_corrupted_items_are_left_alone(character):
     data = gems.load_pob_data()
     assert cu._gear("Gloves", text + "\nCorrupted", data, 90) is None
     assert cu._gear("Gloves", re.sub("Rarity: RARE", "Rarity: UNIQUE", text), data, 90) is None
+
+
+# --------------------------------------------------------------------------- the page and Claude's facts
+def text_of(rows):
+    return "\n".join("".join(t for t, _s, _a in row) for row in rows)
+
+
+def test_an_endgame_boss_is_no_worry_during_the_campaign():
+    c = cu.Check(raw(**dict.fromkeys(cu.HITS, 700.0)))
+    c.raw["enemy"] = {"level": 30, "normal": 80, "boss": 320, "endgame": 640 * 2}
+    assert "Endgame boss" not in text_of(cu.report_rows(c)) and cu.verdict(c) == ("YOU SURVIVE ANY SINGLE HIT", "good")
+    c.raw["enemy"]["level"] = 70
+    assert "Endgame boss 1,280" in text_of(cu.report_rows(c)) and cu.verdict(c)[0].startswith("AN ENDGAME BOSS")
+
+
+def test_gains_and_losses_in_words():
+    f = cu.Fix("swap", "Ring 1", "x", [("cold hit survived", 0.4), ("fire hit survived", 0.25), ("effective hit pool", 0.1), ("damage", -0.06)])
+    assert cu.gain_text(f) == "+40% cold hit survived, +25% fire hit survived, \u22126% damage"
+    f.gains = [("cold hit survived", 0.4), ("effective hit pool", 0.1)]
+    assert cu.gain_text(f) == "+40% cold hit survived"
+
+
+def test_facts_for_claude():
+    c = cu.Check(raw(Fire=900.0, supports=[{"gem": 2, "name": "Pierce II", "without": 1000.0}, {"gem": 3, "name": "Only Source", "without": 0.0}]),
+                 ["Cause one"], ["Leak one"], [fix(also=["Boots"], cost="open slot", note="Does things")])
+    text = "\n".join(cu.prompt_section(c))
+    assert "weakest first: fire 900, physical 3,000" in text and "boss 2,003" in text and "estimate" in text
+    assert "- Cause one." in text and "- Leak one." in text and "Pierce II +0%" in text and "Only Source all of it" in text
+    assert "1. Gloves (or Boots): add something -> +30% fire hit survived. Cost: open slot. What it does: Does things" in text
+    c.fixes = []
+    assert "None of the changes" in "\n".join(cu.prompt_section(c)) and "nothing VISR tried" in text_of(cu.report_rows(c))

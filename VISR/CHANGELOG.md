@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **New: Check-up, why you die and what helps most.** Click **Check-up** in the title bar. VISR measures your saved character with Path of Building's own engine and shows the biggest hit you survive for each damage type next to what an enemy, a boss and an endgame boss hit for (Path of Building's estimates), what causes it, and what holds your damage back, down to what each support gem really adds. Then it tries real changes (a mod on each item, a better support, passives within 5 points) and lists the five that help most, with the measured gain and a rough cost. Claude is only asked when you click **Ask Claude which first**.
+
 ## 1.1.0 (2026-12-23)
 - **New crafting screen with goals, a budget and routes.** Press F3 with market prices on. VISR suggests what to aim for on this item, plays every sensible route thousands of times with the measured odds and today's prices, and shows up to three with their chance, average cost and worst case. Claude recommends one and says why it fits your character. Click a goal to change the mod or its lowest roll, and click the budget to change it; VISR remembers it. Until now Claude estimated the total on its own.
 - **F3 after each step shows what's left.** VISR works out from the item what the step cost, and shows the budget left and whether the chance went up or down. If the cost is off, click it and type the right one.

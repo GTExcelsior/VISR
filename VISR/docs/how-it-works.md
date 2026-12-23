@@ -48,6 +48,8 @@ sequenceDiagram
    - better bases, and the skills list,
    - orb prices, the notes for your build and the playbook.
 
+   **Check-up** (`visr_checkup.py`) measures first and asks Claude only on a click (`checkup_rules.md`). `visr_checkup` in `visr_pob.lua` sets the act's resistance penalty and the chosen skill, then reads the hits you survive, PoB's standard enemy hit and the skill without each support. `visr_try_items`, `visr_try_supports` and `visr_try_passives` calculate the changes VISR wants to compare. Every other check loads the save again, so it never sees those settings.
+
 4. **Claude.** VISR runs the Claude Code CLI headless (`claude -p`) with the matching rules file as the system prompt, no tools, and streaming JSON output. The rules files are `rules.md` for checks, `crafting_rules.md` for F3 and `gem_rules.md` for gems.
 5. **HUD.** The answer streams in. VISR colours lines by their first character (`+`, `-`, `~`, `>`, or numbered steps), and the verdict line sets the banner colour.
 
@@ -111,7 +113,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_gems.py` | Gem detection and advice inputs: support fitting by skill types, capacity per colour, notes-only skills |
 | `visr_craft.py` | Crafting routes: plays each one thousands of times for its chance and cost |
 | `visr_craft_plan.py` | The crafting plan: suggested goals, budget, what each step cost, and the panel's text |
-| `visr_checkup.py` | The build check-up's measurements: which hits kill you, what each support adds, and the best fixes (the screen for it comes next) |
+| `visr_checkup.py` | The build check-up's measurements: which hits kill you, what each support adds, the best fixes, and the page's text |
 | `visr_tree.py` | Passive tree summary from the PoB save |
 | `visr_swaps.py` | "I equipped this": gear marked as worn since the last PoB save |
 | `visr_builds.py`, `builds_rules.md` | What popular 1.0 builds want from their gear, with dates and sources, and picking the one that fits your save |
@@ -120,7 +122,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_pob_engine.py`, `visr_lua.py`, `visr_luapatch.py`, `pob_headless/` | PoB's calculation engine |
 | `visr_win.py`, `visr_linux.py`, `visr_stub.py`, `visr_platform.py`, `visr_tray*.py` | OS layer |
 | `visr_bootstrap.py`, `VISR.pyw`, `start.sh` | Running from source |
-| `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md` | Claude's instructions per mode |
+| `rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `checkup_rules.md`, `profile_rules.md` | Claude's instructions per mode |
 | `playbook_rules.md` | Researched 1.0 game knowledge (benchmarks, crafting routes, economy) |
 | `tools/build_pob_data.py`, `tools/build_weights.py` | Build `pob_data.json`: game tables from PoB2, then the community mod weights |
 | `tools/release.py` | Release steps in CI: checks the tag, takes the notes from the changelog, stamps the version |

@@ -43,6 +43,7 @@ RULES_PATH = _resource("rules.md")
 CRAFT_RULES_PATH = _resource("crafting_rules.md")
 GEM_RULES_PATH = _resource("gem_rules.md")
 PLAN_RULES_PATH = _resource("plan_rules.md")
+CHECKUP_RULES_PATH = _resource("checkup_rules.md")
 PROFILE_RULES_PATH = _resource("profile_rules.md")
 PLAYBOOK_PATH = _resource("playbook_rules.md")
 BUILDS_PATH = _resource("builds_rules.md")
@@ -60,6 +61,8 @@ MODES = {
             "Reading your skills"),
     "plan": (PLAN_RULES_PATH, "Find this character's gaps against their build notes and rank what to do next "
              "by return on effort, following your rules.", "Reading your build"),
+    "checkup": (CHECKUP_RULES_PATH, "Say which of the measured changes this player should make first and why, "
+                "following your rules.", "Weighing the fixes"),
 }
 CRAFT_SESSION_MINUTES = 60
 
@@ -1727,10 +1730,11 @@ def build_prompt(item_text: str, character_md: str, pob: dict | None = None,
     return "\n".join(parts)
 
 
-def build_plan_prompt(character_md: str, pob: dict | None, extra: list[str] | None = None) -> str:
-    """The "What next?" input: the whole character, no item to evaluate."""
+def build_plan_prompt(character_md: str, pob: dict | None, extra: list[str] | None = None,
+                      task: str = "Find the gaps and rank what to do next.") -> str:
+    """The "What next?" and check-up input: the whole character, no item to evaluate."""
     prompt = build_prompt("", character_md, pob, extra)
-    return prompt.rsplit("\n\n## Item to evaluate", 1)[0] + "\n\n## Task\nFind the gaps and rank what to do next."
+    return prompt.rsplit("\n\n## Item to evaluate", 1)[0] + "\n\n## Task\n" + task
 
 
 def skills_section(pob: dict | None) -> list[str]:
