@@ -1,8 +1,8 @@
 # VISR playbook: Path of Exile 2 1.0 (Conquerors of Wraeclast)
 
 Short game knowledge that VISR adds to item checks, crafting plans and What next?. Checked against
-1.0 sources on 2026-12-15 and patch notes up to 1.0.0c Hotfix 5 on 2026-12-22 (listed at the end). Prices are not here: VISR sends live poe.ninja
-prices separately. Keep this file short; every line costs tokens on every question.
+1.0 sources (listed at the end) on 2026-12-15, patch notes up to 1.0.0c Hotfix 5 on 2026-12-23. Prices are not here: VISR sends live poe.ninja
+prices separately. Keep it short; every line costs tokens.
 
 ## Benchmarks
 - Elemental resistance penalty by area level: 1+ 0%, 16+ (Act 2) -10%, 33+ (Act 3) -20%, 45+ (Act 4) -30%, 54+ (Act 5) -40%, 60+ (Act 6) -50%, 65+ (maps) -60%. Chaos resistance has no penalty.
@@ -20,8 +20,9 @@ prices separately. Keep this file short; every line costs tokens on every questi
 - Don't: spam Chaos Orbs in the campaign (they can remove the best mod), Alchemy a good Magic item (it deletes its mods), use Greater/Perfect orbs on low item level bases, exalt a weak early weapon a better base will replace soon, or corrupt before sockets and quality.
 
 ## Changed in 1.0
-- Withered: 5% increased damage over time taken per stack, up to 10. It raises chaos hit damage only with the Withered Collapse keystone.
-- Poison lasts 3 seconds. Passives and jewels no longer give chance to poison.
+- Withered: 5% increased damage over time taken per stack, up to 10. Chaos hits gain from it only with the Withering Disintegration keystone, which stops your own damage over time.
+- Poison lasts 4 seconds (was 2), ignite 5 (was 4); bleeding deals 30% of the hit per second (was 15%). Jewels no longer give chance to poison.
+- Exposure: -30% elemental resistances (was -20%).
 - Fully Broken Armour: 25% increased physical damage taken, for 15 seconds.
 - Critical hit chance on weapons is now a % increase of that weapon's own chance. It can roll on gloves, no longer on jewels; critical damage can't roll on gloves.
 - Added fire, cold and lightning damage: the top tiers no longer roll on quivers.
@@ -29,11 +30,10 @@ prices separately. Keep this file short; every line costs tokens on every questi
 
 ## Economy notes
 - Exalted Orbs are the everyday unit; Divine Orbs are the big unit. Transmutation, Augmentation and Regal are near worthless to buy, so spend them freely.
-- Buying a good Magic or Rare base with the hard mod already on it (movement speed, +skills, a high resistance) is often cheaper than rolling for it.
+- Buying a good base with the hard mod already on it (movement speed, +skills, a high resistance) is often cheaper than rolling for it.
 - Salvage socketed or quality items at the Salvage Bench: 10 Artificer's Shards make an Artificer's Orb.
 
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
-- pathofexile2.com patch notes, read at vaal.tools/patch-notes: 1.0.0c, 2026-12-17 (Crimson Copper, Leather and Silver renamed Sanguar Resin, Thread and Oil).
-- GGG's 1.0.0 patch notes (2026-12-07) in an English copy on GitHub, read 2026-12-23: "Changed in 1.0".
+- GGG's patch notes, pathofexile2.com/community, read 2026-12-23: 1.0.0 (post 683, 2026-12-07) for "Changed in 1.0"; 1.0.0c (post 12865) for the Sanguar names.
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.

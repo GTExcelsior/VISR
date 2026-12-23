@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Fix: two wrong facts in VISR's game notes.** Poison lasts 4 seconds, not 3, and the new Withered keystone is called Withering Disintegration. VISR also knows the new numbers for ignite, bleeding and Exposure now. All of it is checked against GGG's own patch notes.
+- **Build notes for two more builds.** Knights with a Squire and Spirit Walkers with companions now get gear advice made for them. The notes for Eviscerate and slam Titans are up to date with December 20.
+
 ## 1.3.0 (2026-12-23)
 - **About 70 MB of memory instead of 250 while you're not playing.** Path of Building's engine now starts when the game comes to the front and stops half an hour after you leave it. The Check-up page starts it by itself, so it works without the game too; it then takes about 10 seconds longer.
 - **One button fewer.** **Next** is now **Compare with your build guide** on the Check-up page, so everything about "what should I improve?" is in one place. It works right away, also while the check-up is still measuring, and the window is a bit narrower again.
