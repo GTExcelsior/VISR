@@ -2067,7 +2067,7 @@ FAILURES = (  # (pattern in the message, verdict line, what to do about it, does
      "Open a terminal, run claude, sign in, then try again.", True),
     (r"(usage|session|weekly|hour|opus|sonnet|your) limit|limit reached|credit balance", "CLAUDE LIMIT REACHED",
      "Your Claude plan's limit covers VISR's checks too. Try again after it resets.", False),
-    (r"can't reach claude|connection error|unable to connect|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|fetch failed",
+    (r"can't reach claude|connection error|unable to connect|\bENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|fetch failed",
      "CAN'T REACH CLAUDE", "Check your internet connection, then try again.", False),
     (r"overloaded|claude is (busy|limiting)|rate.?limit|\b(429|5\d\d)\b", "CLAUDE IS BUSY",
      "This is on Claude's side and usually passes. Try again in a minute.", False),

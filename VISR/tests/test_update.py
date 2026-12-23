@@ -165,6 +165,7 @@ def test_each_kind_of_visr_has_its_own_file():
 def test_clean_notes():
     text = up.clean_notes("# Title\r\n- **Bold** and `code`, [a link](https://evil.example)\x1b[31m\n\n\n\nend")
     assert text == "Title\n- Bold and code, a link[31m\n\nend"
+    assert up.clean_notes("**New:** marks the mod with `*`, `a*b*c`") == "New: marks the mod with *, a*b*c"
     long = up.clean_notes("word " * 1000)
     assert len(long) <= up.NOTES_MAX_CHARS + 2 and long.endswith("word \u2026") and up.clean_notes(None) == ""
 

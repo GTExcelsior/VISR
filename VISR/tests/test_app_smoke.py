@@ -1759,6 +1759,7 @@ def test_check_up_of_another_skill_and_asking_claude(app, checkup):
         app._handle(app.q.get_nowait())
     _click(app, "change")
     assert app.name_lbl.cget("text") == "Which skill?" and "Lightning Rod, 300 a second" in body(app)
+    assert app.status_lbl.cget("text") == ""
     _click(app, "Lightning Rod")
     assert checkup == [None, 2]
     while not app.q.empty():

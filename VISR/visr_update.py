@@ -140,7 +140,7 @@ def clean_notes(text: object) -> str:
     s = str(text or "").replace("\r\n", "\n")
     s = re.sub(r"[^\S\n]+", " ", "".join(c for c in s if c in "\n\t" or c.isprintable()))
     s = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", s)     # [text](address) -> text
-    s = re.sub(r"[*`]+|^#+\s*", "", s, flags=re.M)
+    s = re.sub(r"`([^`\n]*)`|[*`]+|^#+\s*", lambda m: m[1] or "", s, flags=re.M)  # `*` is a real asterisk
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
     if len(s) <= NOTES_MAX_CHARS:
         return s

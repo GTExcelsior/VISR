@@ -81,6 +81,8 @@ def test_failures_say_what_to_do():
             ("Claude AI usage limit reached", "LIMIT", False),
             (core.retry_text(None) + " for 90s without an answer.", "CAN'T REACH", False),
             ("API Error: Connection error.", "CAN'T REACH", False),
+            ("getaddrinfo ENOTFOUND api.anthropic.com", "CAN'T REACH", False),
+            ("FileNotFoundError: [Errno 2] No such file or directory", "SOMETHING WENT WRONG", False),
             (core.retry_text(529) + " for 90s without an answer.", "BUSY", False),
             (core.retry_text(429) + " for 90s without an answer.", "BUSY", False),
             ("No answer within 90s (timeout_s in config.json).", "IN TIME", True),

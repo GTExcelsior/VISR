@@ -37,6 +37,20 @@ def wait_for(pred, timeout=15.0, step=0.2):
     return None
 
 
+def press(*keys):
+    """Press keys together. Not with xdotool: on some systems it adds Alt to F4, which closes the window in front."""
+    from Xlib import X, XK, display
+    from Xlib.ext import xtest
+    d = display.Display()
+    codes = [d.keysym_to_keycode(XK.string_to_keysym(k)) for k in keys]
+    for kind, order in ((X.KeyPress, codes), (X.KeyRelease, codes[::-1])):
+        for code in order:
+            xtest.fake_input(d, kind, code)
+        d.sync()
+        time.sleep(0.05)
+    d.close()
+
+
 def window_id(name):
     r = sh("xdotool", "search", "--name", f"^{name}$")
     ids = r.stdout.split()
@@ -132,7 +146,7 @@ def main() -> int:
                        if (work / "visr.log").exists() else False), "VISR started and registered hotkeys")
         sh("xdotool", "windowactivate", "--sync", gid)
         time.sleep(0.5)
-        sh("xdotool", "key", "F2")
+        press("F2")
         hist = work / "history.json"
         entry = wait_for(lambda: json.loads(hist.read_text())[0] if hist.exists() else None, timeout=20)
         check(entry and entry.get("name") == "Tempest Whorl", "F2 copied the item from the game")
@@ -143,10 +157,10 @@ def main() -> int:
         log = (work / "visr.log").read_text()
         check("hotkey f2" in log, "the F2 press was seen")
         sh("xdotool", "windowactivate", "--sync", gid)
-        sh("xdotool", "key", "F4")
+        press("F4")
         check(wait_for(lambda: "after toggle: visible=False" in (work / "visr.log").read_text(), 5),
               "F4 hides the window")
-        sh("xdotool", "key", "F4")
+        press("F4")
         check(wait_for(lambda: (work / "visr.log").read_text().count("after toggle: visible=True") >= 1, 5),
               "F4 shows it again")
         sh("xdotool", "windowactivate", "--sync", gid)
@@ -156,7 +170,7 @@ def main() -> int:
             sh("xdotool", "mousemove", str(spot[0]), str(spot[1]), "click", "1")
             check(wait_for(lambda: in_front() == "VISR setup", 5), "the Setup button opens Setup")
             time.sleep(0.5)
-            sh("xdotool", "key", "F2")
+            press("F2")
             check(wait_for(lambda: "you're in VISR's own window" in (work / "visr.log").read_text(), 5),
                   "F2 in Setup knows it's VISR's own window")
             time.sleep(0.7)  # VISR takes a second press within 0.6 s for the same one
@@ -169,12 +183,12 @@ def main() -> int:
             check(wait_for(lambda: in_front() == "VISR setup", 5) and above("VISR setup", "Path of Exile 2"),
                   "the Setup button brings it back, above the game")
             time.sleep(0.5)
-            sh("xdotool", "key", "alt+F4")  # the window manager's own way to close it
+            press("Alt_L", "F4")  # the window manager's own way to close it
             check(wait_for(lambda: not window_id("VISR setup"), 5), "Setup closes")
             check(wait_for(lambda: in_front() == "Path of Exile 2", 3), "after Setup the game has the keyboard again")
             n = len(claude_log.read_text().splitlines())
             time.sleep(0.5)
-            sh("xdotool", "key", "F2")
+            press("F2")
             check(wait_for(lambda: len(claude_log.read_text().splitlines()) > n, 10), "and F2 works right away")
         # F2 with something else focused must be ignored (hotkeys only act in the game)
         sh("xdotool", "key", "--window", "root", "F2")

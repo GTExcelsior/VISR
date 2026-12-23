@@ -1050,6 +1050,7 @@ class App:
     def _choose_checkup_skill(self) -> None:
         raw = self.checkup["check"].raw
         self.open_page("Which skill?", "Every skill that does damage in Path of Building")
+        self.set_status("")
         rows = [(("\u25c6 " if s["group"] == raw["group"] else "   ") + f"{s.get('name') or 'Skill'}, {s['dps']:,.0f} a second",
                  lambda s=s: self.start_checkup(s["group"], self.checkup["killer"])) for s in sorted(raw["skills"], key=lambda s: -s["dps"])]
         self._show_choices(rows + [("", None), ("Back", self.show_checkup)])
@@ -2067,7 +2068,7 @@ class App:
         """The new version needs a few seconds to start. Say so first, or it looks like a crash."""
         self._restarting = True
         self.open_page("Restarting VISR", f"You're on VISR {core.build_label()}")
-        self.set_body("> VISR closes now and comes back by itself in about 10 seconds.\n"
+        self.set_body("> VISR closes now and comes back by itself in about 15 seconds.\n"
                       "+ You don't need to start it again.")
         self.set_status("Restarting...")  # it said an update is ready
         self.show()  # you may have picked it in the tray menu while VISR was hidden
