@@ -2,7 +2,7 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
-## Unreleased
+## 1.1.0 (2026-12-23)
 - **New crafting screen with goals, a budget and routes.** Press F3 with market prices on. VISR suggests what to aim for on this item, plays every sensible route thousands of times with the measured odds and today's prices, and shows up to three with their chance, average cost and worst case. Claude recommends one and says why it fits your character. Click a goal to change the mod or its lowest roll, and click the budget to change it; VISR remembers it. Until now Claude estimated the total on its own.
 - **F3 after each step shows what's left.** VISR works out from the item what the step cost, and shows the budget left and whether the chance went up or down. If the cost is off, click it and type the right one.
 - **Weapon goals come from your own build.** Path of Building works out which mods add most damage to your character, and VISR suggests those. Without Path of Building it goes by your skills' damage type.
