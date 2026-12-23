@@ -45,9 +45,9 @@ def test_save_parsing(tmp_path):
     assert t["attributes"] == {att[0]: "Str", att[1]: "Dex", att[2]: "Dex"} and t["variants"] == {"3781": "42427"}
     out = "\n".join(vt.tree_section(pob, DATA))
     assert "Ascendancy (Acolyte of Chayula): Threads of Chaos: Unravelling: Grants Unravelling" in out
-    assert "Attribute nodes (+5 each): 2 Dex, 1 Str" in out
+    assert "Attribute nodes (+5 each, can be switched to another attribute): 2 Dex, 1 Str" in out
     # one of the two 15% nodes is in weapon set 1: PoB counts it only while that set is active
-    assert "Small passives add up to: 15% increased Evasion Rating" in out
+    assert "Notables and small passives add up to: 15% increased Evasion Rating" in out
     assert "Extra while weapon set 1 is active: 15% increased Evasion Rating" in out
     assert "1 allocated node(s) aren't in the tree data" in out
     assert vt.tree_section(dict(pob, tree=None), DATA) == [] and vt.tree_section(pob, None) == []
@@ -64,12 +64,33 @@ def _section(nodes, cls="", asc="", **spec):
     return "\n".join(vt.tree_section({"class": cls, "ascendancy": asc, "tree": dict(tree, **spec)}, DATA))
 
 
+def test_notables_are_named_once_and_counted_in_the_totals():
+    """41 notables quoted in full were a fifth of what F2 sends."""
+    ids = _ids(lambda v: v[1] == "notable" and not v[3] and len(v) < 5 and any("increased Projectile Damage" in s for s in v[2]), 3)
+    small = _ids(lambda v: v[1] == "small" and not v[3] and v[2] == ["10% increased Projectile Damage"], 1)
+    assert len(ids) == 3 and small
+    out = _section(ids + small)
+    stat = "% increased Projectile Damage"
+    total = 10 + sum(float(s.split("%")[0]) for i in ids for s in N[i][2] if s.endswith(stat))
+    given = out.split("add up to: ")[1].split("; ")
+    assert f"{total:g}{stat}" in given and sum(g.endswith(stat) for g in given) == 1 and total > 10
+    assert "- Notables: " + ", ".join(N[i][0] for i in ids) in out
+    every = _ids(lambda v: v[1] == "notable" and not v[3] and len(v) < 5, 90)
+    out = _section(every)
+    for i in every:                                                 # nothing falls off the end
+        for stat in N[i][2]:
+            k = vt._sum_key(stat)
+            assert (stat if k is None else k[0].split("#")[-1]) in out, stat
+
+
 def test_nodes_swapped_for_a_class_or_ascendancy():
     """PoB gives some nodes another name and other stats for a class, or else for an ascendancy."""
-    assert "Assassinate: 10% increased Critical Hit Chance against targets that are on Low Life" in _section(["34168"], "Shadow")
-    assert "Crashing Wave: 35% increased Damage" in _section(["34168"], "Monk")
-    assert "Power of the Dead: Minions deal 20%" in _section(["3823"], "Witch", "Lich")
-    assert "Elemental Force: +3%" in _section(["3823"], "Shadow")
+    for name, stat, *who in (("Assassinate", "10% increased Critical Hit Chance against targets that are on Low Life", "34168", "Shadow"),
+                             ("Crashing Wave", "35% increased Damage", "34168", "Monk"),
+                             ("Power of the Dead", "Minions deal 20%", "3823", "Witch", "Lich"),
+                             ("Elemental Force", "+3%", "3823", "Shadow")):
+        out = _section([who[0]], *who[1:])
+        assert f"Notables: {name}" in out and stat in out.split("add up to: ")[1], out
     assert "Steward of Kulemak" in _section(["2516"], "Witch", "Abyssal Lich")
     assert "Price of Power" in _section(["2516"], "Witch", "Lich")
 
@@ -79,8 +100,8 @@ def test_weapon_set_passives_are_not_summed_together():
     att = _ids(lambda v: v[1] == "attribute", 2)
     out = _section(small + att, weapon_sets={"1": small[1:3], "2": small[3:5] + att[1:], "3": small[5:]},
                    attributes={att[0]: "Str", att[1]: "Dex"}).splitlines()
-    assert "- Small passives add up to: 10% increased Attack Damage" in out
-    assert "- Attribute nodes (+5 each): 1 Str" in out
+    assert "- Notables and small passives add up to: 10% increased Attack Damage" in out
+    assert "- Attribute nodes (+5 each, can be switched to another attribute): 1 Str" in out
     assert "- Extra while weapon set 1 is active: 20% increased Attack Damage" in out
     assert "- Extra while weapon set 2 is active: 20% increased Attack Damage; attribute nodes (+5 each): 1 Dex" in out
     assert "- Extra while weapon set 3 is active: 20% increased Attack Damage" in out    # Master at Arms
