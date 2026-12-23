@@ -181,6 +181,16 @@ def engine():
     return eng
 
 
+def test_engine_doesnt_pile_up_garbage(engine):
+    """PoB's own setting lets it grow to four times what it uses. That was 200 MB more behind the game."""
+    def lua(code):
+        return float(engine._call(lambda: engine.lua.execute(f"return tostring({code})"), timeout=30))
+    assert lua("collectgarbage('setpause', 150)") == 150       # what it was before this call
+    before = lua("collectgarbage('count')")
+    engine._call(lambda: engine.lua.execute("collectgarbage() return ''"), timeout=30)
+    assert before < 1.7 * lua("collectgarbage('count')")
+
+
 def test_engine_compares_gloves(engine):
     pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
     r = engine.compare(pob, GLOVES, timeout=30)

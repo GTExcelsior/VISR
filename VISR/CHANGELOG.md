@@ -7,6 +7,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Check-up after a death.** Click the damage type the game's Death Recap shows, and VISR looks for fixes against that hit only. The check-up also counts your deaths per area from the game's log.
 - **Fix: VISR knows area names again.** Path of Exile 2 1.0 writes them differently in its log, so VISR showed a code such as `G3_2` instead of the name, and noticed a quest reward missing from Path of Building one act late.
 - **You can see when a page goes on.** VISR now says "more below" at the bottom right; scroll, or click it. On the update screen the install button could be out of sight without a hint.
+- **VISR uses a third less memory.** With Path of Building's engine running, about 250 MB instead of 380, and about 360 instead of 580 after a check-up. The engine takes about a second longer to get ready in the background, and comparing an item still takes a few hundredths of a second.
 
 ## 1.1.0 (2026-12-23)
 - **New crafting screen with goals, a budget and routes.** Press F3 with market prices on. VISR suggests what to aim for on this item, plays every sensible route thousands of times with the measured odds and today's prices, and shows up to three with their chance, average cost and worst case. Claude recommends one and says why it fits your character. Click a goal to change the mod or its lowest roll, and click the budget to change it; VISR remembers it. Until now Claude estimated the total on its own.

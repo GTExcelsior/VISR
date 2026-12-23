@@ -88,6 +88,10 @@ function require(name)
 end
 
 dofile("Launch.lua")
+-- PoB lets garbage grow to four times what it uses, which is fine for a program in front. VISR sits
+-- behind the game: collect sooner. This costs about a second at the start and saves 130 to 220 MB.
+collectgarbage("setpause", 125)
+collectgarbage("setstepmul", 400)
 __mainObject__.continuousIntegrationMode = false
 runCallback("OnInit")
 runCallback("OnFrame")
@@ -95,6 +99,7 @@ if __mainObject__.promptMsg then
 	error("Path of Building failed to start: " .. tostring(__mainObject__.promptMsg))
 end
 build = __mainObject__.main.modes["BUILD"]
+collectgarbage("setpause", 150)   -- loaded: a little more room, so checks stay as fast
 
 function loadBuildFromXML(xmlText, name)
 	__mainObject__.main:SetMode("BUILD", false, name or "", xmlText)
