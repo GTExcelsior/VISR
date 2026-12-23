@@ -132,6 +132,10 @@ def foreground_is_own() -> bool:
     if not d or not wid:
         return False
     try:
+        if _root is not None:  # Tk doesn't label its windows with a process id: compare the X client part
+            client = ~d.display.info.resource_id_mask
+            if wid & client == _root.winfo_id() & client:
+                return True
         prop = d.create_resource_object("window", wid).get_full_property(_atom(d, "_NET_WM_PID"), 0)
         return bool(prop and len(prop.value) and int(prop.value[0]) == os.getpid())
     except Exception:
