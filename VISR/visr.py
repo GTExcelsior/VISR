@@ -85,6 +85,8 @@ class App:
         self.proc: subprocess.Popen | None = None
         self.busy_copy = False
         self.started_at = 0.0
+        self.holdup = ""     # what's delaying the running answer, e.g. no connection
+        self.try_again = None
         self.working = False
         self.visible = True
         self._focus_hidden = False  # hidden because another program is in front (not by you)
@@ -362,12 +364,18 @@ class App:
         self.show()
         self.hide_ask()
         self.set_body(f"Q: {question}")
-        self.working = True
-        self.started_at = time.time()
+        self._start_working(lambda: self.start_followup(question))
         prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
                                             question)
         threading.Thread(target=self._run_claude, args=(gen, prompt, cur["mode"], True),
                          daemon=True).start()
+
+    def _start_working(self, again) -> None:
+        """An answer is on its way; again() asks the same thing once more if it fails."""
+        self.working = True
+        self.started_at = time.time()
+        self.holdup = ""
+        self.try_again = again
 
     def _schedule_auto_hide(self) -> None:
         if self.hide_job:
@@ -704,8 +712,7 @@ class App:
                         "rarity": h["rarity"], "mode": mode}
         self.set_verdict(core.MODES[mode][2], GOLD)
         self.set_body("")
-        self.working = True
-        self.started_at = time.time()
+        self._start_working(lambda: self.start_check(item_text, mode, gem))
         try:
             character = core.CHARACTER_PATH.read_text(encoding="utf-8")
         except OSError:
@@ -765,8 +772,7 @@ class App:
         self.current = {"item": "", "name": "What next?", "base": "", "class": "", "rarity": "", "mode": "plan"}
         self.set_verdict(core.MODES["plan"][2], GOLD)
         self.set_body("")
-        self.working = True
-        self.started_at = time.time()
+        self._start_working(self.start_plan)
         threading.Thread(target=self._plan_worker, args=(gen,), daemon=True).start()
 
     def _plan_worker(self, gen: int) -> None:
@@ -976,7 +982,7 @@ class App:
             proc.stdin.close()
         except OSError:
             pass
-        streamed, final, meta, error = "", None, {}, None
+        streamed, final, meta, error, holdup = "", None, {}, None, ""
         try:
             for raw in proc.stdout:
                 if gen != self.gen:
@@ -986,12 +992,18 @@ class App:
                     continue
                 if ev[0] == "delta":
                     streamed += ev[1]
+                    if holdup:
+                        holdup = ""
+                        self.q.put(("holdup", gen, ""))
                     self.q.put(("text", gen, streamed))
                 elif ev[0] == "assistant" and not streamed:
                     streamed = ev[1]
                     self.q.put(("text", gen, streamed))
                 elif ev[0] == "final":
                     final, meta = ev[1], ev[2]
+                elif ev[0] == "retry":
+                    holdup = core.retry_text(ev[1])
+                    self.q.put(("holdup", gen, holdup))
                 elif ev[0] == "error":
                     error = ev[1]
             proc.wait(timeout=10)
@@ -1002,14 +1014,17 @@ class App:
         if gen != self.gen:
             return
         text = final if final else streamed
-        if error or not text:
+        if error or final is None or not text:   # without a final message, the text is only the first part
             stderr = b"".join(err).decode("utf-8", "replace").strip()
-            msg = error or stderr[-400:] or f"Claude exited with code {proc.returncode} and no answer."
+            msg = error or stderr[-400:] or (f"Claude stopped (code {proc.returncode}) "
+                                             f"{'before the end of' if streamed else 'without'} an answer.")
             if timed_out:
-                msg = f"No answer within {self.cfg.get('timeout_s', 90)}s (raise timeout_s in config.json)."
+                msg = f"No answer within {self.cfg.get('timeout_s', 90)}s (timeout_s in config.json)."
+                if holdup:
+                    msg = f"{holdup} for {self.cfg.get('timeout_s', 90)}s without an answer."
             msg = core.redact_secrets(msg)  # Claude Code's own error text goes to the HUD and the log
             log.warning("claude failed: %s", msg)
-            self.q.put(("error", gen, msg))
+            self.q.put(("error", gen, msg, streamed))
         else:
             self.q.put(("done", gen, text, meta))
 
@@ -1032,20 +1047,35 @@ class App:
                     continue  # stale answer from an older check
                 elif kind == "text":
                     latest = msg[2]
+                elif kind == "holdup":
+                    self.holdup = msg[2]
                 elif kind == "done":
                     latest = None
                     self._finish(msg[2], msg[3])
                 elif kind == "error":
                     latest = None
-                    self.working = False
-                    self.set_verdict("SOMETHING WENT WRONG", VERDICT_COLOURS["down"])
-                    self.set_body("- " + msg[2])
-                    self.set_status("see visr.log for details")
+                    self._show_failure(*msg[2:])
         except queue.Empty:
             pass
         if latest is not None and self.working:
             self._render_answer(latest, partial=True)
         self.root.after(40, self._pump)
+
+    def _show_failure(self, message: str, partial: str = "") -> None:
+        """Say what went wrong and what to do. The first part of an answer stays readable, but is
+        marked as cut off and isn't kept in History."""
+        self.working = False
+        title, advice, setup = core.explain_failure(message)
+        body = f"- {message}\n> {advice}"
+        if partial.strip():
+            title = "ANSWER CUT OFF"
+            body += "\n\nThe first part, which may be missing the important bit:\n" + partial.replace("**", "").strip()
+        self.set_verdict(title, VERDICT_COLOURS["down"])
+        links = [("Try again", self.try_again)] if self.try_again else []
+        if setup:
+            links.append(("Open Setup", self.open_setup))
+        self.set_body(body, links)
+        self.set_status("Not answered \u00b7 details in visr.log")
 
     def _render_answer(self, text: str, partial: bool, actions: bool = True) -> None:
         if partial and "\n" not in text:
@@ -1162,7 +1192,7 @@ class App:
             label = core.MODES[getattr(self, "mode", "check")][2]
             if self.verdict_lbl.cget("text").startswith(label):
                 self.set_verdict(f"{label} {dots}", GOLD)
-            self.set_status(f"{self.model_name} · {secs:.0f}s")
+            self.set_status(f"{self.holdup or self.model_name} · {secs:.0f}s")
         self.root.after(250, self._tick)
 
     # ------------------------------------------------------------------ buttons
