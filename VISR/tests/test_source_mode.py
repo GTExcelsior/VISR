@@ -52,6 +52,25 @@ def test_real_bundle_has_everything(tmp_path):
         assert not (z.getinfo("visr.py").external_attr >> 16) & 0o111
 
 
+def test_links_in_the_bundled_docs_work(tmp_path):
+    """The source zip has only part of the repo, so its pages may link only to files that are in
+    it. Link to anything else by its full GitHub address."""
+    import posixpath
+    import re
+    names = set(core.make_bundle(ROOT, tmp_path / "b.zip"))
+    checked, broken = 0, []
+    for page in sorted(n for n in names if n.endswith(".md")):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        for link in re.findall(r"\]\(([^)#\s]+)", text) + re.findall(r'(?:src|href)="([^"#]+)', text):
+            if re.match(r"[a-z]+:", link):
+                continue
+            checked += 1
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(page), link))
+            if target not in names and not any(n.startswith(target + "/") for n in names):
+                broken.append(f"{page} -> {link}")
+    assert checked > 10 and not broken, broken
+
+
 def test_source_update_roundtrip(tmp_path):
     app = _app(tmp_path)
     z = _bundle(app / core.SOURCE_UPDATE_NAME, {"visr.py": "new visr", "VISR.pyw": "new entry",
