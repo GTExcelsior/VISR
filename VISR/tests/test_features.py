@@ -644,6 +644,32 @@ def test_every_gem_has_skill_data():
     assert "Grenade" in DATA["gems"]["Sulphite Grenade"]["types"]
 
 
+def _weapons(*bases, slots=gems.WEAPON_SLOTS):
+    return dict(POB, skills=[], slots=[(s, f"Rarity: RARE\nGrim Edge\n{b}\nImplicits: 0") for s, b in zip(slots, bases)])
+
+
+def test_new_skills_only_for_your_weapons():
+    """By the weapon's type in the game data, not by words in the item's text."""
+    def offered(pob, uncut=UNCUT_SKILL):
+        lines = gems.gem_sections(gems.gem_item(uncut, DATA), pob, DATA, 40)
+        return next(l for l in lines if l.startswith(("- New skills", "- Persistent skills")))
+    assert gems.weapon_types(_weapons("Bombard Crossbow"), DATA) == {"Crossbow"}
+    crossbow = offered(_weapons("Bombard Crossbow"))
+    assert "can use (Crossbow)" in crossbow and "Siege Ballista (" in crossbow and "Rain of Arrows (" not in crossbow
+    dagger = offered(_weapons("Glass Shank"))
+    assert "can use (Dagger)" in dagger and "Sunder (" not in dagger
+    caster, quarter = offered(_weapons("Ashen Staff")), offered(_weapons("Long Quarterstaff"))
+    assert "can use (Staff)" in caster and "Charged Staff (" not in caster
+    assert "can use (Quarterstaff)" in quarter and "Charged Staff (" in quarter
+    assert "Herald of Ice (" not in offered(_weapons("Ashen Staff"), UNCUT_SPIRIT_NAMED)
+    assert "Herald of Ice (" in offered(_weapons("Glass Shank"), UNCUT_SPIRIT_NAMED)
+    assert gems.weapon_types(_weapons("Glass Shank", slots=["Weapon 1 Set 3"]), DATA) == {"Dagger"}  # Master at Arms
+    assert not gems.usable_with("Any Martial Weapon", {"Wand", "Focus"})
+    assert not gems.usable_with("Any Melee Martial Weapon or Unarmed", {"Bow", "Quiver"})
+    assert not gems.usable_with("Any non-Talisman Melee Martial Weapon", {"Talisman"})
+    assert gems.usable_with("Any Martial Weapon, Unarmed", {"Wand", "Focus"})
+
+
 def test_skills_that_share_a_name():
     """Spark the gem and the Spark a unique triggers: the save's skill id says which one it is."""
     def view(skill_id, source=""):
