@@ -3,25 +3,49 @@ name: VISR price feed
 # Backend for VISR's market prices: about once an hour it fetches poe.ninja and publishes a compact
 # prices.json to the visr-data branch, so the desktop app never calls poe.ninja itself. With the
 # VISR_GIST_TOKEN secret it also goes to a secret gist (a private fork's feed).
+#
+# GitHub starts only a few of the scheduled runs, hours apart. So each run also starts the next one:
+# its "next" job waits in the environment "price-timer" (Settings > Environments, wait timer: 50
+# minutes; waiting uses no machine). The schedule only gets that going again if it ever stops.
 on:
   schedule:
-    # GitHub delays or skips many scheduled runs, so try three times an hour. poe.ninja is only
-    # asked when the published prices are 50 minutes old.
     - cron: "7,27,47 * * * *"
   workflow_dispatch:
+    inputs:
+      if_due:
+        description: "Only when the published prices are 45 minutes old"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: visr-prices
-
 jobs:
   prices:
+    concurrency:
+      group: visr-prices
     permissions:
       contents: write   # pushes the visr-data branch
+      actions: read     # sees whether another run is waiting to start the next update
+    outputs:
+      next: ${{ steps.next.outputs.start }}
+      since: ${{ steps.next.outputs.since }}
     runs-on: ${{ fromJSON(vars.VISR_LINUX_RUNS_ON || '"ubuntu-latest"') }}
     steps:
+      - name: Should this run start the next one?
+        id: next
+        # only one at a time: not when another run is already waiting to do it (should two ever wait,
+        # the first one's next run sees the other and stops there)
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          waiting=$(gh api "repos/$REPO/actions/workflows/visr-prices.yml/runs?status=waiting" --jq .total_count || echo 0)
+          echo "runs already waiting: $waiting"
+          if [ "$waiting" = "0" ]; then echo "start=true" >> "$GITHUB_OUTPUT"; fi
+          echo "since=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: VISR/tools
@@ -34,11 +58,11 @@ jobs:
       - name: Are the published prices due for an update?
         id: check
         env:
-          EVENT: ${{ github.event_name }}
+          CHECK: ${{ github.event_name == 'schedule' || inputs.if_due }}
           URL: https://raw.githubusercontent.com/${{ github.repository }}/visr-data/prices.json
         run: |
-          if [ "$EVENT" != "schedule" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          python VISR/tools/fetch_prices.py --due "$URL" 50 | tee -a "$GITHUB_OUTPUT"
+          if [ "$CHECK" != "true" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python VISR/tools/fetch_prices.py --due "$URL" 45 | tee -a "$GITHUB_OUTPUT"
 
       - name: Fetch prices from poe.ninja
         if: ${{ steps.check.outputs.due == 'true' }}
@@ -101,3 +125,28 @@ jobs:
           print("The gist id is the last part of the gist's address: open gist.github.com while signed in")
           print("and pick the gist described 'VISR price feed'.")
           EOF
+
+  next:
+    needs: prices
+    # also after a failed update: poe.ninja may be back in an hour
+    if: ${{ !cancelled() && needs.prices.outputs.next == 'true' }}
+    environment:
+      name: price-timer   # its wait timer is the hour between two updates
+      deployment: false   # no entry under "Deployments" on the repository's front page
+    permissions:
+      actions: write   # starts the next run
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SINCE: ${{ needs.prices.outputs.since }}
+        run: |
+          waited=$(( ($(date +%s) - SINCE) / 60 ))
+          echo "waited $waited minutes"
+          if [ "$waited" -lt 30 ]; then   # without the timer this would run in circles
+            echo "::warning::Set a wait timer of 50 minutes on the environment price-timer (Settings > Environments). Until then only the schedule updates the prices."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/actions/workflows/visr-prices.yml/dispatches" -f ref=main -f "inputs[if_due]=true"
