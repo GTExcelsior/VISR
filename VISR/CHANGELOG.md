@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
+## Unreleased
+- **Gem advice warns before you reshape a gem with extra sockets.** Reshaping at the Hooded One takes a skill gem back to 2 support sockets, so the Jeweller's Orbs spent on it are lost. VISR only said that a cut isn't permanent. Checked against GGG's 1.0.0c notes.
+
 ## 1.4.0 (2026-12-23)
 - **Cheaper crafting routes with the Omen of Greater Exaltation.** One Greater Exalted Orb plus this omen adds two mods and currently costs less than two orbs. VISR now plays these routes too, shows them when they're worth it, and counts their cost right when you press F3 after the step.
 - **Crafting plans follow the order most players use.** Essence or Regal, when a bone comes last, and which omens save money: checked against the wiki's crafting guide, today's prices and the game data.
