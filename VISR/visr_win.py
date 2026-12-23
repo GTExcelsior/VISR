@@ -198,10 +198,11 @@ def win_release_focus(root: tk.Tk, prev: int) -> None:
 
 def win_put_behind(win: tk.Toplevel, front: int) -> None:
     """Out of the way of the window you're using now: right behind it, and no longer always on top."""
-    win.attributes("-topmost", False)
-    win.update_idletasks()
     flags = 0x0001 | 0x0002 | 0x0010  # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
     user32.SetWindowPos(user32.GetParent(win.winfo_id()), wintypes.HWND(front), 0, 0, 0, 0, flags)
+    # Tk only hears of it now: told first, it puts the window above `front`, and never told, it makes it topmost again
+    win.attributes("-topmost", False)
+    win.update_idletasks()
 
 def win_hide(root: tk.Tk) -> None:
     user32.ShowWindow(user32.GetParent(root.winfo_id()), 0)  # SW_HIDE

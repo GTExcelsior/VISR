@@ -1633,9 +1633,11 @@ class App:
                 return
             except tk.TclError:
                 self.setup_win = None
-        self.set_inventory_open(False)  # back to the screen's edge: Setup needs the room beside it
+        self.inventory_open = False  # back to the screen's edge: Setup needs the room beside it
         import visr_setup
         self.setup_win = visr_setup.SetupWindow(self)
+        # Not before the click is over: the button would come up over the game, and Setup get no keyboard.
+        self.root.after(200, self.reposition)
 
     def end_craft(self) -> None:
         self.craft = None
