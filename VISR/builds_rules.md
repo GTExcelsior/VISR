@@ -1,0 +1,181 @@
+# VISR build notes: Path of Exile 2 1.0 (Conquerors of Wraeclast)
+
+What each popular build wants from its gear, as reported by people who played it on 1.0. VISR sends only the
+one section that fits the Path of Building save: `Applies:` lists the ascendancies, then the skills. The
+`As of:` date goes along with it; `Source:` lines stay here. Skill, unique and base names were checked against
+Path of Building 2's 1.0 data. Rules for adding a build: a source, a date, played on 1.0 or in GGG's notes,
+under 130 words, and nothing that is only a guess.
+
+## Eviscerate Master at Arms
+Applies: Master at Arms | Eviscerate
+As of: 2026-12-18
+- The sword carries the build: physical damage first, then + to Level of Attack or Melee Skills; resistances and life elsewhere. Playable from level 41.
+- Greentusk with Engage is the core: Engage from the off hand leaves the Parried debuff that Eviscerate feeds on. Don't replace Greentusk on raw DPS alone.
+- Maps: two two-handed swords with Giant's Blood, worth it when both have + skill levels; Chernobog's Pillar in the off hand (block chance becomes fire damage) is the cheap version.
+- Giant's Blood triples martial weapon attribute requirements and halves the life from Strength: check both before a swap.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 16; Mobalytics, Dec 18; Drelvak, Dec 20, 2026); PoB 2 item and tree data.
+
+## Perforate bleed Master at Arms
+Applies: Master at Arms | Perforate
+As of: 2026-12-16
+- Physical damage on the sword decides everything. Milestones from one player: over 300 DPS in Act 4, about 500 to 530 DPS plus +3 Melee Skill levels in tier 15 maps.
+- Two two-handed swords (Giant's Blood) only when both are good; one great sword and one bad one is worse than the great one alone.
+- Bleed magnitude and duration help; faster bleeding doesn't when Haemocrystals (which counts the bleed left) is used.
+- Mana: one source of physical attack damage leeched as mana on a ring, gloves or the weapon.
+- Uniques: Beetlebite until resistances are needed on boots, Ryslatha's Coil for its wide physical hits. No unique is needed to level.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 14 and 16, 2026).
+
+## Cyclone Master at Arms
+Applies: Master at Arms | Cyclone
+As of: 2026-12-16
+- Physical damage on a two-handed sword first, with + Melee Skill levels. One pinnacle-ready example has 4,500 life with overflowing leech and 16,000 armour.
+- Mana is the bottleneck while levelling: mana leech, cost and regeneration count for more than on other sword builds.
+- Movement speed is clear speed: 40% from boots plus a rune in tier 15 maps.
+- The same player dropped Giant's Blood for life, because it halves the life from Strength.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (ronarray, Dec 14 and 16, 2026).
+
+## Charged Slash Duelist
+Applies: Master at Arms, Knight | Charged Slash
+As of: 2026-12-20
+- Needs no unique: the sword with the highest physical damage, then resistances and life. One two-handed sword is enough, also in tier 15 maps.
+- With stun supports, every Heavy Stun releases the sand disks that clear packs, so don't trade stun away without a reason.
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (Drelvak, Dec 20; P4wnyhof, Dec 16, 2026).
+
+## Slam Titan
+Applies: Titan | Sunder, Earthshatter, Forge Hammer, Earthquake
+As of: 2026-12-17
+- As much physical damage on the mace as possible, then + to Level of Attack Skills. A Perfect Essence of Battle gives it: fill all six mods first, since it replaces a suffix.
+- Two one-handed maces of about 250 DPS each killed the Arbiter of Divinity on day one.
+- Aftershock chance multiplies slam damage and can pass 100% in 1.0, so value it. Hrimnor's Hymn is a strong levelling mace for it.
+- Crown Mace's Aftershock implicit was tested as doing nothing, with no fix in the notes up to 1.0.0c Hotfix 5.
+Source: mgn.gg/poe2/warrior-builds-for-1-0 (Dec 12 to 17, 2026); 1.0.0 patch notes (Surpassing Aftershock chance).
+
+## Shield Wall Warrior
+Applies: Warbringer, Smith of Kitava, Titan | Shield Wall
+As of: 2026-12-17
+- Shield Wall scales with the shield: armour on the shield is the one stat that matters, so judge the shield before the weapon.
+- It can carry the whole campaign. Players going to slams change over only after two slam clusters on the tree, about level 35 to 40.
+Source: mgn.gg/poe2/warrior-builds-for-1-0 (Dec 12 to 17, 2026).
+
+## Ice Shot Deadeye
+Applies: Deadeye | Ice Shot, Snipe
+As of: 2026-12-10
+- Bow: the highest physical damage; flat physical, flat cold and % physical. Quiver: added cold or physical damage or bow damage, then attack speed and +1 projectile levels.
+- Amulet: 30+ Spirit (for Mirage Archer), + projectile levels, life, resistances. Rings: life, flat physical and cold, resistances. Gloves: flat physical and cold.
+- Boots: the most movement speed you can afford, then life and deflection. Body armour: high evasion with deflection. Belt: life, Strength. Helmet: life, resistances.
+- Later: a 400 to 450 energy shield helmet and hybrid boots (about 115 Intelligence), which more than double the biggest hit survived.
+- Chaos resistance target 30 to 50%.
+Source: mgn.gg/poe2/ice-shot-deadeye-build and ranger-builds-for-1-0 (Fubgun's guide, checked against the 1.0.0 notes, Dec 10, 2026).
+
+## Ice Shot Acolyte of Chayula
+Applies: Acolyte of Chayula | Ice Shot, Snipe
+As of: 2026-12-15
+- The purple flames (Into the Breach) with the Embitter support on damage skills come first; their extra chaos damage can then freeze.
+- Bow with high physical damage. Most worn uniques on ladder Ice Shot Acolytes: Yoke of Suffering (53%) and Cadiro's Gambit (46%).
+Source: mgn.gg/poe2/monk-builds-for-1-0 and acolyte-of-chayula (poe.ninja, Dec 14 and 15, 2026).
+
+## Poison bow
+Applies: Pathfinder, Acolyte of Chayula | Poisonburst Arrow, Gas Arrow, Toxic Growth
+As of: 2026-12-17
+- Poison scales from physical and chaos damage, so a bow's elemental damage does little for it.
+- Quivers dropped before 1.0 can be stronger: bow damage now tops out at 45% (was 58%), and the top added fire, cold and lightning tiers no longer roll. Toxic Quiver now gives 15 to 25% poison magnitude.
+- On an Acolyte, the purple flames from Into the Breach add chaos damage, which poison uses; Acts 1 and 2 are weak without them.
+Source: 1.0.0 patch notes; mgn.gg/poe2/ranger-builds-for-1-0 and acolyte-of-chayula (Dec 13 to 17, 2026).
+
+## Trap Infiltrator or Acolyte
+Applies: Infiltrator, Acolyte of Chayula | Shrapnel Trap, Cluster Trap, Freezing Trap, Concussive Trap, Null Trap, Fire Trap, Weaver's Trap
+As of: 2026-12-15
+- Traps are a weapon in 1.0. On it: physical damage and + trap levels, uses or limit. Everything else: life, resistances, movement speed.
+- For the freeze versions, physical and cold damage beat fire and lightning.
+- Cluster Trap costs a lot of mana; add it after mana passives.
+- Infiltrator uniques seen in maps: Blueflame Bracers (fire traps can freeze), and Decree of Acuity, which took one player from 12,000 to 27,000 evasion.
+- An Acolyte wants the purple flames with Embitter on every trap first.
+- With daggers on the other weapon set, trap darts linked to that set do no damage.
+Source: mgn.gg/poe2/shadow-builds-for-1-0 (Palsteron, Goratha) and acolyte-of-chayula (jungroan, Ventrua), Dec 12 to 15, 2026.
+
+## Dagger Shadow
+Applies: Assassin, Infiltrator | Blade of Night, Viper Strike, Viper's Bite, Whirling Blades, Ethereal Knives, Shadow Assault
+As of: 2026-12-15
+- The dagger is the build's damage: look for physical damage on every upgrade. Players stuck in Act 3 and at level 55 were on daggers from Act 1 and level 27.
+- Poison daggers need physical damage too: avoid a base that turns an ambush's physical damage into cold.
+- Full poison, full hits and full traps each work; gear mixed between them doesn't.
+- The build is fragile: life and resistances are worth real damage. Shroud drains mana early on.
+- Coward's Legacy makes you count as on Low Life, but curses you with Despair (lower chaos resistance).
+Source: mgn.gg/poe2/shadow-builds-for-1-0 (Peuget2, Mathil, Path of Evening, Lolcohol), Dec 12 to 15, 2026.
+
+## Incendiary Shot Gemling Legionnaire
+Applies: Gemling Legionnaire | Incendiary Shot
+As of: 2026-12-12
+- Built on one ring, Blackflame: ignites deal chaos damage, and Contagion spreads them. Never offer to replace it. Before owning it, players had a hard time and used Permafrost Bolts with Fragmentation Rounds.
+- Then high physical damage on the crossbow; watch attribute requirements: one player lost about half the damage by missing them for one skill.
+Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Sandstorm, mbXtreme), Dec 12, 2026; PoB 2 item data.
+
+## Freeze crossbow
+Applies: Tactician, Gemling Legionnaire, Witchhunter | Permafrost Bolts, Fragmentation Rounds
+As of: 2026-12-14
+- Physical damage on the crossbow. A second good crossbow is a real upgrade: one skill on each weapon set gets more explosions out of each freeze.
+- A freeze now pays for two explosions on Rares and three on Uniques, but only if they are fired in time, so extra bolts and reload speed help.
+- Fragmentation Rounds were overtuned until Hotfix 9 (Dec 14): older videos show too much damage.
+Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Chem, mbXtreme; Hotfix 9), Dec 9 to 14, 2026.
+
+## Lightning crossbow Witchhunter
+Applies: Witchhunter, Tactician, Deadeye | Galvanic Rounds, Stormblast Bolts
+As of: 2026-12-12
+- Galvanic Rounds only clear well with Pierce 3, and they eat mana: physical leech and mana recovery on gear matter. Until about Act 5, Permafrost Bolts with Fragmentation Rounds do better.
+- Stormblast Bolts sit on the second weapon set for bosses, so a second crossbow has value.
+Source: mgn.gg/poe2/mercenary-builds-for-1-0 (Bigdaddy), Dec 12, 2026.
+
+## Minion Infernalist
+Applies: Infernalist | Ravenous Swarm, Skeletal Storm Mage, Skeletal Warrior, Skeletal Arsonist, Raging Spirits, Summon Infernal Hound, Demon Magus, Pain Offering, Spectre: {0}
+As of: 2026-12-17
+- + to Level of Minion Skills on the sceptre and helmet is the first thing to get, already at levels 10 to 15; then Spirit, then energy shield and life. The minions deal the damage: your own spell or attack damage does nothing for them.
+- Spirit steps: Act 3's Vanguard specters cost about 32 each, Plague Harvesters 80 each. Change over once the gear can hold Ravenous Swarm and several Harvesters.
+- Survival is the weak side in maps. Beidat's Will is worth it only from about 2,000 life and 3,000 energy shield.
+- The Demon Magus casts from your mana: check it on bosses.
+Source: mgn.gg/poe2/witch-builds-for-1-0 (GhazzyTV, Luxthos, LugoHQ), Dec 12 to 17, 2026.
+
+## Essence Drain Lich
+Applies: Lich, Infernalist | Essence Drain, Contagion, Soulrend, Dark Effigy
+As of: 2026-12-15
+- Endgame aims at about 10,000 energy shield with cast speed and faster shield recharge, at full life first; the low life version comes later.
+- Soulrend from a staff reads far higher single target damage than Essence Drain in maps, so a chaos staff that grants it is worth a look.
+- Since 1.0.0c a Lich can't use skills that cost life while Eternal Life keeps the cost from being paid.
+Source: mgn.gg/poe2/witch-builds-for-1-0 (Volta's Grimoire, DEADRABB1T; 1.0.0c), Dec 12 to 16, 2026.
+
+## Exsanguinate Blood Mage
+Applies: Blood Mage | Exsanguinate
+As of: 2026-12-16
+- The skill costs life: maximum life, life recovery and leech pay for damage as well as defence, so rate them above mana.
+- Since 1.0.0c it has no Intelligence requirement, so Intelligence only matters for the other gems.
+Source: mgn.gg/poe2/witch-builds-for-1-0 (LangKatLegenda, Vodnarg; 1.0.0c), Dec 12 to 16, 2026.
+
+## Firestorm or Orb of Storms Stormweaver
+Applies: Stormweaver | Firestorm, Orb of Storms, Ember Fusillade, Arc
+As of: 2026-12-13
+- Staff or wand, in this order: "more" Spell Damage, damage gained as extra, then cast speed and critical chance. One player's +5 staff without the first two halved their damage, so spell levels alone aren't an upgrade.
+- Dueling Wand version (casts Firestorm three times): + all Spell Skills first, then "more" Spell Damage and cast speed; the focus wants the same three.
+- Armour and energy shield gear from the campaign holds into early maps. Energy shield gear pays off from Act 3.
+Source: mgn.gg/poe2/sorceress-builds-for-1-0 (Caliathlol, WesDesu, Sleepy Cat), Dec 12 and 13, 2026.
+
+## Ice Nova Sorceress
+Applies: Chronomancer, Disciple of Varashta, Stormweaver | Ice Nova, Frost Wall, Snap
+As of: 2026-12-13
+- A staff with + Cold Spell levels, "more" Spell Damage (a Greater Essence of Sorcery adds it) and damage gained as cold. Such +3 staves were cheap to buy.
+- Energy shield is the defence: Chaos Inoculation at about 5,000.
+- A low item level +1 staff or amulet can be raised a tier with an upgrading Forgemark (item level 35 or lower) and lasted one player until maps.
+Source: mgn.gg/poe2/sorceress-builds-for-1-0 (Phalanx, Sleepy Cat), Dec 12 and 13, 2026.
+
+## Radiant Grief Ritualist
+Applies: Ritualist | Radiance, Incinerate, Living Bomb
+As of: 2026-12-13
+- Radiant Grief's burning aura ignores spell levels: + Spell Skill levels add nothing to it. Fire damage and ignite magnitude scale it.
+- The level of its Radiance comes from the item level it dropped at, so a low one stays weak. Compare item levels before swapping one.
+- Wand: damage gained as extra. Rings and amulet count for more on a Ritualist with Mystic Attunement. Withered now raises all damage over time, ignite included.
+Source: mgn.gg/poe2/huntress-builds-for-1-0 (KallTorak), Dec 13, 2026; 1.0.0 patch notes (Withered).
+
+## Totem Druid
+Applies: Shaman, Oracle | Ancestral Warrior Totem, Bonestorm
+As of: 2026-12-12
+- Ancestral Warrior Totem: as much physical damage on the weapon as possible, and physical damage to attacks on rings; + gem levels on the amulet weren't needed.
+- Bonestorm in spell totems: Spirit sets the number of totems, 68 each. 204 Spirit runs three and 272 runs four, so Spirit between those steps does nothing. A sceptre with high Spirit and + Physical Spell levels suits it.
+Source: mgn.gg/poe2/druid-builds-for-1-0 (POEGuy, Tatiantel2), Dec 12, 2026.
