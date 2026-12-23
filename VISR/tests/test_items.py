@@ -318,3 +318,22 @@ def test_no_percentages_when_many_groups_are_unmeasured():
     assert "% of prefix adds only" in mace and "20 groups can roll, but 8" in mace and "Side: prefix" not in mace
     assert "little high" not in mace and "Expected tries" in mace
     assert "Side: prefix" in odds("Iron Ring", Prefix=1, Suffix=1)
+
+
+def test_runes_give_their_own_and_their_broad_slot():
+    """The slots PoB counts for each kind of base (Item:GetSocketedAugmentTypes)."""
+    quarterstaff = next(n for n, b in IT["bases"].items() if b.get("sub") == "Warstaff")
+    for base, keys in ((quarterstaff, ["quarterstaff", "weapon"]), ("Twig Focus", ["focus", "armour"]),
+                       ("Withered Wand", ["wand", "caster"]), ("Rattling Sceptre", ["sceptre", "caster"]),
+                       ("Splintered Tower Shield", ["tower shield", "armour"]), ("Stocky Mitts", ["gloves", "armour"])):
+        assert vi.rune_keys(IT["bases"][base]) == keys, base
+        lines = "\n".join(vi.rune_lines(IT["bases"][base], IT, None))
+        for rune in IT["runes"]:
+            texts = [t for k in keys if k in rune["slots"] for t in rune["slots"][k]["text"]]
+            assert " / ".join(texts) in lines, (base, rune["name"])
+
+
+def test_every_soul_core_is_listed():
+    dagger = vi.rune_lines(IT["bases"]["Glass Shank"], IT, 82)[-1]
+    cores = [r["name"] for r in IT["runes"] if r["kind"] == "SoulCore" and "weapon" in r["slots"]]
+    assert len(cores) > 12 and all(c in dagger for c in cores)

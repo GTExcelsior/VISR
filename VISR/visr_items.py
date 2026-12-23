@@ -430,23 +430,16 @@ def essence_lines(name: str, base: dict, it: dict) -> list[str]:
 
 
 def rune_keys(base: dict) -> list[str]:
-    tags = set(base.get("tags", []))
-    keys = []
+    """The slots of a rune that count on this base: the base's own and the broad one (PoB's
+    GetSocketedAugmentTypes). A rune with both gives both."""
+    tags, kind = set(base.get("tags", [])), base["type"].lower()
     if base["type"] == "Shield":
-        keys += [k for t, k in RUNE_SHIELD_KEYS if t in tags]
-    elif base["type"] == "Staff" and base.get("sub") == "Warstaff":
-        keys += ["quarterstaff"]
-    else:
-        keys.append(base["type"].lower())
-        if "sword" in base["type"].lower():
-            keys.append("sword")
-    if base["type"] in CASTER_TYPES:
-        keys.append("caster")
-    if "armour" in tags:
-        keys.append("armour")
-    if "weapon" in tags:
-        keys.append("weapon")
-    return keys
+        kind = next((k for t, k in RUNE_SHIELD_KEYS if t in tags), kind)
+    elif base.get("sub") == "Warstaff":
+        kind = "quarterstaff"
+    broad = ["weapon"] if "weapon" in tags else ["armour"] if "armour" in tags else \
+        ["caster"] if base["type"] in CASTER_TYPES else []
+    return [kind] + (["sword"] if "sword" in kind else []) + broad
 
 
 def rune_lines(base: dict, it: dict, char_level: int | None) -> list[str]:
@@ -456,21 +449,20 @@ def rune_lines(base: dict, it: dict, char_level: int | None) -> list[str]:
     fams: dict[str, list[str]] = {}
     cores = []
     for r in it.get("runes", []):
-        slot = next((r["slots"][k] for k in keys if k in r["slots"]), None)
-        if not slot or not slot["text"]:
+        slots = [r["slots"][k] for k in keys if k in r["slots"] and r["slots"][k]["text"]
+                 and not (char_level and r["slots"][k].get("level", 0) > char_level)]
+        if not slots:
             continue
-        if char_level and slot.get("level", 0) > char_level:
-            continue
-        text = " / ".join(slot["text"])
+        text = " / ".join(t for slot in slots for t in slot["text"])
         if r["kind"] == "SoulCore":
             cores.append(f"{r['name']}: {text}")
             continue
         fam, tier = _family(r["name"])
-        lvl = f", level {slot['level']}" if slot.get("level") else ""
-        fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}{lvl}: {text}"))
+        level = max(slot.get("level", 0) for slot in slots)
+        fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}{f', level {level}' if level else ''}: {text}"))
     out = [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]
     if cores:
-        out.append("- Soul cores: " + "; ".join(cores[:12]))
+        out.append("- Soul cores: " + "; ".join(cores))
     return out
 
 

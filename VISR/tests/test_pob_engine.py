@@ -318,3 +318,23 @@ def test_off_hand_rule_matches_pob(engine):
     assert len(out) > 3000 and any(o[4] for o in out)
     for main, off, rarity, flag, ok in out:
         assert sw.off_hand_fits(bases[main], dict(bases[off], rarity=rarity.lower()), {flags[flag]}) == ok, (main, off, rarity, flag)
+
+
+def test_rune_slots_match_pob(engine):
+    import json
+    import visr_gems as gems
+    import visr_items as vi
+    bases = {n: b for n, b in gems.load_pob_data()["items"]["bases"].items() if b["type"] not in ("Jewel", "Flask", "Charm")}
+    out = json.loads(engine._call(lambda: engine.lua.execute("""
+        local json, r = require("dkjson"), {}
+        for _, n in ipairs(json.decode([=[%s]=])) do
+            local item = new("Item"):Item("Rarity: RARE\\nT\\n" .. n .. "\\nImplicits: 0")
+            if item.base then
+                local broad, own = item:GetSocketedAugmentTypes()
+                table.insert(r, { n, broad or "", own })
+            end
+        end
+        return json.encode(r)""" % json.dumps(list(bases))), timeout=30))
+    assert len(out) > 1000
+    for name, broad, own in out:
+        assert [k for k in vi.rune_keys(bases[name]) if k != "sword"] == [k for k in (own, broad) if k], name
