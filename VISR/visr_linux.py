@@ -121,7 +121,8 @@ def foreground_title() -> str:
 
 
 def foreground_window() -> int:
-    return 0  # an override-redirect window doesn't take the focus when it opens: nothing to give back
+    """The window that has the keyboard now, to give it back later with win_release_focus."""
+    return _active_window_id()
 
 
 def foreground_is_own() -> bool:

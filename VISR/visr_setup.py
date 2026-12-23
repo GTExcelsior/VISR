@@ -148,9 +148,10 @@ class SetupWindow:
         self.make_btn = self._button(btns, "Create build profile", self.create_profile)
         self.make_btn.pack(side="left")
         self._button(btns, "Open profile", lambda: self._open(core.CHARACTER_PATH)).pack(side="left", padx=6)
-        self.profile_status = tk.Label(btns, text="", bg=PANEL, fg=DIM, font=self.f_small, anchor="w",
-                                       justify="left", wraplength=380)
-        self.profile_status.pack(side="left", padx=8)
+        # On its own line: next to the buttons there's no room for a whole message.
+        self.profile_status = tk.Label(box, text="", bg=PANEL, fg=DIM, font=self.f_small, anchor="w",
+                                       justify="left", wraplength=560)
+        self.profile_status.pack(fill="x", pady=(4, 0))
         # Claude's answer. Hidden until there is one: an empty box here looks like the place to paste.
         self.result = tk.Frame(box, bg=PANEL)
         tk.Label(self.result, text="Your build profile, written by Claude (to change it, press Open profile):",
@@ -194,6 +195,7 @@ class SetupWindow:
         self.middle.pack(fill="both", expand=True)
         self.refresh_status()
         self._fit()
+        self._place()
         w.after(100, self._pump)
         try:
             w.focus_force()
@@ -256,8 +258,8 @@ class SetupWindow:
         try:
             import visr_platform as plat
             plat.open_path(path)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            self._set(self.profile_status, f"Couldn't open {path}: {exc}", False)
 
     def _set(self, label, text, good=None):
         label.configure(text=text, fg=DIM if good is None else (OK if good else BAD))
@@ -379,12 +381,13 @@ class SetupWindow:
             pass
         self._start(core.build_profile_args(exe, self.cfg), prompt, "profile")
 
-    def _show_preview(self, text):
+    def _show_preview(self, text, follow=True):
+        """follow: keep the newest line in view, for while Claude is writing."""
         p = self.preview
         p.configure(state="normal")
         p.delete("1.0", "end")
         p.insert("1.0", text)
-        p.see("end")
+        p.see("end" if follow else "1.0")
         p.configure(state="disabled")
         if text and not self.result.winfo_manager():
             self._show_result()
@@ -411,6 +414,13 @@ class SetupWindow:
             w.geometry(f"+{w.winfo_x()}+{lowest}")
         self._fill()
 
+    def _place(self):
+        """Open in the middle of the room left of VISR's own window, every time."""
+        w = self.win
+        room = self.app.root.winfo_rootx() if self.app.visible else w.winfo_screenwidth()
+        w.geometry(f"+{max(0, (room - w.winfo_reqwidth()) // 2)}"
+                   f"+{max(0, min(40, w.winfo_screenheight() - 80 - w.winfo_reqheight()))}")
+
     def _fill(self):
         """Fit the boxes to the canvas, with a scroll bar only when they don't all show."""
         need, have = self.body.winfo_reqheight(), self.canvas.winfo_height()
@@ -426,9 +436,13 @@ class SetupWindow:
         self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), height))
 
     def _wheel(self, event):
-        if event.widget in (self.notes, self.preview) or not self.bar.winfo_manager():
-            return  # those scroll their own text
         up = event.num == 4 or event.delta > 0
+        if not self.bar.winfo_manager():
+            return
+        if event.widget in (self.notes, self.preview):  # those scroll their own text, until its end
+            first, last = event.widget.yview()
+            if first > 0 if up else last < 1:
+                return
         self.canvas.yview_scroll(-1 if up else 1, "units")
 
     def _show_focused(self, event):
@@ -501,7 +515,7 @@ class SetupWindow:
                 core.save_config(self.cfg)
                 secs = time.time() - getattr(self, "started", time.time())
                 self._set(self.profile_status, f"Saved to {path.name} ({secs:.0f}s). Press Open profile to read or edit it.", True)
-                self._show_preview(core.read_notes(path))
+                self._show_preview(core.read_notes(path), follow=False)
             else:
                 why = self._why(err or "", "Press Create build profile to try again.")
                 log.warning("creating the build profile failed (exit %s): %s", code, why)
@@ -551,7 +565,8 @@ class SetupWindow:
         import visr_platform as plat
         for proc in list(self.procs.values()):
             plat.kill_tree(proc)
-        self.app.setup_win = None
+        had_keyboard = plat.foreground_is_own()
         self.win.destroy()
+        self.app.setup_closed(had_keyboard)
         if self.app.home:  # with what you just set; an answer or another page stays
             self.app._show_welcome()
