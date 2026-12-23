@@ -167,7 +167,7 @@ def test_a_check_that_was_replaced_is_refused(engine, character):
     pob, c = character
     cu.examine(engine, pob, AREA)
     with pytest.raises(RuntimeError, match="in between"):
-        engine._call(engine._json_call, "visr_try_passives", json.dumps({"setup": "another", "points": 3}), timeout=20)
+        engine._call(engine._json_call, "visr_try_passives", json.dumps({"setup": "another", "points": 3, "first": 1, "count": 1}), timeout=20)
 
 
 def test_fixes_are_measured_and_come_true(engine, character, tmp_path):
@@ -216,6 +216,21 @@ def test_broken_tries_are_skipped_not_fatal(engine, character):
     gem = c.raw["supports"][0]["gem"]
     assert engine.try_out(pob, None, c.raw, "supports", gem=gem, names=["No Such Gem"]) == [False]
     assert engine.try_out(pob, None, c.raw, "supports", gem=99, names=["Pierce II"]) == []
+
+
+def test_tries_come_in_small_batches(engine, character, monkeypatch):
+    """An F2 in between never waits for a long list of tries, and the results stay in order."""
+    pob, c = character
+    whole = engine.try_out(pob, None, c.raw, "passives", points=5)
+    names = [f"No Such Gem {i}" for i in range(9)] + ["Rapid Attacks I"]
+    gem = next(x["gem"] for x in c.raw["supports"] if x["name"] == "Rapid Attacks II")
+    calls, real = [], engine._json_call
+    monkeypatch.setattr(engine, "_json_call", lambda fname, arg: calls.append(fname) or real(fname, arg))
+    monkeypatch.setattr(pe, "BATCH", 4)
+    assert engine.try_out(pob, None, c.raw, "passives", points=5) == whole and len(whole) > 8
+    assert calls.count("visr_try_passives") == math.ceil((len(whole) + 1) / 4)
+    got = engine.try_out(pob, None, c.raw, "supports", gem=gem, names=names)
+    assert got[:9] == [False] * 9 and got[9] > 0 and calls.count("visr_try_supports") == 3
 
 
 def test_nobody_waiting_means_no_more_tries(character):
