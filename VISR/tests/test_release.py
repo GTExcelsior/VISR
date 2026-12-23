@@ -13,6 +13,7 @@ if not (ROOT / "tools" / "release.py").exists():
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 import release  # noqa: E402
 import visr_core as core  # noqa: E402
+import visr_data  # noqa: E402
 import visr_update as up  # noqa: E402
 
 
@@ -77,8 +78,11 @@ def test_stamp_reaches_the_bundle_visr_checks(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_SHA", "abcdef0123456789")
     monkeypatch.setenv("VERSION", "1.2.0")
+    for name in visr_data.FILES:
+        (tmp_path / name).write_text('{"gems": {}}' if name.endswith(".json") else "- fact")
     assert release.main(["stamp"]) == 0
     info = json.loads((tmp_path / "build_info.json").read_text())
+    assert info["data"]["built"] > 1_700_000_000 and len(info["data"]["digest"]) == 64
     assert info["commit"] == "abcdef0" and info["version"] == "1.2.0" and len(info["built"]) == 10
     for name in ("visr.py", "VISR.pyw"):
         (tmp_path / name).write_text("x")
@@ -115,6 +119,23 @@ def test_workflow_starts_the_exe_and_publishes_only_from_main_or_a_tag():
     publish = text[text.index("\n  publish:"):]
     cond = next(line for line in publish.splitlines() if line.strip().startswith("if:"))
     assert "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&" in cond
+
+
+def test_workflow_publishes_the_game_data_it_tested():
+    """Packed from the refreshed and stamped files, after the tests, and part of what goes to visr-dist."""
+    wf = ROOT.parent / ".github" / "workflows" / "visr-build.yml"
+    if not wf.exists():
+        pytest.skip("no workflow here")
+    text = wf.read_text(encoding="utf-8")
+    windows, linux = text[text.index("\n  windows:"):text.index("\n  linux:")], text[text.index("\n  linux:"):text.index("\n  pob2-patch:")]
+    order = [windows.index(s) for s in ("tools/build_pob_data.py", "tools/build_weights.py", "tools/release.py stamp",
+                                        "pytest -q tests", "tools/pack_data.py dist", "VISR/dist/game-data*")]
+    assert order == sorted(order)
+    # the Linux program carries the same facts, or it would think it's up to date when it isn't
+    order = [linux.index(s) for s in ("tools/build_pob_data.py", "tools/build_weights.py", "tools/release.py stamp", "tools/build_linux.sh")]
+    assert order == sorted(order)
+    publish = text[text.index("\n  publish:"):]
+    assert f'"{visr_data.MANIFEST}", "game-data-*.json.gz"' in publish and visr_data.URL.endswith("/visr-dist/")
 
 
 def test_workflow_lets_the_newest_build_publish_last():

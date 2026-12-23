@@ -683,6 +683,7 @@ def upd(app, tmp_path, monkeypatch):
     upd.log lists what VISR did; set upd.latest to a Release, None or an exception."""
     class U:
         log, latest, file = [], NEW, tmp_path / "VISR-new.zip"
+        data = got = None        # newer game data on offer; what its download does
 
         def pump(self):
             app._pump()          # the update threads' results
@@ -701,6 +702,8 @@ def upd(app, tmp_path, monkeypatch):
     monkeypatch.setattr(core, "build_info", lambda: {"commit": "abc1234", "built": "2026-12-01", "version": "1.0.0"})
     monkeypatch.setattr(visr.updates, "fetch_latest", lambda: answer("check", u.latest))
     monkeypatch.setattr(visr.updates, "download", lambda rel, progress=None: answer("download", u.file))
+    monkeypatch.setattr(visr.data_mod, "fetch_offer", lambda: answer("data", u.data) if u.data else None)
+    monkeypatch.setattr(visr.data_mod, "download", lambda offer: answer("get data", u.got))
     monkeypatch.setattr(visr.App, "install_update", lambda self: u.log.append(("install", self.update_ready)))
     app.setup_win, app.working, app._update_busy = None, False, False
     app.update_offer = app.update_ready = None
@@ -708,7 +711,7 @@ def upd(app, tmp_path, monkeypatch):
     app.cfg["update_check"] = False
     yield u
     app.cfg["update_check"], app.working, app._update_busy = False, False, False
-    app.update_offer = app.update_ready = None
+    app.update_offer = app.update_ready = app.data_offer = None
 
 
 def click(a, label):
@@ -845,6 +848,67 @@ def test_check_now_without_an_update(app, upd):
     app.check_updates_now()
     upd.pump()
     assert "Couldn't check for updates: couldn't reach GitHub." in body(app)
+
+
+DATA = visr.data_mod.Offer(1_798_100_000, "d1", "https://raw.githubusercontent.com/x", 310_000, "0" * 64,
+                           ("Spark deals 10% less.", "Build notes updated: Bow."))
+
+
+def test_new_game_data(app, upd):
+    upd.latest, upd.data = None, DATA
+    app.check_updates_now()
+    upd.pump()
+    text = body(app)
+    assert app.name_lbl.cget("text") == "New game data" and "2026-12-24" in app.base_lbl.cget("text")
+    assert "\u2022 Spark deals 10% less." in text and "without a restart" in text
+    assert upd.log == ["check", "data"]                        # nothing is downloaded before the click
+    upd.got = visr.updates.UpdateError("the game data doesn't match its checksum")
+    click(app, "Get it (0.3 MB)")
+    upd.pump()
+    assert "doesn't match its checksum" in body(app) and app.data_offer == DATA
+    click(app, "Try again")
+    upd.got = None
+    click(app, "Get it (0.3 MB)")
+    upd.pump()
+    assert "now uses the game data of 2026-12-24" in body(app) and app.data_offer is None
+    assert upd.log == ["check", "data", "get data", "get data"]
+
+
+def test_daily_check_mentions_new_game_data_once(app, upd):
+    import time
+    app.set_daily_updates(True)
+    upd.latest, upd.data = NEW, DATA                           # a new version comes first: it has its own data
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert app.update_offer == NEW and app.data_offer is None and upd.log == ["check"]
+    app.skip_update()                                          # but skipping it doesn't hide the data
+    app._online_check_at = 0.0
+    visr.updates.save_state({"skip": NEW.version})
+    app._show_welcome()
+    before = body(app)
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert app.data_offer == DATA and app.update_offer is None and upd.log == ["check", "check", "data"]
+    assert body(app) == before and "New game data" in app.status_lbl.cget("text")
+    app._show_welcome()
+    click(app, "See the new game data")
+    click(app, "Skip this one")
+    assert app.home and app.data_offer is None and "See the new" not in body(app)
+    app._online_check_at = 0.0
+    state = visr.updates.load_state()
+    visr.updates.save_state({k: v for k, v in state.items() if k != "checked"})
+    app._daily_update_check(time.time())
+    upd.pump()
+    assert app.data_offer is None and app.update_offer is None  # skipped both, so neither is mentioned again
+
+
+def test_new_game_data_doesnt_cover_an_answer(app, upd):
+    upd.latest, upd.data = None, DATA
+    app.check_updates_now()
+    app.start_check(RING, mode="check")
+    upd.pump()
+    assert app.working and "Tempest Whorl" in app.name_lbl.cget("text") and app.data_offer == DATA
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
 
 
 def test_refused_download_changes_nothing(app, upd):

@@ -130,6 +130,9 @@ jobs:
           "VISR.exe size: {0:N1} MB" -f ($exe.Length / 1MB)
           (Get-FileHash dist/VISR.exe -Algorithm SHA256).Hash | Out-File dist/VISR.exe.sha256 -Encoding ascii
 
+      - name: Game data for older VISR versions (what "New game data" downloads)
+        run: python tools/pack_data.py dist
+
       - name: Source bundle (what VISR running from source updates from)
         run: python tools/make_bundle.py dist/VISR-src.zip
 
@@ -141,6 +144,7 @@ jobs:
             VISR/dist/VISR.exe.sha256
             VISR/dist/VISR-src.zip
             VISR/dist/VISR-src.zip.sha256
+            VISR/dist/game-data*
           retention-days: 30
 
   linux:
@@ -167,6 +171,15 @@ jobs:
           echo "VISR_POB_SRC=$pob/src" >> "$GITHUB_ENV"
           # the engine tests also need LuaJIT; self-hosted runners may not allow installing it (tests then skip)
           ldconfig -p 2>/dev/null | grep -q libluajit-5.1 || sudo -n apt-get install -y -qq libluajit-5.1-2 >/dev/null 2>&1 || echo "LuaJIT not available: PoB engine tests will be skipped"
+
+      - name: Refresh the game data and mod weights (as in the Windows build)
+        run: |
+          [ -d .venv-build ] || python3 -m venv .venv-build
+          .venv-build/bin/pip install -q openpyxl certifi
+          if python3 tools/build_pob_data.py "$RUNNER_TEMP/pob2" pob_data.new.json; then mv pob_data.new.json pob_data.json
+          else echo "::warning::PoB data refresh failed; keeping the committed pob_data.json"; fi
+          .venv-build/bin/python tools/build_weights.py 1QSAu0A-ZKcHFlQ5QCcUJSMb0ebXq1nxpGRUVgHXVjW8 pob_data.json --into --fallback git:HEAD:VISR/pob_data.json \
+            || echo "::warning::Weights refresh failed"
 
       - name: Build (tests + PyInstaller)
         env:
@@ -250,12 +263,12 @@ jobs:
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item (Join-Path $art "VISR-windows\*") $out
           # never publish a half-empty branch if the artifacts didn't arrive as expected
-          foreach ($need in "VISR.exe", "VISR.exe.sha256", "VISR-src.zip", "VISR-src.zip.sha256") {
+          foreach ($need in "VISR.exe", "VISR.exe.sha256", "VISR-src.zip", "VISR-src.zip.sha256", "game-data.json", "game-data-*.json.gz") {
             if (-not (Test-Path (Join-Path $out $need))) { throw "$need is missing from the Windows build artifact: nothing published" }
           }
           $linux = Join-Path $art "VISR-linux"
           if (Test-Path $linux) { Copy-Item (Join-Path $linux "*") $out } else { Write-Warning "No Linux build this time" }
-          $readme = "VISR builds from $env:GITHUB_SHA. VISR-src.zip = run from source on Windows or Linux (recommended; drop it next to visr.py as VISR-new.zip to update), VISR.exe = Windows exe, VISR = Linux binary (x86-64, glibc 2.38+). This branch is overwritten on every build."
+          $readme = "VISR builds from $env:GITHUB_SHA. VISR-src.zip = run from source on Windows or Linux (recommended; drop it next to visr.py as VISR-new.zip to update), VISR.exe = Windows exe, VISR = Linux binary (x86-64, glibc 2.38+), game-data* = the game data an older VISR can download. This branch is overwritten on every build."
           Set-Content (Join-Path $out "README.md") $readme
           Set-Location $out
           git init -q -b visr-dist

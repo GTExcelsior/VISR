@@ -102,6 +102,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 - A source bundle (`VISR-src.zip`, made by `tools/make_bundle.py`) holds exactly the files matched by `BUNDLE_PATTERNS` in `visr_core.py`. An update installs only such a bundle, backs up the current files, and restarts through the platform's `spawn_detached`. The new process waits for the old one to exit.
 - Frozen builds (PyInstaller `VISR.exe` / `VISR`) swap their own executable instead.
 - `visr_update.py` finds releases on GitHub, and downloads and verifies one when you ask. It saves the file under the name the installer above looks for only after every check has passed, so both ways of updating share one installer.
+- `visr_data.py` handles facts that are newer than the program: `pob_data.json`, `playbook_rules.md` and `builds_rules.md`. Every main build publishes them with a short description (`game-data.json`) on the `visr-dist` branch. VISR compares that with the time and digest in its own `build_info.json`, keeps a checked download in `game_data/`, and uses whichever is newer, so a later VISR with newer facts wins again.
 
 ## Module map
 
@@ -119,6 +120,7 @@ VISR runs **PoB2's own Lua code** headless inside its own process:
 | `visr_builds.py`, `builds_rules.md` | What popular 1.0 builds want from their gear, with dates and sources, and picking the one that fits your save |
 | `visr_setup.py` | The Setup window and build-profile creation |
 | `visr_update.py` | Checking GitHub for a new release, downloading and verifying it, going back a version |
+| `visr_data.py` | Newer game data without a new version: finding, checking and using it |
 | `visr_pob_engine.py`, `visr_lua.py`, `visr_luapatch.py`, `pob_headless/` | PoB's calculation engine |
 | `visr_win.py`, `visr_linux.py`, `visr_stub.py`, `visr_platform.py`, `visr_tray*.py` | OS layer |
 | `visr_bootstrap.py`, `VISR.pyw`, `start.sh` | Running from source |

@@ -112,10 +112,12 @@ GGG doesn't publish mod weights; VISR uses the community's measured ones, and th
 - **"Less sure"**: the odds are from patch 0.4, and the mod's numbers or item level have changed since. The chance may still be right, but nobody has measured it again. The crafting panel marks these mods with a `*`.
 - **"No community weights"** (jewels, traps): VISR falls back to counting groups.
 
-Each VISR build re-fetches the sheet, so new measurements arrive with the next update.
+Each VISR build re-fetches the sheet, so new measurements arrive with the next update or as [new game data](install.md#from-visr).
 
 ## Updates
 - **Nothing happens after dropping in `VISR-new.zip`:** it must be named exactly `VISR-new.zip` and sit next to `VISR.pyw`. VISR checks it's a real VISR bundle and ignores anything else. Restart VISR to install it at start.
 - **"Couldn't check for updates":** VISR couldn't reach GitHub, or GitHub is limiting requests from your network for a while. Try again later, or [update with a file](install.md#with-a-file).
 - **"Update not installed":** the download didn't pass VISR's checks, or was cut off. Nothing was changed. Try again; if it keeps happening, please [report it](../SECURITY.md).
+- **"Game data not updated":** the same for new game data. VISR keeps working with what it has. Data published in the last five minutes may not have arrived everywhere yet.
+- **Answers look wrong since new game data:** quit VISR, delete the `game_data` folder in its folder and start it again. It then uses its built-in data. Please report what was wrong.
 - **Something broke after an update:** tray menu > **Updates > Go back to the previous version**. If VISR doesn't start, quit it and copy everything from `VISR-previous/` back into the VISR folder. For the packaged builds, rename `VISR-previous(.exe)` to `VISR(.exe)`.

@@ -28,6 +28,7 @@ import visr_checkup as checkup_mod
 import visr_core as core
 import visr_craft as craft
 import visr_craft_plan as craft_plan
+import visr_data as data_mod
 import visr_gems as gems
 import visr_items as items
 import visr_tree as tree_mod
@@ -86,6 +87,8 @@ class App:
         self.update_ready: Path | None = None
         self._update_check_at = 0.0
         self.update_offer: updates.Release | None = None  # a newer release on GitHub, not downloaded
+        self.data_offer: data_mod.Offer | None = None    # newer game facts, not downloaded
+        data_mod.use()
         self._update_busy = False      # a check or download is running
         self._update_page = -1         # the page waiting for its result, see self.page
         self.page = 0                  # counts up with every page shown, to notice that you moved on
@@ -584,7 +587,7 @@ class App:
                         f"{self.cfg['hotkey_check'].upper()}", GOLD)
         self.set_verdict("")
         self.home = True
-        links = [("Check again", self.recheck_home)] + ([self._update_link()] if self.update_offer else [])
+        links = [("Check again", self.recheck_home)] + ([self._update_link()] if self.update_offer or self.data_offer else [])
         self.home_notices = 0
         pob = self._load_pob()
         self.home_save = self._save_key(pob)
@@ -1842,6 +1845,7 @@ class App:
             Item("Restart to install update", "update", visible=lambda: self.update_ready is not None),
             Item("Update available: see what's new", "update_show",
                  visible=lambda: self.update_offer is not None and self.update_ready is None),
+            Item("New game data: see what's new", "data_show", visible=lambda: self.data_offer is not None),
             Item("Check-up (why you die, what to do next)", "checkup"),
             Item("History", "history"),
             Item("Setup (Claude, PoB, build profile)", "setup"),
@@ -1892,6 +1896,8 @@ class App:
             self.install_update()
         elif action == "update_show":
             self.show_update()
+        elif action == "data_show":
+            self.show_data()
         elif action == "update_check":
             self.check_updates_now()
         elif action == "update_daily":
@@ -1963,6 +1969,9 @@ class App:
                 found = updates.fetch_latest()
                 if found and not updates.is_newer(found, core.build_info()):
                     found = None
+                # a new version brings its own game data, but one you skipped shouldn't hide newer data
+                if not found or found.version == updates.load_state().get("skip"):
+                    found = data_mod.fetch_offer() or found
                 self.q.put(("update", "checked", found, manual))
             except Exception as exc:  # noqa: BLE001 - never let a check take VISR down
                 self.q.put(("update", "check_failed", exc, manual))
@@ -1979,10 +1988,16 @@ class App:
         now = time.time()
         if what == "checked":
             state = updates.load_state()
-            if arg is None:
+            self.data_offer = None
+            if isinstance(arg, data_mod.Offer):
+                if manual or arg.digest != state.get("skip_data"):
+                    self.data_offer = arg
+                    self._online_check_at = now + updates.CHECK_EVERY_S
+                arg = None
+            if arg is None and not self.data_offer:
                 state["checked"] = now
                 updates.save_state(state)
-            else:  # not saved as checked, so the offer comes back after a restart
+            elif arg:  # not saved as checked, so the offer comes back after a restart
                 self._online_check_at = now + updates.CHECK_EVERY_S
             self.update_offer = arg if manual or not arg or arg.version != state.get("skip") else None
             if self.tray:
@@ -1990,12 +2005,18 @@ class App:
             if waiting:
                 if arg:
                     self.show_update()
+                elif self.data_offer:
+                    self.show_data()
                 else:
-                    self.set_body("+ No newer release. You're up to date.")
+                    self.set_body("+ No newer version or game data. You're up to date.")
             elif self.update_offer:  # during a check the tray menu and the welcome screen have it
                 log.info("update available: %s", arg.version)
                 if not self.working:
                     self.set_status(f"VISR {arg.version} is out: see the tray icon")
+            elif self.data_offer:
+                log.info("new game data: %s", self.data_offer.day)
+                if not self.working:
+                    self.set_status("New game data is out: see the tray icon")
         elif what == "check_failed":
             log.info("update check failed: %s", arg)
             self._online_check_at = now + updates.RETRY_AFTER_S
@@ -2003,6 +2024,23 @@ class App:
                 why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
                 self.set_body(f"- Couldn't check for updates: {why}.\n> Try again later, or look at "
                               f"{updates.RELEASES_PAGE}")
+        elif what == "data_ready":
+            day, self.data_offer = arg.day, None
+            if self.tray:
+                self.tray.update_menu()
+            if waiting:
+                self.set_body(f"+ Done. VISR now uses the game data of {day}, from your next check on.")
+            elif not self.working:
+                self.set_status(f"Game data of {day} in use")
+        elif what == "data_failed":
+            log.warning("game data download failed: %s", arg)
+            why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
+            if waiting:
+                self.set_body(f"- Game data not updated: {why}.\n+ VISR keeps working with what it has. Newly published data "
+                              "can take five minutes to arrive.",
+                              [("Try again", self.show_data)])
+            elif not self.working:
+                self.set_status("Game data not updated")
         elif what == "downloaded":
             log.info("update downloaded and verified: %s", arg)
             self.update_offer = None
@@ -2026,7 +2064,46 @@ class App:
 
     def _update_link(self):
         """A link for the welcome screen, for desktops without a tray icon."""
-        return ("See what's new in the update", self.show_update) if self.update_offer else None
+        if self.update_offer:
+            return ("See what's new in the update", self.show_update)
+        return ("See the new game data", self.show_data) if self.data_offer else None
+
+    def show_data(self) -> None:
+        """Newer game facts for this version of VISR (visr_data): what changed, and a link to get them."""
+        offer = self.data_offer
+        if offer is None:
+            return
+        self.open_page("New game data", f"Published {offer.day} \u00b7 for the VISR you have")
+        notes = "\n".join(f"\u2022 {ln}" for ln in offer.changes) or "\u2022 Newer item, gem and passive data."
+        self.set_body(f"{notes}\n\n> Facts and numbers only, no new program. VISR gets them from its GitHub page, checks them "
+                      "and uses them right away, without a restart.",
+                      [(f"Get it ({offer.size / 1e6:.1f} MB)", self.download_data), ("Skip this one", self.skip_data)])
+
+    def skip_data(self) -> None:
+        if self.data_offer:
+            state = updates.load_state()
+            state.update(skip_data=self.data_offer.digest, checked=time.time())
+            updates.save_state(state)
+            self.data_offer = None
+            if self.tray:
+                self.tray.update_menu()
+        self._show_welcome()
+
+    def download_data(self) -> None:
+        offer = self.data_offer
+        if offer is None or self._update_busy:
+            return
+        self._update_busy = True
+        self._update_page = self.page
+        self.set_body("Getting the new game data...")
+
+        def worker() -> None:
+            try:
+                data_mod.download(offer)
+                self.q.put(("update", "data_ready", offer))
+            except Exception as exc:  # noqa: BLE001 - shown to the player
+                self.q.put(("update", "data_failed", exc))
+        threading.Thread(target=worker, daemon=True).start()
 
     def show_update(self) -> None:
         rel = self.update_offer

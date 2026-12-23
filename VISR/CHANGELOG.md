@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **New game data without a new VISR version.** After a patch, **Updates > Check for updates now** can offer newer item, gem and passive data, game notes and build notes: about 0.3 MB, downloaded when you click, used from your next check on, no restart. The daily check, off by default, mentions them too.
+- **The Linux program comes with fresh game data.** It used the data last saved in the repository, sometimes a few days behind the Windows one. Both now fetch it for every build.
 - **The update page links to the full release notes.** Long notes are cut there, and **Full notes** opens the rest in your browser. While it restarts, the version from source no longer says it's already the new one.
 - **Gem advice warns before you reshape a gem with extra sockets.** Reshaping at the Hooded One takes a skill gem back to 2 support sockets, so the Jeweller's Orbs spent on it are lost. VISR only said that a cut isn't permanent. Checked against GGG's 1.0.0c notes.
 

@@ -35,6 +35,7 @@ python -m pytest -q tests
 | `test_pob_engine.py` | Lua rewriter, the ctypes LuaJIT binding, and the real PoB engine. The engine tests need PoB2 code: set `VISR_POB_SRC` to a PoB2 `src` folder (CI clones one) or have PoB2 installed. They skip without it. |
 | `test_source_mode.py` | Source bundles and updates, first-run package install, tray menu; the Win32 tray and process helpers on Windows |
 | `test_update.py` | The online updater: which releases count, and refusing a bad address, redirect, size, checksum, version or bundle; going back a version. Offline: a stand-in answers for GitHub. |
+| `test_data.py` | Newer game data: when it's offered, refusing odd, damaged or half-empty files, falling back to the built-in data, and what the build says has changed |
 | `test_release.py` | The release steps in `tools/release.py`: tag names, tags outside `main`, release notes, the version stamp |
 | `test_docs.py` | This documentation: settings, buttons, tray menu, modules and rules files are all described, and links work |
 | `test_patch_notes.py` | Which GGG patches count as new, and reading their text |
@@ -78,6 +79,10 @@ The source is Krakenbul's public "WEIGHTS + ILVLS" sheet (Prohibited Library Dis
 
 The same step lists the measured mods that differ in today's game data (`weights.changed`), by comparing them with the fingerprints in `tools/weight_mods_0.4.json`. When the sheet moves to a new patch, make a baseline for it from PoB2's `src/Data/ModItem.lua` of that patch: `python tools/build_weights.py --baseline <ModItem.lua> <patch> pob_data.json`. Without one, VISR only says the odds may have changed.
 
+**Players get new facts without a new version.** `python tools/pack_data.py <folder>` packs `pob_data.json`, `playbook_rules.md` and `builds_rules.md` into one file with a description of what changed since the last published one. The Windows build runs it, and `publish` puts the result on `visr-dist`, where VISR looks (`visr_data.py`). So a merge to `main` that touches these files reaches players at their next check. Two rules follow:
+- **Raise `FORMAT` in `visr_data.py`** when the code starts to need something in these files that an older VISR doesn't have or reads differently. Older versions then keep their own data until they're updated. New entries in existing tables don't need it.
+- **Write new facts in the playbook's "Changed in" section as whole lines:** players see new lines there word for word.
+
 The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows switch-over script). Its tests run with PoB2's own busted runner in a PoB2 checkout with the patch applied, or with `tools/test_pob_patch.sh <PoB2 checkout>` on Linux.
 
 ## When GGG releases a patch
@@ -92,7 +97,7 @@ The optional PoB2 patch lives in `pob2-patch/` (patch file, README, Windows swit
    - Bases, mods, gems and passives: these come from PoB2, so nothing is edited by hand. Wait for PoB2's dev branch to have the patch, then rebuild.
 3. **Nothing affected** (most hotfixes only fix crashes): change nothing.
 4. **Something affected:** fix exactly that in one pull request, with the post's number and date as the source, a test where code or data changes, and the docs. Notes describe what GGG meant to change; if the game data disagrees, say so instead of guessing.
-5. **Release** when the fix matters to players, after the owner's OK.
+5. **Reaching players:** facts in `pob_data.json`, `playbook_rules.md` and `builds_rules.md` go out with the merge, as new game data. Changes to code or to the other rules files need a release, after the owner's OK.
 
 ## Builds and releases
 The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every push to `VISR/**`, weekly (Wednesday), and on demand:
@@ -100,10 +105,10 @@ The **VISR build** workflow (`.github/workflows/visr-build.yml`) runs on every p
 | Job | What it does |
 |---|---|
 | `version` | On a tag, refuses it unless it's `visr-vX.Y.Z`, its commit is on `main` and `CHANGELOG.md` has notes at the top. Every other job that builds or publishes waits for it. |
-| `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller, starts it to see that its window opens and it keeps running, and makes `VISR-src.zip` |
-| `linux` | Runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
+| `windows` | Refreshes `pob_data.json`, runs all tests (the PoB engine with PoB's own `lua51.dll`), builds `VISR.exe` with PyInstaller, starts it to see that its window opens and it keeps running, and makes `VISR-src.zip` and the game data for older versions |
+| `linux` | Refreshes `pob_data.json`, runs the tests under Xvfb, builds the `VISR` binary, runs the end-to-end test against it |
 | `pob2-patch` | Applies the optional PoB2 patch to PoB2's dev branch and runs its tests. It doesn't hold back the builds. |
-| `publish` | Only on `main` and release tags. Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip` and their `.sha256` files to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
+| `publish` | Only on `main` and release tags. Force-pushes `VISR.exe`, `VISR`, `VISR-src.zip`, their `.sha256` files and the game data to the `visr-dist` branch, and refuses to if the Windows build files are missing. On a release tag it also creates the GitHub Release (both builds must pass): a draft first, then the files, then it's published. |
 
 A newer build of the same branch cancels the one still running, so `visr-dist` always ends up with the newest. Release builds are never cancelled.
 
@@ -134,7 +139,7 @@ Local builds:
 - `tools/build_linux.sh`: the Linux binary.
 - `python tools/make_bundle.py VISR-src.zip`: the source bundle.
 
-`build_info.json` (commit, date and, for a release, version) is written by CI (`tools/release.py stamp`) and shown in the tray tooltip and update messages. Without it, VISR counts as a development copy and doesn't look for updates.
+`build_info.json` (commit, date, which game data and, for a release, version) is written by CI (`tools/release.py stamp`) and shown in the tray tooltip and update messages. Without it, VISR counts as a development copy and doesn't look for updates.
 
 ## Going public
 VISR's own repository, `GTExcelsior/VISR`, is public. To do the same with a private fork:
