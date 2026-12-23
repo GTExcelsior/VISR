@@ -1607,6 +1607,7 @@ def test_typing_in_a_box_gives_the_keyboard_back(app, monkeypatch):
     """After the budget, spent and flag boxes, F2 and F3 must work without a click on the game (found on Windows)."""
     given = []
     monkeypatch.setattr(app, "_give_back_focus", given.append)
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: 4242)   # on Windows the app keeps looking at this one
     monkeypatch.setattr(app, "last_front", 4242)
     for typed in ("40", None):
         given.clear()
