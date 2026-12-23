@@ -136,8 +136,7 @@ def test_linux_layer_pure_parts():
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux hotkeys")
 def test_linux_key_combinations(monkeypatch):
-    pytest.importorskip("pynput")
-    from pynput import keyboard as kb
+    import types
     import visr_linux as lx
 
     class Listener:
@@ -146,19 +145,22 @@ def test_linux_key_combinations(monkeypatch):
 
         def start(self):
             pass
-    monkeypatch.setattr(kb, "Listener", Listener)
+    # pynput itself can't be imported without a display
+    monkeypatch.setitem(sys.modules, "pynput", types.SimpleNamespace(
+        keyboard=types.SimpleNamespace(Listener=Listener)))
     monkeypatch.setattr(lx, "_listener", None)
     hits = []
     lx.start_hotkeys(lambda name, down: None, {"ctrl+f2": lambda: hits.append(1)})
     k = lx._listener
-    ctrl, f2, shift = kb.Key.ctrl_l, kb.Key.f2, kb.Key.shift
-    k.press(shift), k.press(kb.KeyCode.from_char("!")), k.release(shift), k.release(kb.KeyCode.from_char("1"))
-    k.press(kb.KeyCode.from_char("w"))                       # walking
+    ctrl, f2, shift = (types.SimpleNamespace(name=n) for n in ("ctrl_l", "f2", "shift"))
+    bang, one, w = (types.SimpleNamespace(char=c) for c in "!1w")
+    k.press(shift), k.press(bang), k.release(shift), k.release(one)   # the release of "!" comes as "1"
+    k.press(w)                                                # walking
     k.press(ctrl), k.press(f2)
     assert hits == [1]
-    k.press(f2), k.press(f2)                                 # held down
+    k.press(f2), k.press(f2)                                  # held down
     assert hits == [1]
     k.release(f2), k.press(f2)
     assert hits == [1, 1]
-    k.release(f2), k.press(shift), k.press(f2)               # another combination
+    k.release(f2), k.press(shift), k.press(f2)                # another combination
     assert hits == [1, 1]
