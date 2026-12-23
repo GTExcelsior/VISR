@@ -1879,6 +1879,45 @@ def test_check_up_of_another_skill_and_asking_claude(app, checkup):
     assert checkup == [None, 2, 2, None]  # a newer save starts over
 
 
+def test_better_supports_only_on_a_click(app, checkup, monkeypatch):
+    cu, asked, later = visr.checkup_mod, [], []
+    swap = cu.Fix("support", "Lightning Arrow", "Focus instead of Pierce II", [("damage", 0.3)], note="Supports Attacks, causing them to hit harder.", cost="Uncut Support Gem (Level 1) or higher")
+
+    def search(eng, pob, data, check, wanted):
+        asked.append(check.raw["skill"])
+        yield "Lightning Arrow", 1000.0, [swap]
+        yield "Lightning Rod", 300.0, []
+    monkeypatch.setattr(cu, "supports_for_all", search)
+    app.start_checkup()
+    app._handle(app.q.get_nowait())
+    assert "Better supports" not in body(app)                    # the engine is still busy with the fixes
+    app._handle(app.q.get_nowait())
+    assert not asked
+    with monkeypatch.context() as m:
+        m.setattr(visr.threading, "Thread", lambda target, daemon=None: types.SimpleNamespace(start=lambda: later.append(target)))
+        _click(app, "Better supports for all your skills")
+    assert app.name_lbl.cget("text") == "Better supports" and "Trying supports" in body(app) and "Focus" not in body(app)
+    later.pop()()
+    first, *rest = [app.q.get_nowait() for _ in range(3)]        # one skill, both, done
+    app._handle(first)
+    assert "+30% damage  Focus instead of Pierce II" in body(app) and "Trying supports" in body(app)
+    _click(app, "Back to the check-up")
+    for msg in rest:
+        app._handle(msg)
+    assert app.name_lbl.cget("text") == "Check-up" and "WHY YOU DIE" in body(app)  # the results don't push it away
+    _click(app, "Better supports for all your skills")
+    assert asked == ["Lightning Arrow"]                          # they're still there: nothing runs twice
+    assert "Nothing better by 2% or more for Lightning Rod." in body(app) and "Trying supports" not in body(app)
+    monkeypatch.setattr(cu, "supports_for_all", lambda *a, **k: 1 / 0)
+    with monkeypatch.context() as m:
+        m.setattr(visr.log, "exception", lambda *a: None)
+        app.start_checkup()
+        while not app.q.empty():
+            app._handle(app.q.get_nowait())
+        _click(app, "Better supports for all your skills")
+    assert "Trying supports failed: division by zero" in body(app) and "Back to the check-up" in body(app)
+
+
 def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
     killers = []
     monkeypatch.setattr(visr.checkup_mod, "examine", lambda eng, pob, area, group, killer: killers.append(killer) or visr.dataclasses.replace(_check(), killer=killer))

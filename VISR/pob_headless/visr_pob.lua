@@ -228,14 +228,20 @@ function visr_checkup(argJson)
 	res.enemy = { level = level, normal = round(whole * data.misc.normalEnemyDPSMult), boss = round(whole * data.misc.stdBossDPSMult),
 		endgame = round(whole * data.misc.pinnacleBossDPSMult) }
 
-	-- Every skill that does damage, to choose from
+	-- Every skill that does damage, to choose from; the basic attack only when it has supports
+	local function has_support(group)
+		for _, gem in ipairs(group.gemList) do
+			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			if effect and effect.support and gem.enabled then return true end
+		end
+	end
 	local picked = build.mainSocketGroup
 	for i, group in ipairs(groups) do
-		if group.enabled and group.slotEnabled ~= false and group.source ~= "Default Attack" then
+		if group.enabled and group.slotEnabled ~= false and (group.source ~= "Default Attack" or has_support(group)) then
 			build.mainSocketGroup = i
 			local ok, o = pcall(calcFunc, {}, false, nil, true)
 			if ok and damage_of(o) > 0 then
-				table.insert(res.skills, { group = i, dps = damage_of(o),
+				table.insert(res.skills, { group = i, dps = damage_of(o), basic = group.source == "Default Attack",
 					name = i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
 			end
 		end

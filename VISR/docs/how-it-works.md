@@ -48,7 +48,7 @@ sequenceDiagram
    - better bases, and the skills list,
    - orb prices, the notes for your build and the playbook.
 
-   **Check-up** (`visr_checkup.py`) measures first and asks Claude only on a click (`checkup_rules.md`). `visr_checkup` in `visr_pob.lua` sets the act's resistance penalty and the chosen skill, then reads the hits you survive, PoB's standard enemy hit and the skill without each support. `visr_try_items`, `visr_try_supports` and `visr_try_passives` calculate the changes VISR wants to compare. Every other check loads the save again, so it never sees those settings.
+   **Check-up** (`visr_checkup.py`) measures first and asks Claude only on a click (`checkup_rules.md`). `visr_checkup` in `visr_pob.lua` sets the act's resistance penalty and the chosen skill, then reads the hits you survive, PoB's standard enemy hit and the skill without each support. `visr_try_items`, `visr_try_supports` and `visr_try_passives` calculate the changes VISR wants to compare. **Better supports for all your skills** uses the second one for each damage skill in turn, only on a click. Every other check loads the save again, so it never sees those settings.
 
 4. **Claude.** VISR runs the Claude Code CLI headless (`claude -p`) with the matching rules file as the system prompt, no tools, and streaming JSON output. The rules files are `rules.md` for checks, `crafting_rules.md` for F3, `gem_rules.md` for gems, `plan_rules.md` for What next? and `checkup_rules.md` for the check-up.
 5. **HUD.** The answer streams in. VISR colours lines by their first character (`+`, `-`, `~`, `>`, or numbered steps), and the verdict line sets the banner colour.

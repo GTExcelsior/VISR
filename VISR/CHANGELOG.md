@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Better supports for all your skills.** A new link on the Check-up page looks for the best other support for each of your damage skills, the basic attack included, and shows what it gains, what it does and what you'd give up. It runs only when you click it.
+- **The same support can go on several skills.** VISR still followed the old rule of one copy per character, which GGG removed in 0.3.0, so gem advice and the check-up left out supports you already use elsewhere. It also knows the few supports that belong to two families, such as Expanse.
 - **The start screen shows which version you're running,** in its top right corner. Until now only the tray icon and the Updates page did.
 
 ## 1.5.0 (2026-12-23)
