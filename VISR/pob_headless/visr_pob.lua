@@ -298,24 +298,30 @@ function visr_try_supports(argJson)
 	return { results = out }
 end
 
--- Notable passives within reach (keystones change how you play, so they're no quick fix). arg: { setup, points = most points one may cost }
+-- Notable passives within reach (keystones change how you play, so they're no quick fix). arg: { setup, points = most points one may cost,
+-- first, count = which of them to try now }. Without results, there are no more.
 function visr_try_passives(argJson)
 	local arg = require("dkjson").decode(argJson)
 	check_setup(arg)
-	local calcFunc, out = build.calcsTab:GetMiscCalculator(), {}
+	local calcFunc, ids, out = build.calcsTab:GetMiscCalculator(), {}, {}
 	for id, node in pairs(build.spec.nodes) do
 		if not node.alloc and node.path and node.pathDist and node.pathDist > 0 and node.pathDist <= arg.points
 			and not node.ascendancyName and node.type == "Notable" then
-			local add = {}
-			for _, step in pairs(node.path) do add[step] = true end
-			local ok, o = pcall(calcFunc, { addNodes = add }, false)
-			if ok then
-				local v = vitals(o)
-				v.id, v.name, v.points, v.text = id, node.dn, node.pathDist, node.sd
-				table.insert(out, v)
-			end
+			table.insert(ids, id)
 		end
 	end
-	table.sort(out, function(a, b) return a.id < b.id end)
+	table.sort(ids)
+	for i = arg.first, math.min(arg.first + arg.count - 1, #ids) do
+		local node, add = build.spec.nodes[ids[i]], {}
+		for _, step in pairs(node.path) do add[step] = true end
+		local ok, o = pcall(calcFunc, { addNodes = add }, false)
+		if ok then
+			local v = vitals(o)
+			v.id, v.name, v.points, v.text = ids[i], node.dn, node.pathDist, node.sd
+			out[#out + 1] = v
+		else
+			out[#out + 1] = false
+		end
+	end
 	return { results = out }
 end
