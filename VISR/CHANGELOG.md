@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **Crafting plans know more of 1.0.** Spell skill levels are now prefixes on wands, staves and foci. Rib bones also work on shields and foci, and Cranium bones on jewels. The rough odds for a single resistance on jewellery were too low.
+- **Advice follows the 1.0 rules** for Withered, Poison, broken armour, critical chance on weapons, and charm slots.
 - **Missed-reward warnings name the right places for 1.0.** The +40 Spirit and 5% life rewards moved from the old interludes to Act 5 (Blighted Crypt and The Cisterns), but VISR still sent you to Kriar Village and Khari Crossing. The warning now also comes as soon as you've been to those two areas.
 - **Unstable Ground is only suggested for Slams.** The game data VISR ships was incomplete for this support, so it was offered for every skill. The same gap hid what Sulphite Grenade, Blazing Vortex, Werewolf Pack and Abyssal Pact are, so few supports were suggested for them.
 - **The passive tree shows your class's own nodes.** Some nodes are different for a Shadow, Witch, Huntress, Druid, Duelist or Abyssal Lich, and VISR told Claude about the wrong ones: a Shadow's *Assassinate* was read as *Crashing Wave*.

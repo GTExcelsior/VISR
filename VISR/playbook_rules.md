@@ -19,6 +19,14 @@ prices separately. Keep this file short; every line costs tokens on every questi
 - Desecration: a bone on a full item first removes a random mod, so desecrate before the last slot is filled. Gnawed bones stop at item level 64.
 - Don't: spam Chaos Orbs in the campaign (they can remove the best mod), Alchemy a good Magic item (it deletes its mods), use Greater/Perfect orbs on low item level bases, exalt a weak early weapon a better base will replace soon, or corrupt before sockets and quality.
 
+## Changed in 1.0
+- Withered: 5% increased damage over time taken per stack, up to 10. It raises chaos hit damage only with the Withered Collapse keystone.
+- Poison lasts 3 seconds. Passives and jewels no longer give chance to poison.
+- Fully Broken Armour: 25% increased physical damage taken, for 15 seconds.
+- Critical hit chance on weapons is now a % increase of that weapon's own chance. It can roll on gloves, no longer on jewels; critical damage can't roll on gloves.
+- Added fire, cold and lightning damage: the top tiers no longer roll on quivers.
+- Up to 6 charm slots. Jewels that affect a radius reach 30% less far.
+
 ## Economy notes
 - Exalted Orbs are the everyday unit; Divine Orbs are the big unit. Transmutation, Augmentation and Regal are near worthless to buy, so spend them freely.
 - Buying a good Magic or Rare base with the hard mod already on it (movement speed, +skills, a high resistance) is often cheaper than rolling for it.
@@ -27,4 +35,5 @@ prices separately. Keep this file short; every line costs tokens on every questi
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
 - pathofexile2.com patch notes, read at vaal.tools/patch-notes: 1.0.0c, 2026-12-17 (Crimson Copper, Leather and Silver renamed Sanguar Resin, Thread and Oil).
+- GGG's 1.0.0 patch notes (2026-12-07) in an English copy on GitHub, read 2026-12-23: "Changed in 1.0".
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.
