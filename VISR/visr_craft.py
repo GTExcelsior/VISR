@@ -5,7 +5,8 @@ A route is a list of plain rules a player can follow: fill the Magic item, make 
 essence), then one kind of orb until the goal is met, can't be met any more, or the budget is gone.
 Covered: Transmutation, Augmentation, Regal, Exalted and Chaos Orbs (with their Greater and Perfect
 versions), essences, and the Exaltation omens. Not covered: bones, Forgemarks, alloys and jewels.
-Everything here is the same on Windows and Linux: no UI and no game access."""
+The goals, the budget and what the player sees are in visr_craft_plan.py. Everything here is the same on
+Windows and Linux: no UI and no game access."""
 from __future__ import annotations
 
 import random
@@ -20,15 +21,13 @@ import visr_items as items
 ROUGH_RUNS, FINAL_RUNS = 200, 4000  # per route: enough to drop the bad ones, then to compare the good ones
 KEEP_FOR_FINAL = 5
 MIN_GAIN = 0.02      # a dearer route must raise the chance by more than this, or it's a waste
-MIN_CHANCE = 0.02    # below this, say there's no good route
+MIN_CHANCE = 0.02    # below this, only the best long shot is shown
 MAX_ROUTES = 3
 DEFAULT_BUDGET = 25  # Exalted Orbs
 # Lowest modifier level each version rolls (docs in crafting_rules.md).
 FLOORS = {"early": {"": 0, "Greater ": 44, "Perfect ": 70}, "late": {"": 0, "Greater ": 35, "Perfect ": 50}}
 SIDES = ("Prefix", "Suffix")
 OMEN = {"Prefix": "Omen of Sinistral Exaltation", "Suffix": "Omen of Dextral Exaltation"}
-ELEMENTS = {"FireResistance": "FireResist", "ColdResistance": "ColdResist", "LightningResistance": "LightningResist"}
-RES_CAP = 75
 
 
 @dataclass(frozen=True, eq=False)  # compared by identity, which keeps thousands of tries fast
@@ -296,7 +295,10 @@ def best_routes(start: list[Mod], rarity: str, wants: list[Want], odds: Odds, pr
     by_chance = sorted(rough, key=lambda r: (-r.chance, r.average))
     by_value = sorted(rough, key=lambda r: -r.chance / (r.average + 0.1))
     pick = {r.route: r.route for r in by_chance[:KEEP_FOR_FINAL] + by_value[:KEEP_FOR_FINAL] + worthwhile(rough)}
-    front = worthwhile([simulate(r, *args, FINAL_RUNS, rng) for r in pick])
+    played = [simulate(r, *args, FINAL_RUNS, rng) for r in pick]
+    front = worthwhile(played)
+    if not front:  # only long shots: the best one, so the player sees how long
+        front = sorted((r for r in played if r.chance), key=lambda r: (-r.chance, r.average))[:1]
     if len(front) > MAX_ROUTES:  # the best chance, the best value, and the biggest step between them
         best = front[-1]
         value = max(front[:-1], key=lambda r: r.chance / (r.average + 1))
@@ -336,18 +338,19 @@ def read_item(item_text: str, data: dict | None) -> tuple[Item | None, str]:
         return None, "nobody has measured the odds for this kind of base"
     changed_ids = set(weights.get("changed") or ())
     groups: dict[tuple[str, str], list[dict]] = {}
-    known: dict[tuple[str, str], bool] = {}
+    measured: dict[tuple[str, str], list[float | None]] = {}
     changed, entries = set(), []
     for mid, m in pool.items():
         if not items.orbs_can_add(m, tags) or (ilvl and m["level"] > ilvl):
             continue
         key = (m["type"], m["group"])
         groups.setdefault(key, []).append(m)
-        known[key] = known.get(key, True) and mid in table
+        measured.setdefault(key, []).append(table.get(mid))
         if mid in table:
             entries.append((*key, m["level"], table[mid]))
-        if mid in changed_ids:
+        if mid in changed_ids or mid not in table:
             changed.add(m["group"])
+    known = {key: items.mostly_measured(w) for key, w in measured.items()}
     for side in SIDES:
         on_side = [ok for (s, _g), ok in known.items() if s == side]
         if on_side.count(False) > items.MAX_UNMEASURED * len(on_side):
@@ -374,42 +377,6 @@ def read_item(item_text: str, data: dict | None) -> tuple[Item | None, str]:
     return Item(h["rarity"], mods, odds, essences, base, groups), ""
 
 
-def good_enough(tiers: list[dict]) -> dict:
-    """The lowest tier worth aiming for: the third best the item level allows."""
-    return tiers[min(2, len(tiers) - 1)]
-
-
-def _low(m: dict) -> str:
-    """'+(100-119) to maximum Life' -> '+100 to maximum Life'."""
-    return re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", " / ".join(m["text"]))
-
-
-def want(item: Item, keys: list[tuple[str, str]], label: str = "") -> Want | None:
-    keys = [k for k in keys if k in item.groups]
-    if not keys:
-        return None
-    low = {k: good_enough(item.groups[k]) for k in keys}
-    return Want(label or f"{_low(low[keys[0]])} or better", tuple((*k, low[k]["level"]) for k in keys))
-
-
-def suggest_wants(item: Item, pob: dict | None) -> list[Want]:
-    """Two or three things this character could use on armour or jewellery. Nothing for weapons: what a weapon
-    needs depends on the skill."""
-    if item.base.get("weapon") or item.base["type"] in items.CASTER_TYPES | {"Quiver"}:
-        return []
-    stats, out = (pob or {}).get("stats") or {}, []
-    if item.base["type"] == "Boots":
-        out.append(want(item, [("Prefix", "MovementVelocity")]))
-    out.append(want(item, [("Prefix", "IncreasedLife")]))
-    short = [g for g, stat in ELEMENTS.items() if core._int(stats.get(stat), 0) < RES_CAP]
-    keys = [("Suffix", g) for g in short if ("Suffix", g) in item.groups]
-    if keys:
-        value = re.search(r"\d+", _low(good_enough(item.groups[keys[0]])))
-        kinds = " or ".join(g.removesuffix("Resistance").lower() for _s, g in keys)
-        out.append(want(item, keys, f"+{value.group()}% or better {kinds} resistance"))
-    return [w for w in out if w]
-
-
 def prices_in_ex(feed: dict | None) -> dict[str, float]:
     if not feed or not feed.get("prices"):
         return {}
@@ -418,53 +385,3 @@ def prices_in_ex(feed: dict | None) -> dict[str, float]:
     out = {n: v for n, v in out.items() if v is not None}
     out["Exalted Orb"] = 1.0
     return out
-
-
-def budget(cfg: dict) -> float:
-    """What a crafting plan may cost, in Exalted Orbs (config.json)."""
-    try:
-        v = float(cfg.get("craft_budget", DEFAULT_BUDGET))
-    except (TypeError, ValueError):
-        return DEFAULT_BUDGET
-    return v if 0 < v < 1e6 else DEFAULT_BUDGET
-
-
-def money(v: float) -> str:
-    return f"{v:.1f}" if v < 10 else f"{v:,.0f}"
-
-
-def routes_section(item_text: str, data: dict | None, pob: dict | None, feed: dict | None,
-                   limit: float = DEFAULT_BUDGET) -> list[str]:
-    """What Claude gets to see: the goal, and each route's chance and cost."""
-    prices = prices_in_ex(feed)
-    if not prices:
-        return []
-    item, why = read_item(item_text, data)
-    head = "## Crafting routes (calculated by VISR)"
-    if not item:
-        return [head, f"- Not calculated: {why}. Don't give a chance for a whole plan; keep to rough odds per step."]
-    wants = suggest_wants(item, pob)
-    left = missing(wants, item.mods)
-    if not wants or not left:
-        return []
-    found = best_routes(item.mods, item.rarity, wants, item.odds, prices, limit, item.essences)
-    done = [w.label for w in wants if w not in left]
-    lines = [head, "- Goal VISR picked for this character: " + "; ".join(w.label for w in left)
-             + (f". Already on the item: {'; '.join(done)}" if done else "")
-             + f". Budget: {money(limit)} Exalted Orbs."]
-    if not found:
-        return lines + [f"- No route with orbs, essences and Exaltation omens gets there in more than {MIN_CHANCE:.0%} of tries "
-                        "within the budget."]
-    lines.append(f"- Each route was played {FINAL_RUNS:,} times, with every step's real price, stopping as soon as the goal is met or "
-                 "can't be met any more:")
-    for r in found:
-        lines.append(f"  - {', then '.join(r.steps)}: {r.chance:.0%} of tries reach the goal; {money(r.average)} Exalted Orbs on average, "
-                     f"at most {money(r.most)}.")
-    trust = (f"BORROWED from similar weapons (patch {item.odds.patch})" if item.odds.trust == "borrowed"
-             else f"measured by the community on patch {item.odds.patch}")
-    changed = sorted({w.label for w in left for _s, g, _lv in w.options if g in item.odds.changed})
-    lines.append(f"- How far to trust this: the odds were {trust}"
-                 + (f"; changed since then, so less sure: {'; '.join(changed)}" if changed else "")
-                 + (f"; {item.odds.unmeasured} kind(s) of mod with no measured odds are left out, so the chances run a little high"
-                    if item.odds.unmeasured else "") + ".")
-    return lines

@@ -373,6 +373,11 @@ def _pct(x: float) -> str:
     return f"{x * 100:.1f}%" if x < 0.095 else f"{x * 100:.0f}%"
 
 
+def mostly_measured(weights: list[float | None]) -> bool:
+    """A mod whose newest tier or two nobody measured still counts, with a * (its odds are less sure)."""
+    return weights.count(None) * 2 <= len(weights) and any(weights)
+
+
 def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int | None,
                taken: set[str], base: dict, weights: dict | None) -> list[str]:
     """Odds for one random added mod (Exalted Orb, Augmentation, Regal, the add half of a Chaos Orb),
@@ -395,10 +400,10 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
         groups.setdefault((side, m["group"]), []).append((m, table.get(mid)))
     if not groups:
         return []
-    known = {k: v for k, v in groups.items() if all(w is not None for _, w in v)}
+    known = {k: v for k, v in groups.items() if mostly_measured([w for _, w in v])}
     unknown = [k for k in groups if k not in known]
     changed = set(weights.get("changed") or ())
-    side_tot = {s: sum(w for k, v in known.items() if k[0] == s for _, w in v) for s in open_sides}
+    side_tot = {s: sum(w or 0 for k, v in known.items() if k[0] == s for _, w in v) for s in open_sides}
     total = sum(side_tot.values())
     if not total:
         return []
@@ -409,7 +414,7 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
     out = [f"- What can still roll{', with the odds' if any(sure.values()) else ''} for one added random mod (Exalted Orb, "
            "Augmentation, Regal, or the add half of a Chaos Orb), "
            f"from the community's measured weights ({weights.get('source', 'community sheet')}, patch {patch}; "
-           + ("a * marks groups whose numbers or item levels changed since, so their odds are less sure"
+           + ("a * marks groups whose tiers, numbers or item levels changed since, so their odds are less sure"
               if changed else "the game may have changed some since")
            + "). One mod per group; groups already on the item are excluded"
            + (f". {borrowed}:" if borrowed else ":")]
@@ -422,10 +427,10 @@ def odds_lines(open_sides: dict[str, int], tags: set[str], pool: dict, ilvl: int
         for (s, g), v in known.items():
             if s != side:
                 continue
-            gw = sum(w for _, w in v)
+            gw = sum(w or 0 for _, w in v)
             top = sorted(v, key=lambda e: -e[0]["level"])[:2]
-            mark = "*" if any(mid_of[id(m)] in changed for m, _ in v) else ""
-            rows.append((gw, _txt(top[0][0]) + mark, sum(w for _, w in top)))
+            mark = "*" if any(w is None or mid_of[id(m)] in changed for m, w in v) else ""
+            rows.append((gw, _txt(top[0][0]) + mark, sum(w or 0 for _, w in top)))
         rows.sort(key=lambda r: -r[0])
         opening = f"  - {side}es: {open_sides[side]} open {side.lower()} slot(s), "
         if not sure[side]:

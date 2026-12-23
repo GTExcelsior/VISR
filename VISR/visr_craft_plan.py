@@ -1,0 +1,442 @@
+"""The crafting plan behind F3: what to aim for on this item (suggested, or picked by the player), what has
+been spent so far, and the routes that fit the rest of the budget (visr_craft plays them). It also writes the
+plan down twice: for Claude's question and for the crafting panel. No UI and no game access here."""
+from __future__ import annotations
+
+import logging
+import re
+import time
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import visr_core as core
+import visr_craft as craft
+import visr_items as items
+from visr_craft import Item, Mod, Result, Want, missing
+
+log = logging.getLogger("visr")
+ELEMENTS = {"FireResistance": "FireResist", "ColdResistance": "ColdResist", "LightningResistance": "LightningResist"}
+RES_CAP = 75
+MAX_AIMS = 3
+GOOD_TIER = 2        # suggestions ask for the third best tier the item level allows, or better
+LOWEST_TIER = 4      # ... and go down to the fifth best when that's too unlikely
+FAIR_CHANCE = 0.10   # a suggested goal should be this likely, if a lower minimum can do that
+NEAR_AS_GOOD = 0.75  # mods with this share of the best one's damage gain count as just as good
+WORTH_A_SLOT = 0.15  # the next mod must add at least this share of what the first one adds
+PATIENCE_S = 5.0     # for ranking a weapon's mods with Path of Building
+BUDGETS = (5, 10, 25, 50, 100, 250, 500, 1000)
+
+
+@dataclass(frozen=True)
+class Aim:
+    """A mod to aim for: any of these kinds, at this tier or better (0 = the best the item level allows)."""
+    keys: tuple[tuple[str, str], ...]  # (side, group)
+    tier: int = GOOD_TIER
+
+
+@dataclass
+class Plan:
+    aims: list[Aim] = field(default_factory=list)
+    wants: list[Want] = field(default_factory=list)
+    left: list[Want] = field(default_factory=list)   # the wants the item doesn't have yet
+    routes: list[Result] = field(default_factory=list)
+    budget: float = craft.DEFAULT_BUDGET
+    spent: float = 0.0
+    picked: bool = False     # the player chose the goal
+    why_not: str = ""        # why nothing can be calculated
+    item: Item | None = None
+
+    @property
+    def done(self) -> bool:
+        return bool(self.wants) and not self.left
+
+    @property
+    def money_left(self) -> float:
+        return max(0.0, self.budget - self.spent)
+
+    @property
+    def best(self) -> float:
+        return 1.0 if self.done else max((r.chance for r in self.routes), default=0.0)
+
+    def less_sure(self, w: Want) -> bool:
+        return bool(self.item) and any(g in self.item.odds.changed for _s, g, _lv in w.options)
+
+
+# --------------------------------------------------------------------------- goals
+def low_text(m: dict) -> str:
+    """The lowest roll: '+(100-119) to maximum Life' -> '+100 to maximum Life'."""
+    return re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", " / ".join(m["text"]))
+
+
+def _tier(item: Item, key: tuple[str, str], tier: int) -> dict:
+    tiers = item.groups[key]
+    return tiers[max(0, min(tier, len(tiers) - 1))]
+
+
+def want_of(item: Item, aim: Aim) -> Want:
+    low = [_tier(item, k, aim.tier) for k in aim.keys]
+    if len(aim.keys) > 1 and all(g in ELEMENTS for _s, g in aim.keys):
+        value = re.search(r"\d+", low_text(low[0])).group()
+        kinds = " or ".join(g.removesuffix("Resistance").lower() for _s, g in aim.keys)
+        label = f"+{value}% or better {kinds} resistance"
+    else:
+        texts = list(dict.fromkeys(low_text(m) for m in low))
+        flat = [re.fullmatch(r"Adds (.+?) damage(.*)", t, re.I) for t in texts]
+        if len(texts) > 1 and all(flat):  # "Adds 25 to 38 Fire or 1 to 63 Lightning Damage or better"
+            texts = [f"Adds {' or '.join(m.group(1) for m in flat)} Damage{flat[0].group(2)}"]
+        label = " or ".join(texts) + " or better"
+    return Want(label, tuple((*k, m["level"]) for k, m in zip(aim.keys, low)))
+
+
+def tier_choices(item: Item, aim: Aim) -> list[tuple[str, Aim]]:
+    """Each minimum roll this goal could have, best first."""
+    n = max(len(item.groups[k]) for k in aim.keys)
+    return [(want_of(item, a).label, a) for a in (Aim(aim.keys, t) for t in range(n))]
+
+
+def mod_choices(item: Item, taken: list[Aim]) -> dict[str, list[tuple[str, Aim]]]:
+    """Every mod this base can roll that isn't a goal yet, per side, by name."""
+    used = {k for a in taken for k in a.keys}
+    out: dict[str, list[tuple[str, Aim]]] = {s: [] for s in craft.SIDES}
+    for key in item.groups:
+        if key not in used:
+            aim = Aim((key,), min(GOOD_TIER, len(item.groups[key]) - 1))
+            out[key[0]].append((want_of(item, aim).label, aim))
+    ele = tuple(("Suffix", g) for g in ELEMENTS if ("Suffix", g) in item.groups)
+    if len(ele) > 1 and not used & set(ele):
+        aim = Aim(ele)
+        out["Suffix"].append((want_of(item, aim).label, aim))
+    for side in out:
+        out[side].sort(key=lambda c: re.sub(r"[^a-z ]", "", c[0].lower()).split())
+    return out
+
+
+def suggest_aims(item: Item, pob: dict | None, data: dict | None = None,
+                 damage: Callable[[list[str]], float | None] | None = None) -> list[Aim]:
+    """Two or three things this character could use. damage(mod lines) is the character's damage with this
+    weapon and just those mods, from Path of Building."""
+    if item.base.get("weapon") or item.base["type"] in items.CASTER_TYPES | {"Quiver"}:
+        try:
+            best = _by_damage(item, damage) if damage else []
+        except Exception as exc:  # noqa: BLE001 - PoB busy or too slow: go by the skills instead
+            log.warning("ranking weapon mods with PoB failed: %s", exc)
+            best = []
+        return best or _by_skill(item, pob, data)
+    stats, out = (pob or {}).get("stats") or {}, []
+    if item.base["type"] == "Boots":
+        out.append(("Prefix", "MovementVelocity"))
+    out = [(k,) for k in out + [("Prefix", "IncreasedLife")] if k in item.groups]
+    short = tuple(("Suffix", g) for g, stat in ELEMENTS.items()
+                  if core._int(stats.get(stat), 0) < RES_CAP and ("Suffix", g) in item.groups)
+    return [Aim(k) for k in out + ([short] if short else [])]
+
+
+def _by_damage(item: Item, damage: Callable[[list[str]], float | None]) -> list[Aim]:
+    """The mods that raise the character's damage most, one after the other: the second is judged with the
+    first already on the weapon."""
+    def lines(keys) -> list[str]:
+        return [t for k in keys for t in low_text(_tier(item, k, GOOD_TIER)).split(" / ")]
+    now = damage([])
+    if now is None:
+        return []
+    chosen: list[tuple[str, str]] = []
+    aims: list[Aim] = []
+    for m in item.mods:  # good mods it already has are part of the goal, so no plan throws them away
+        key = (m.side, m.group)
+        if key in item.groups and m.level >= _tier(item, key, GOOD_TIER)["level"] and len(aims) < MAX_AIMS - 1:
+            more = damage(lines(chosen + [key]))
+            if more is not None and more > now * 1.01:
+                now, chosen = more, chosen + [key]
+                aims.append(Aim((key,)))
+    free = {s: n - sum(m.side == s for m in item.mods) for s, n in item.odds.limits.items()}
+    if not any(n > 0 for n in free.values()):  # full: Chaos Orbs can still swap the bad mods
+        free = {s: n - sum(k[0] == s for k in chosen) for s, n in item.odds.limits.items()}
+    first, enough = 0.0, max(2, len(aims) + 1)
+    while len(aims) < enough:
+        used = {k for a in aims for k in a.keys}
+        gains = {}
+        for key in item.groups:
+            if key not in used and free[key[0]] > 0:
+                got = damage(lines(chosen + [key]))
+                gains[key] = (got or 0) - now
+        top = max(gains, key=gains.get, default=None)
+        if top is None or gains[top] <= max(now * 0.005, first * WORTH_A_SLOT):
+            break
+        first = first or gains[top]
+        near = sorted((k for k in gains if k[0] == top[0] and gains[k] >= NEAR_AS_GOOD * gains[top]), key=lambda k: -gains[k])
+        aims.append(Aim(tuple(near[:3])))
+        chosen.append(top)
+        free[top[0]] -= 1
+        now += gains[top]
+    return aims
+
+
+def _by_skill(item: Item, pob: dict | None, data: dict | None) -> list[Aim]:
+    """Without Path of Building's numbers: the damage type most of the character's skills have."""
+    gems, tags = (data or {}).get("gems") or {}, Counter()
+    for g in (pob or {}).get("skills") or []:
+        for x in g.get("gems") or []:
+            if not x.get("support") and x.get("enabled", True):
+                tags.update(re.split(r",\s*", (gems.get(x["name"]) or {}).get("tags") or ""))
+    element = max(("Fire", "Cold", "Lightning"), key=lambda e: tags[e])
+    wanted = [[f"Local{element}Damage", f"{element}Damage"]] if tags[element] else []
+    wanted += [["LocalPhysicalDamagePercent", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating", "PhysicalDamage"],
+               ["LocalIncreasedAttackSpeed", "IncreasedAttackSpeed"]]
+    if not any("PhysicalDamage" in g for _s, g in item.groups):  # wands, staves, sceptres and foci
+        wanted = [[g for _s, g in item.groups if "SpellDamage" in g or g == "WeaponCasterDamagePrefix"][:3],
+                  [g for _s, g in item.groups if "SpellSkillGemLevel" in g][:3]]
+    out = []
+    for names in wanted:
+        keys = tuple(k for k in item.groups if k[1] in names)
+        if keys:
+            out.append(Aim(tuple(k for k in keys if k[0] == keys[0][0])))
+    return out[:2]
+
+
+def damage_by_pob(compare: Callable[[str], dict], item_text: str, data: dict | None):
+    """damage(mod lines) for suggest_aims: PoB's damage for this build with a weapon that has just those mods.
+    compare: PobEngine.compare for this build. None when VISR doesn't know the base."""
+    header, all_items = core.parse_item_header(item_text), items.items_data(data)
+    name = items.find_base(header, all_items) if all_items else None
+    if not name:
+        return None
+    start = f"Item Class: {header['class']}\nRarity: Rare\nVISR Plan\n{name}\n--------\nItem Level: {core.item_level(item_text) or 1}\n--------\n"
+    stop_at = time.time() + PATIENCE_S
+
+    def damage(lines: list[str]) -> float | None:
+        if time.time() > stop_at:
+            raise TimeoutError("took too long")
+        best = None
+        for res in (compare(start + "\n".join(lines) + "\n") or {}).get("results") or []:
+            after = {c["stat"]: c["after"] for c in res.get("changes") or []}
+            v = next((after[s] for s in ("FullDPS", "CombinedDPS", "TotalDPS") if s in after), None)
+            if v is not None:
+                best = max(best or 0.0, v)
+        return best
+    return damage
+
+
+# --------------------------------------------------------------------------- money
+def budget(cfg: dict) -> float:
+    """What a crafting plan may cost, in Exalted Orbs (config.json)."""
+    return as_budget(cfg.get("craft_budget")) or craft.DEFAULT_BUDGET
+
+
+def as_budget(v) -> float | None:
+    try:
+        v = float(str(v).strip().lower().removesuffix("ex").replace(",", "."))
+    except ValueError:
+        return None
+    return v if 0 < v < 1e6 else None
+
+
+def money(v: float) -> str:
+    return f"{v:.1f}".removesuffix(".0") if v < 100 else f"{v:,.0f}"
+
+
+def percent(v: float) -> str:
+    return "under 1%" if v < 0.01 else f"{v:.0%}"
+
+
+def _version(advice: str, orb: str) -> str:
+    """Which version of an orb the last advice named: 'Greater ', 'Perfect ' or ''."""
+    m = re.search(rf"\b(Greater |Perfect )?{re.escape(orb)}", advice)
+    return (m.group(1) or "") if m else ""
+
+
+def used_between(before: str, after: str, advice: str, data: dict | None) -> list[str]:
+    """The currency that turns one state of an item into the next. The item shows how many mods came and went;
+    which version of an orb it was comes from the advice the player followed."""
+    a, b = core.affix_summary(before), core.affix_summary(after)
+    if not a or not b or before == after:
+        return []
+    def mods(text):
+        return [(m["side"], m["affix"], tuple(m["lines"])) for m in items.parse_affixes(text)]
+    old, new = mods(before), mods(after)
+    came, gone = list((Counter(new) - Counter(old)).elements()), list((Counter(old) - Counter(new)).elements())
+    out: list[str] = []
+    n = len(old)
+
+    def use(orb: str, times: int = 1) -> None:
+        out.extend([_version(advice, orb) + orb] * times)
+    order = {"Normal": 0, "Magic": 1, "Rare": 2}
+    start, end = order.get(a["rarity"], 2), order.get(b["rarity"], 2)
+    if start == 0 and end == 2 and "Alchemy" in advice and len(new) >= 4:
+        out.append("Orb of Alchemy")
+        n = 4
+    else:
+        if start == 0 and end:
+            use("Orb of Transmutation")
+            n = 1
+        if start < 2 and end and n < 2 and (len(new) >= 2 if end == 1 else len(new) >= 3):
+            use("Orb of Augmentation")
+            n = 2
+        if start < 2 and end == 2:
+            out.append(_essence_used(before, after, data) or _version(advice, "Regal Orb") + "Regal Orb")
+            n += 1
+    if end == 2:
+        more = len(new) - n
+        if more > 0:
+            use("Exalted Orb", more)
+            if start == 2:
+                for side, omen in craft.OMEN.items():
+                    if omen in advice:
+                        out.extend([omen] * min(more, sum(m[0] == side for m in came)))
+        elif more < 0:
+            use("Orb of Annulment", -more)
+        elif start == 2 and came:
+            same_kind = Counter(m[:2] for m in came) == Counter(m[:2] for m in gone)
+            use("Divine Orb") if same_kind else use("Chaos Orb", len(came))
+    return out
+
+
+def _essence_used(before: str, after: str, data: dict | None) -> str | None:
+    if sum("Crafted" in m["special"] for m in items.parse_affixes(after)) <= sum("Crafted" in m["special"] for m in items.parse_affixes(before)):
+        return None
+    item, _why = craft.read_item(after, data)
+    made = [m for m in item.mods if m.crafted] if item else []
+    return next((n for n, e in (item.essences if item else {}).items() for m in made if (m.group, m.level) == (e.group, e.level)), None)
+
+
+def cost_of(names: list[str], prices: dict[str, float]) -> float:
+    return sum(prices.get(n, 0.0) for n in names)
+
+
+# --------------------------------------------------------------------------- the plan
+def make_plan(item_text: str, data: dict | None, pob: dict | None, feed: dict | None, limit: float = craft.DEFAULT_BUDGET,
+              spent: float = 0.0, aims: list[Aim] | None = None,
+              damage: Callable[[list[str]], float | None] | None = None, picked: bool = True) -> Plan | None:
+    """The goal and the routes to it. aims: the goal so far (picked: by the player), else VISR suggests one.
+    None without prices."""
+    prices = craft.prices_in_ex(feed)
+    if not prices:
+        return None
+    plan = Plan(budget=limit, spent=spent, picked=aims is not None and picked)
+    plan.item, plan.why_not = craft.read_item(item_text, data)
+    item = plan.item
+    if not item:
+        return plan
+    if aims is not None:
+        aims = [a for a in aims if all(k in item.groups for k in a.keys)]
+    plan.aims = list(aims) if aims is not None else suggest_aims(item, pob, data, damage)
+    _find_routes(plan, prices)
+    # A suggestion nobody reaches is no help: ask for a little less, down to the fifth best tier.
+    while aims is None and plan.left and plan.routes and plan.best < FAIR_CHANCE:
+        lower = [Aim(a.keys, a.tier + 1) if w in plan.left and a.tier < min(LOWEST_TIER, max(len(item.groups[k]) for k in a.keys) - 1)
+                 else a for a, w in zip(plan.aims, plan.wants)]
+        if lower == plan.aims:
+            break
+        plan.aims = lower
+        _find_routes(plan, prices)
+    return plan
+
+
+def _find_routes(plan: Plan, prices: dict[str, float]) -> None:
+    item = plan.item
+    plan.wants = [want_of(item, a) for a in plan.aims]
+    plan.left = missing(plan.wants, item.mods)
+    plan.routes = craft.best_routes(item.mods, item.rarity, plan.wants, item.odds, prices, plan.money_left, item.essences) if plan.left else []
+
+
+def trust_text(plan: Plan) -> str:
+    odds = plan.item.odds
+    return (f"borrowed from similar weapons, patch {odds.patch}" if odds.trust == "borrowed"
+            else f"measured by the community on patch {odds.patch}")
+
+
+def prompt_section(plan: Plan | None, before: float | None = None) -> list[str]:
+    """What Claude gets to see. before: the chance the last plan gave, before the player's step."""
+    if not plan:
+        return []
+    head = "## Crafting routes (calculated by VISR)"
+    if plan.why_not:
+        return [head, f"- Not calculated: {plan.why_not}. Don't give a chance for a whole plan; keep to rough odds per step."]
+    if not plan.wants:
+        return []
+    who = "the player picked" if plan.picked else "VISR picked for this character"
+    has = "; ".join(w.label for w in plan.wants if w not in plan.left)
+    money_line = f"Budget: {money(plan.budget)} Exalted Orbs"
+    if plan.spent:
+        money_line += f", about {money(plan.spent)} spent, {money(plan.money_left)} left"
+    if plan.done:
+        return [head, f"- Goal {who}: {has}. The item has all of it now, so the crafting plan is finished. {money_line}."]
+    lines = [head, f"- Goal {who}: " + "; ".join(w.label for w in plan.left)
+             + (f". Already on the item: {has}" if has else "") + f". {money_line}."]
+    if not plan.routes:
+        return lines + ["- No route with orbs, essences and Exaltation omens gets there within the budget that's left."]
+    lines.append(f"- Each route was played {craft.FINAL_RUNS:,} times, with every step's real price, stopping as soon as the goal is met "
+                 "or can't be met any more:")
+    for i, r in enumerate(plan.routes, 1):
+        lines.append(f"  - Route {i}: {', then '.join(r.steps)}: {percent(r.chance)} of tries reach the goal; {money(r.average)} "
+                     f"Exalted Orbs on average, at most {money(r.most)}.")
+    if before is not None:
+        lines.append(f"- Before the player's last step the best chance was {percent(before)}; now it's {percent(plan.best)}.")
+    changed = [w.label for w in plan.left if plan.less_sure(w)]
+    n = plan.item.odds.unmeasured
+    lines.append(f"- How far to trust this: the odds were {trust_text(plan)}"
+                 + (f"; changed since then, so less sure: {'; '.join(changed)}" if changed else "")
+                 + (f"; {n} kind(s) of mod with no measured odds are left out, so the chances run a little high" if n else "") + ".")
+    return lines
+
+
+def picked_route(answer: str, plan: Plan | None) -> int | None:
+    """Which route Claude recommends (0 = the first), from "Route 2" in the answer."""
+    m = re.search(r"\bRoute (\d)\b", answer or "")
+    n = int(m.group(1)) - 1 if m else -1
+    return n if plan and 0 <= n < len(plan.routes) else None
+
+
+SHORT = (("Orb of Transmutation", "Transmutation"), ("Orb of Augmentation", "Augmentation"), ("Regal Orb", "Regal"),
+         (" with the Exaltation omen for the side you still need", " with side omens"),
+         ("Exalted Orbs one at a time", "Exalts, one at a time"), ("Chaos Orbs one at a time", "Chaos Orbs, one at a time"))
+
+
+def short_steps(steps: list[str]) -> str:
+    text = " \u203a ".join(steps)
+    for a, b in SHORT:
+        text = text.replace(a, b)
+    return text
+
+
+# A row of the panel is a list of (text, style, action); action None: not clickable.
+Row = list[tuple[str, str, "tuple | None"]]
+
+
+def panel_rows(plan: Plan, before: float | None = None, pick: int | None = None) -> list[Row]:
+    if plan.why_not:
+        return [[("No routes: ", "head", None), (plan.why_not + ".", "dim", None)]]
+    rows: list[Row] = [[("AIM FOR", "head", None),
+                        ("   your choice" if plan.picked else "   suggested, click to change", "dim", None)]]
+    for i, w in enumerate(plan.wants):
+        has = w not in plan.left
+        rows.append([("\u2713 " if has else "\u25cb ", "good" if has else "dim", None), (w.label, "goal", ("aim", i)),
+                     (" *" if plan.less_sure(w) else "", "dim", None)])
+    if len(plan.wants) < MAX_AIMS:
+        rows.append([("+ add a mod" if plan.wants else "+ choose a mod to aim for", "link", ("add",))])
+    cash: Row = [("BUDGET ", "head", None), (f"{money(plan.budget)} Ex", "goal", ("budget",))]
+    if plan.spent:
+        cash += [("   about ", "dim", None), (f"{money(plan.spent)} Ex spent", "link", ("spent",)),
+                 (f", {money(plan.money_left)} left", "dim", None)]
+    rows.append(cash)
+    if plan.done:
+        return rows + [[("\u2713 The item has everything you aimed for", "good", None)]]
+    if not plan.wants:
+        return rows
+    if not plan.routes:
+        why = "The budget is used up" if plan.money_left <= 0 else "No route fits this budget"
+        return rows + [[(why + ": raise it, or lower a minimum roll", "bad", None)]]
+    rows.append([("ROUTES", "head", None), ("\tchance\taverage\tworst case", "dim", None)])
+    for i, r in enumerate(plan.routes):
+        rows.append([(f"Route {i + 1}", "pick" if i == pick else "text", None),
+                     (f"\t{percent(r.chance)}\t{money(r.average)} Ex\t{money(r.most)} Ex", "pick" if i == pick else "text", None),
+                     ("\t\u25c6 Claude's pick" if i == pick else "", "pick", None)])
+        rows.append([(short_steps(r.steps), "steps", None)])
+    if before is not None:
+        up = plan.best > before
+        rows.append([(f"Best chance {percent(plan.best)}, {percent(before)} before this step", "good" if up else "bad", None)])
+    note = f"Odds {trust_text(plan)}"
+    if any(plan.less_sure(w) for w in plan.left):
+        note += "; * changed since"
+    rows.append([(note + ".", "dim", None)])
+    return rows

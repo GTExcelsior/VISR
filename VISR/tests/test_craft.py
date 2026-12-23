@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_core as core  # noqa: E402
 import visr_craft as craft  # noqa: E402
+import visr_craft_plan as cp  # noqa: E402
 import visr_gems as gems  # noqa: E402
 import visr_items as items  # noqa: E402
 from visr_craft import Goal, Mod, Odds, Route, Want  # noqa: E402
@@ -156,7 +157,7 @@ def test_real_boots():
         assert {e[1] for e in item.odds.entries if e[0] == side} <= shown and len(shown) > 4
     ess = item.essences["Greater Essence of the Body"]
     assert (ess.side, ess.group) == ("Prefix", "IncreasedLife") and not any(n.startswith("Perfect") for n in item.essences)
-    text = "\n".join(craft.routes_section(BOOTS, DATA, POB, FEED))
+    text = "\n".join(cp.prompt_section(cp.make_plan(BOOTS, DATA, POB, FEED)))
     assert "+100 to maximum Life or better" in text and "better fire or lightning resistance" in text
     assert "Already on the item" in text and "Movement Speed" in text and "Budget: 25 Exalted Orbs" in text
     assert "Greater Essence of the Body" in text and "of tries reach the goal" in text
@@ -165,21 +166,21 @@ def test_real_boots():
 
 def test_says_why_there_are_no_numbers():
     def section(text, feed=FEED):
-        return "\n".join(craft.routes_section(text, DATA, POB, feed))
+        return "\n".join(cp.prompt_section(cp.make_plan(text, DATA, POB, feed)))
     assert section(BOOTS, None) == ""                          # market prices off: as before
     assert "nobody has measured the odds for jewels" in section(_item("Jewels", "Emerald", "Magic", 70, "IncreasedLife7"))
     assert "corrupted items can't be crafted" in section(BOOTS + "--------\nCorrupted\n")
-    assert section(_item("Two Hand Maces", "Oak Greathammer", "Normal", 40)) == ""   # what a weapon needs depends on the skill
+    assert "prefixes have no measured odds" in section(_item("Wands", "Attuned Wand", "Normal", 82))
     done = _item("Boots", "Lizardscale Boots", "Rare", 82, "MovementVelocity5", "IncreasedLife8", "FireResist7")
-    assert section(done) == ""
-    poor = "\n".join(craft.routes_section(BOOTS, DATA, POB, FEED, 0.1))
-    assert "No route" in poor and "within the budget" in poor
+    assert "The item has all of it now" in section(done) and "Route 1" not in section(done)
+    poor = "\n".join(cp.prompt_section(cp.make_plan(BOOTS, DATA, POB, FEED, 0.1)))
+    assert "No route" in poor and "within the budget" in poor and "0.1 left" not in poor
 
 
 @pytest.mark.parametrize("value,want", [(40, 40), ("60", 60), (0, 25), (-3, 25), ("lots", 25), (None, 25), (float("nan"), 25)])
 def test_budget_setting(value, want):
-    assert craft.budget({"craft_budget": value}) == want
-    assert craft.budget({}) == core.DEFAULT_CONFIG["craft_budget"] == 25
+    assert cp.budget({"craft_budget": value}) == want
+    assert cp.budget({}) == core.DEFAULT_CONFIG["craft_budget"] == 25
 
 
 def test_every_base_with_odds_can_be_calculated():
@@ -196,3 +197,114 @@ def test_every_base_with_odds_can_be_calculated():
         if item:
             assert item.odds.draw([], item.odds.limits, random.Random(1)), name
     assert len(seen) > 30
+
+
+# --------------------------------------------------------------------------- goals, spending and the panel (visr_craft_plan)
+def _boots(rarity, *mids, crafted=None):
+    text = _item("Boots", "Lizardscale Boots", rarity, 82, *mids)
+    for mid in [crafted] if crafted else []:
+        head = f'{{ {MODS[mid]["type"]} Modifier "{MODS[mid]["affix"]}"'
+        assert head in text
+        text = text.replace(head, head.replace("{ ", "{ Crafted "))
+    return text
+
+
+SPEED, LIFE_T, FIRE_T, COLD_T, DEX = "MovementVelocity5", "IncreasedLife7", "FireResist7", "ColdResist7", "Dexterity5"
+
+
+@pytest.mark.parametrize("before,after,advice,want", [
+    (_boots("Normal"), _boots("Magic", SPEED), "", ["Orb of Transmutation"]),
+    (_boots("Normal"), _boots("Magic", SPEED, DEX), "1. Greater Orb of Transmutation 2. Orb of Augmentation",
+     ["Greater Orb of Transmutation", "Orb of Augmentation"]),
+    (_boots("Magic", SPEED), _boots("Magic", SPEED, DEX), "Use a Perfect Orb of Augmentation", ["Perfect Orb of Augmentation"]),
+    (_boots("Magic", SPEED), _boots("Rare", SPEED, DEX), "Regal Orb", ["Regal Orb"]),
+    (_boots("Magic", SPEED), _boots("Rare", SPEED, DEX, LIFE_T, crafted=LIFE_T), "",
+     ["Orb of Augmentation", "Greater Essence of the Body"]),
+    (_boots("Magic", SPEED, DEX), _boots("Rare", SPEED, DEX, LIFE_T, FIRE_T), "Greater Exalted Orb", ["Regal Orb", "Greater Exalted Orb"]),
+    (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, FIRE_T), "Exalted Orb with an Omen of Dextral Exaltation",
+     ["Exalted Orb", "Omen of Dextral Exaltation"]),
+    (_boots("Rare", SPEED, DEX), _boots("Rare", SPEED, DEX, LIFE_T), "Exalted Orb with an Omen of Dextral Exaltation", ["Exalted Orb"]),
+    (_boots("Rare", SPEED, DEX, FIRE_T), _boots("Rare", SPEED, COLD_T, FIRE_T), "Chaos Orb", ["Chaos Orb"]),
+    (_boots("Rare", SPEED, DEX, FIRE_T), _boots("Rare", SPEED, FIRE_T), "", ["Orb of Annulment"]),
+    (_boots("Normal"), _boots("Rare", SPEED, DEX, FIRE_T, LIFE_T), "Orb of Alchemy", ["Orb of Alchemy"]),
+    (_boots("Rare", SPEED), _boots("Rare", SPEED), "Exalted Orb", []),
+])
+def test_what_a_step_used(before, after, advice, want):
+    assert cp.used_between(before, after, advice, DATA) == want
+
+
+def test_a_divine_orb_only_changes_the_rolls():
+    a = _boots("Rare", SPEED, LIFE_T)
+    b = re.sub(r"\+100\(", "+117(", a)
+    assert a != b and cp.used_between(a, b, "", DATA) == ["Divine Orb"]
+
+
+def _dagger(rarity="Normal", *mids):
+    return _item("Daggers", "Glass Shank", rarity, 82, *mids)
+
+
+def test_weapon_goals_follow_the_characters_damage():
+    """The mods that add most damage, judged together; a good one already there stays in the goal."""
+    worth = {"Fire Damage": 50, "Cold Damage": 45, "Lightning Damage": 20, "increased Attack Speed": 30, "Dexterity": 1}
+    asked = []
+
+    def damage(lines):
+        asked.append(lines)
+        return 100 + sum(v for k, v in worth.items() for t in lines if k in t)
+    item, _ = craft.read_item(_dagger(), DATA)
+    assert [[g for _s, g in a.keys] for a in cp.suggest_aims(item, POB, DATA, damage)] \
+        == [["LocalFireDamage", "LocalColdDamage"], ["LocalIncreasedAttackSpeed"]]
+    assert asked[0] == [] and len(asked) < 80
+    item, _ = craft.read_item(_dagger("Magic", "LocalIncreasedAttackSpeed8"), DATA)
+    aims = cp.suggest_aims(item, POB, DATA, damage)
+    assert [a.keys[0][1] for a in aims] == ["LocalIncreasedAttackSpeed", "LocalFireDamage"]
+    assert cp.want_of(item, aims[1]).label.startswith("Adds ") and " Fire or " in cp.want_of(item, aims[1]).label
+
+    # PoB can't say (no damage at all, or an error): the damage type of the character's skills decides
+    def broken(lines):
+        raise TimeoutError
+    skills = dict(POB, skills=[{"gems": [{"name": "Lightning Arrow", "support": False}]}])
+    item, _ = craft.read_item(_dagger(), DATA)
+    for nothing in (None, lambda lines: 0.0, lambda lines: None, broken):
+        aims = cp.suggest_aims(item, skills, DATA, nothing)
+        assert aims[0].keys == (("Prefix", "LocalLightningDamage"),) and len(aims) == 2
+
+
+def test_an_unlikely_suggestion_asks_for_less_but_a_picked_goal_stays():
+    plan = cp.make_plan(_dagger(), DATA, POB, FEED, 5)
+    first = cp.suggest_aims(plan.item, POB, DATA)
+    assert not plan.picked and all(cp.GOOD_TIER <= a.tier <= cp.LOWEST_TIER for a in plan.aims) and plan.aims != first
+    mine = [cp.Aim(a.keys, 0) for a in first]
+    plan = cp.make_plan(_dagger(), DATA, POB, FEED, 5, 0.0, mine)
+    assert plan.picked and plan.aims == mine and plan.best < 0.05
+    assert all(r.chance > 0 for r in plan.routes)               # a long shot is shown, not hidden
+    kept = cp.make_plan(_dagger(), DATA, POB, FEED, 5, 0.0, mine, None, False)
+    assert not kept.picked and kept.aims == mine                # the session's suggestion doesn't move either
+
+
+def test_choices_and_money():
+    plan = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 24.5)
+    assert plan.money_left == 0.5 and all(r.most <= 0.5 for r in plan.routes)
+    life = next(a for a in plan.aims if a.keys[0][1] == "IncreasedLife")
+    rolls = cp.tier_choices(plan.item, life)
+    assert len(rolls) == len(plan.item.groups[life.keys[0]]) and any(a == life for _t, a in rolls)
+    others = cp.mod_choices(plan.item, plan.aims)
+    assert not any("maximum Life" in t or "Movement Speed" in t for t, _a in others["Prefix"])
+    assert any("Cold Resistance" in t for t, _a in others["Suffix"])
+    assert any("fire or cold or lightning resistance" in t for t, _a in cp.mod_choices(plan.item, [])["Suffix"])
+    assert cp.picked_route("~ Route 1: 34%", plan) == (0 if plan.routes else None)
+    assert cp.picked_route("~ Route 9: 34%", plan) is None and cp.picked_route("no route", plan) is None
+    broke = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 30)
+    assert broke.routes == [] and "The budget is used up" in str(cp.panel_rows(broke))
+    assert "0 left" in "\n".join(cp.prompt_section(broke))
+    assert [cp.as_budget(v) for v in ("7,5", "40 Ex", "-1", "x", None)] == [7.5, 40, None, None, None]
+    assert (cp.money(3), cp.money(3.14), cp.money(1234.5), cp.percent(0.004)) == ("3", "3.1", "1,234", "under 1%")
+    gone = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 0.0, [cp.Aim((("Prefix", "NotOnThisBase"),))])
+    assert gone.aims == [] and "choose a mod to aim for" in str(cp.panel_rows(gone))
+
+
+def test_a_new_tier_nobody_measured_doesnt_hide_the_mod():
+    assert items.mostly_measured([5, 5, None, 5]) and items.mostly_measured([5, None])
+    assert not items.mostly_measured([5, None, None]) and not items.mostly_measured([None]) and not items.mostly_measured([0])
+    bow, why = craft.read_item(_item("Bows", "Gemini Bow", "Normal", 82), DATA)
+    assert bow and not why and "LifeLeechLocalPermyriad" in bow.odds.changed

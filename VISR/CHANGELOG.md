@@ -3,7 +3,11 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
-- **Crafting plans come with real chances and costs.** With market prices on, F3 on armour and jewellery works out the possible routes itself: it plays each one thousands of times with the measured odds and today's prices. Claude then explains which route fits your character. Until now Claude estimated the total on its own. The most a plan may cost is `craft_budget` in `config.json` (25 Exalted Orbs).
+- **New crafting screen with goals, a budget and routes.** Press F3 with market prices on. VISR suggests what to aim for on this item, plays every sensible route thousands of times with the measured odds and today's prices, and shows up to three with their chance, average cost and worst case. Claude recommends one and says why it fits your character. Click a goal to change the mod or its lowest roll, and click the budget to change it; VISR remembers it. Until now Claude estimated the total on its own.
+- **F3 after each step shows what's left.** VISR works out from the item what the step cost, and shows the budget left and whether the chance went up or down. If the cost is off, click it and type the right one.
+- **Weapon goals come from your own build.** Path of Building works out which mods add most damage to your character, and VISR suggests those. Without Path of Building it goes by your skills' damage type.
+- **More weapons have crafting odds.** Bows and most crossbows had no percentages for suffixes, because one new tier of a mod was enough to leave the whole mod out. VISR now uses the tiers that were measured and marks the mod with `*`.
+- **F2 and F3 work right after Flag this answer.** On Windows the keyboard stayed with VISR after you typed a note, so the keys did nothing until you clicked the game.
 - **Greater and Perfect orbs are described correctly.** VISR said they might have nothing to roll on a low item level base. They can always roll something, but it's mostly a waste there.
 - **Crafting odds say how far to trust them.** The odds were measured on patch 0.4. VISR now compares every measured mod with today's game data and marks the ones that changed since, so a plan can say when its odds are less sure.
 - **Crafting plans leave out omens nobody sells.** VISR could plan with the Homogenising, Coronation, Alchemy and Greater Annulment omens, which have no seller this league. It now uses an omen only if it has a current price or you hold one.

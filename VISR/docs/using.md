@@ -88,6 +88,20 @@ Press **F3** on an item to start a crafting session. Claude decides whether the 
 | **USE AS IS** | Fine already, or crafting won't improve it enough |
 | **SALVAGE** / **SELL** | Not worth crafting; break it down or sell it |
 
+### Goals, budget and routes
+
+With market prices on (**Use live market prices** in Setup), a panel above the answer shows the plan in numbers:
+
+- **Aim for:** two or three mods VISR suggests, each with the lowest roll that counts. Click one to change its roll, swap it for another mod or remove it. **+ add a mod** lists everything the base can roll. On armour and jewellery VISR suggests life, the elemental resistances you're short of, and movement speed on boots. On weapons and quivers it suggests the mods that add most damage to your build in Path of Building, or, without Path of Building, your skills' damage type.
+- **Budget:** the most this item may cost, in Exalted Orbs. Click it to change it; VISR remembers it.
+- **Routes:** up to three ways to get there, each with its chance, average cost and worst case. A dearer route is only listed if it clearly raises the chance. Claude's pick is marked.
+
+After you change a goal or the budget, the routes update at once. Click **Ask Claude about this plan** when you want new advice.
+
+A `*` means the mod changed since its odds were measured. When VISR can't calculate a chance, it says why: nobody has measured jewels, and on high item level swords, maces, talismans, wands and foci too many mods are new. Bones, Forgemarks and alloys aren't in the routes; Claude can still suggest them.
+
+### After each step
+
 Do the first step in game, hover the **same item** and press **F3 again**. VISR recognises it, even after it goes from Magic to Rare and changes its name, and sends Claude the whole history: every earlier state, the advice given, and the item now. Each step's answer says what your step did, how the item now compares with your equipped one, and:
 
 | Next | Meaning |
@@ -96,6 +110,8 @@ Do the first step in game, hover the **same item** and press **F3 again**. VISR 
 | **EQUIP IT** | It already beats what you're wearing |
 | **STOP** | More currency isn't worth it compared with what you have |
 | **SALVAGE** / **SELL** | It can't become useful |
+
+The panel then shows the new chance, what the step cost and the budget left. VISR works the cost out from what changed on the item and the orb Claude named, so it can be off if you did something else: click the amount to correct it.
 
 For crafting, VISR also tells Claude every essence (Lesser to Perfect), rune and soul core that fits this item type at your level, Vaal Orb outcomes, desecrated (Abyssal) mods the base can get, and, with the price feed, what each orb, omen, essence, rune, Abyss bone and reforging material costs now.
 

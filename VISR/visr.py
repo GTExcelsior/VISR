@@ -25,6 +25,7 @@ import visr_bootstrap
 import visr_builds as builds
 import visr_core as core
 import visr_craft as craft
+import visr_craft_plan as craft_plan
 import visr_gems as gems
 import visr_items as items
 import visr_tree as tree_mod
@@ -66,6 +67,8 @@ RARITY = {"Normal": "#d8d8d8", "Magic": "#8888ff", "Rare": "#ffff77",
           "Unique": "#af6025", "Currency": "#aa9e82", "Gem": "#1ba29b"}
 VERDICT_COLOURS = {"up": "#62c34f", "side": "#d8b24a", "down": "#cf5640", "sell": "#e8c15a",
                    "cant": "#a687dd", "craft": "#52aed3", "other": GOLD}
+PLAN_COLOURS = {"head": GOLD, "text": TEXT, "dim": DIM, "goal": TEXT, "link": DIM, "pick": "#86c565", "good": "#86c565",
+                "bad": "#de6f5f", "steps": DIM}
 LINE_COLOURS = {"pro": "#86c565", "con": "#de6f5f", "act": GOLD, "odds": "#7fb2d9", "q": DIM}
 SERIF_CANDIDATES = ("Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", "Georgia")
 PRICES_WAIT_S = 1.5     # how long an answer waits for prices that are still downloading
@@ -110,6 +113,7 @@ class App:
         self.mode = "check"
         self.followup_q: str | None = None
         self.craft: dict | None = None  # the current crafting session (F3)
+        self.plan_n = 0  # the newest crafting calculation; older ones are ignored
         self.tray = None
         self.setup_win = None
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
@@ -261,6 +265,16 @@ class App:
                             highlightthickness=0, padx=12, pady=6, width=chars, height=4,
                             cursor="arrow", spacing1=1, spacing3=3)
         self.text.pack(fill="both", expand=True)
+
+        # crafting panel: goals, budget and routes (shown above the answer during a crafting session)
+        self.plan_box = tk.Text(frame, bg=VERDICT_BG, fg=TEXT, font=tkfont.Font(family=self.sans, size=9), wrap="word",
+                                bd=0, highlightthickness=0, padx=10, pady=5, width=10, height=4, cursor="arrow",
+                                spacing1=1, spacing3=1, tabs=[int(self.width * f) for f in (0.17, 0.32, 0.47, 0.64)])
+        for style, colour in PLAN_COLOURS.items():
+            self.plan_box.tag_configure(style, foreground=colour)
+        indent = int(self.width * 0.03)
+        self.plan_box.tag_configure("steps", lmargin1=indent, lmargin2=indent)
+        self.plan_box.configure(state="disabled")
 
         # follow-up box (shown under an answer)
         self.ask_frame = tk.Frame(frame, bg=BG)
@@ -422,6 +436,7 @@ class App:
             self.set_verdict(verdict or core.MODES[self.mode][2],
                              VERDICT_COLOURS[core.verdict_kind(verdict)] if verdict else GOLD)
             self.set_body(f"Q: {self.followup_q}" if self.followup_q else "")
+            self.show_plan()
         self.viewing = False
 
     def _schedule_auto_hide(self) -> None:
@@ -436,6 +451,7 @@ class App:
         self.home = False
         self.page += 1
         self._expand()
+        self.plan_box.pack_forget()  # belongs to the crafting answer: show_plan brings it back
         self.name_lbl.config(text=name, fg=colour)
         self.base_lbl.config(text=base)
 
@@ -448,7 +464,7 @@ class App:
             self.working = self.viewing = False
         self.hide_ask()
         self.followup_q = None
-        for w in (self.base_lbl, self.verdict_lbl, self.text):
+        for w in (self.base_lbl, self.verdict_lbl, self.plan_box, self.text):
             if w.winfo_manager():
                 w.pack_forget()
         self.compact = True
@@ -493,14 +509,18 @@ class App:
             t.insert("end", label, ("link", tag))
             t.tag_configure("link", foreground=DIM, underline=True)
             t.tag_configure("dimtext", foreground=DIM)
-            t.tag_unbind(tag, "<Button-1>")
-            t.tag_bind(tag, "<Button-1>", lambda _e, cb=callback: cb())
+            self._on_click(t, tag, callback)
+        self._fit_body()
+
+    def _fit_body(self) -> None:
+        """As high as its text, up to max_body_lines and what the screen has room for."""
+        t = self.text
         t.update_idletasks()
         try:
             n = t.count("1.0", "end", "displaylines")
             n = n[0] if isinstance(n, tuple) else int(n or 1)
         except (tk.TclError, TypeError):
-            n = text.count("\n") + 1
+            n = int(t.index("end-1c").split(".")[0])
         n = max(2, min(n, int(self.cfg["window"].get("max_body_lines", 22))))
         t.configure(height=n, state="disabled")
         # On a low screen, scroll a long answer rather than push the follow-up box off the bottom.
@@ -760,8 +780,8 @@ class App:
             self.start_check(text, mode="gem", gem=gem)
             return
         if action == "craft":
-            if core.same_craft_item(self.craft, text):
-                self.start_check(text, mode="craft_next")
+            if self._same_craft(text):
+                self.start_check(text, mode="craft_next" if self._steps_before(text) else "craft")
             else:
                 self.begin_craft(text)
         else:
@@ -772,7 +792,7 @@ class App:
         h = core.parse_item_header(text)
         self.craft = {"class": h["class"], "base": h["base"] or h["name"], "name": h["name"],
                       "rarity": h["rarity"], "ilvl": core.item_level(text), "steps": [],
-                      "last": time.time()}
+                      "last": time.time(), "seen": text, "spent": 0.0, "aims": None, "picked": False, "plan": None}
         self.start_check(text, mode="craft")
 
     # ------------------------------------------------------------------ checking with Claude
@@ -793,6 +813,17 @@ class App:
         self.set_verdict(core.MODES[mode][2], GOLD)
         self.set_body("")
         self._start_working(lambda: self.start_check(item_text, mode, gem))
+        if mode in ("craft", "craft_next") and self.craft:
+            self._note_step(item_text)
+            self.craft.update(pick=None, stale=False)
+            if core.price_feed_url(self.cfg):
+                self._work_out_plan(item_text, ask=gen)  # the question follows once the routes are known
+                return
+            self.craft["plan"] = None
+            self.show_plan()
+        self._ask_claude(gen, item_text, mode, gem)
+
+    def _ask_claude(self, gen: int, item_text: str, mode: str, gem: dict | None = None) -> None:
         try:
             prompt = self._check_prompt(item_text, mode, gem)
         except Exception as exc:  # noqa: BLE001 - say so, or the window would wait forever
@@ -825,8 +856,6 @@ class App:
                 costs = self._craft_cost_lines("\n".join(facts) + "\n" + item_text, omens=mode != "check")
                 if costs:
                     extra += [""] + costs
-                    if mode != "check":
-                        extra += self._route_lines(item_text, data, pob)
             for sec in (builds.build_section(pob), core.playbook_section()):
                 if sec:
                     extra += [""] + sec
@@ -837,8 +866,12 @@ class App:
             eng = getattr(self, "engine", None)
             stats = engine_mod.swap_stats_line(getattr(eng, "swap_stats", None)) if eng else None
             extra += [""] + swaps_mod.prompt_section(pob["swaps"], stats)
-        if mode == "craft_next" and self.craft:
-            extra += [""] + core.craft_session_lines(self.craft)
+        if mode in ("craft", "craft_next") and self.craft:
+            routes = craft_plan.prompt_section(self.craft.get("plan"), self.craft.get("before"))
+            if routes:
+                extra += [""] + routes
+            if mode == "craft_next":
+                extra += [""] + core.craft_session_lines(dict(self.craft, steps=self._steps_before(item_text)))
         gear_pob = pob
         if mode == "gem" and gem:
             lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
@@ -967,16 +1000,251 @@ class App:
             log.warning("crafting prices: %s", exc)
             return []
 
-    def _route_lines(self, item_text: str, data: dict | None, pob: dict | None) -> list[str]:
-        """The crafting routes VISR worked out for this item, for Claude to choose from."""
-        t0 = time.time()
+    # ------------------------------------------------------------------ crafting: goals, budget and routes
+    def _same_craft(self, item_text: str) -> bool:
+        """Is this the session's item, one step on? Also when Claude hadn't answered (or failed) before the step:
+        the item as it was at the last F3 counts too."""
+        c = self.craft
+        if not c:
+            return False
+        steps, seen = c["steps"], c.get("seen")
+        if seen and (not steps or steps[-1]["item"] != seen):
+            steps = steps + [{"item": seen, "answer": ""}]
+        return core.same_craft_item(dict(c, steps=steps), item_text)
+
+    def _steps_before(self, item_text: str) -> list[dict]:
+        """The session's steps, without the last one when the item hasn't changed since."""
+        steps = self.craft["steps"] if self.craft else []
+        return steps[:-1] if steps and steps[-1]["item"] == item_text else steps
+
+    def _note_step(self, item_text: str) -> None:
+        """The item changed since the last F3: work out what that step cost."""
+        c = self.craft
+        if c.get("seen") == item_text:
+            return
         try:
-            lines = craft.routes_section(item_text, data, pob, core.load_price_feed(), craft.budget(self.cfg))
-        except Exception:  # noqa: BLE001 - the plan still works without them
-            log.exception("crafting routes failed")
-            return []
-        log.info("crafting routes worked out in %.1fs", time.time() - t0)
-        return [""] + lines if lines else []
+            advice = c["steps"][-1]["answer"] if c["steps"] else ""
+            used = craft_plan.used_between(c.get("seen") or "", item_text, advice, gems.load_pob_data())
+            c["spent"] = c.get("spent", 0.0) + craft_plan.cost_of(used, craft.prices_in_ex(core.load_price_feed()))
+            log.info("crafting step: %s", ", ".join(used) or "nothing recognised")
+        except Exception:  # noqa: BLE001 - only the "spent" figure
+            log.exception("working out the step's cost failed")
+        c["last"] = time.time()
+        plan = c.get("plan")
+        c["before"] = plan.best if plan and plan.wants and not plan.why_not else None
+        c["seen"] = item_text
+
+    def _work_out_plan(self, item_text: str, ask: int | None = None) -> None:
+        """Goals and routes in the background, so the window never hangs. ask: the check that waits for them."""
+        self.plan_n += 1
+        n, c, t0 = self.plan_n, self.craft, time.time()
+        pob, data = self._load_pob(), gems.load_pob_data()
+        limit, spent, aims, picked = craft_plan.budget(self.cfg), c.get("spent", 0.0), c.get("aims"), c.get("picked", False)
+        damage = self._weapon_damage(pob, item_text, data) if aims is None else None
+        self._refresh_prices()
+
+        def run() -> None:
+            plan = None
+            try:
+                self._prices_done.wait(PRICES_WAIT_S)
+                plan = craft_plan.make_plan(item_text, data, pob, core.load_price_feed(), limit, spent, aims, damage, picked)
+                log.info("crafting routes worked out in %.1fs", time.time() - t0)
+            except Exception:  # noqa: BLE001 - the answer still works without them
+                log.exception("crafting routes failed")
+            self.q.put(("plan", n, item_text, plan, ask))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _weapon_damage(self, pob: dict | None, item_text: str, data: dict | None):
+        """The character's damage with this weapon and any mods, by PoB's own engine; None when it isn't up."""
+        eng = getattr(self, "engine", None)
+        if not eng or not pob or eng.state != "ready" or self.cfg.get("pob_engine") is False:
+            return None
+        return craft_plan.damage_by_pob(lambda text: eng.compare(pob, text, timeout=3.0, swaps=pob.get("swaps")),
+                                        item_text, data)
+
+    def _on_plan(self, n: int, item_text: str, plan, ask: int | None) -> None:
+        if n != self.plan_n or not self.craft:
+            return
+        self.craft["plan"] = plan
+        if plan and self.craft["aims"] is None and plan.aims:
+            self.craft["aims"] = plan.aims  # the suggestion stays the goal for the whole session
+        if ask is not None and ask != self.gen:
+            return  # another check has started since
+        if not self.viewing:
+            self.show_plan()
+        if ask is not None and self.current:
+            self._ask_claude(ask, item_text, self.current["mode"])
+
+    def show_plan(self) -> None:
+        """Draw the crafting panel, if the answer on screen belongs to the crafting session."""
+        box, c = self.plan_box, self.craft
+        if not c or not self.current or self.current.get("mode") not in ("craft", "craft_next"):
+            box.pack_forget()
+            return
+        plan = c.get("plan")
+        if plan:
+            rows = craft_plan.panel_rows(plan, c.get("before"), c.get("pick"))
+        elif core.price_feed_url(self.cfg):
+            box.pack_forget()  # no prices yet
+            return
+        else:
+            rows = [[("Goals, odds and costs need market prices: ", "dim", None), ("switch them on in Setup", "link", ("setup",))]]
+        box.configure(state="normal")
+        box.delete("1.0", "end")
+        for i, row in enumerate(rows):
+            if i:
+                box.insert("end", "\n")
+            for j, (text, style, action) in enumerate(row):
+                tag = f"do{i}_{j}"
+                box.insert("end", text, (style, tag) if action else (style,))
+                if action:
+                    self._clickable(box, tag, lambda a=action: self._plan_click(a))
+        self._expand()
+        if not box.winfo_manager():
+            box.pack(fill="x", padx=10, pady=(2, 2), after=self.verdict_lbl)
+        box.update_idletasks()
+        lines = box.count("1.0", "end", "displaylines")
+        box.configure(height=max(1, lines[0] if isinstance(lines, tuple) else int(lines or 1)), state="disabled")
+        self._fit_body()
+
+    @staticmethod
+    def _on_click(box: tk.Text, tag: str, action) -> None:
+        """When the button comes up: a new page under a button that's still down would get text selected in it.
+        Letting go somewhere else cancels the click, as in other programs."""
+        def released(event) -> None:
+            if tag in box.tag_names(f"@{event.x},{event.y}"):
+                action()
+        box.tag_bind(tag, "<ButtonRelease-1>", released)
+
+    @staticmethod
+    def _clickable(box: tk.Text, tag: str, action) -> None:
+        box.tag_configure(tag, underline=True)
+        App._on_click(box, tag, action)
+        box.tag_bind(tag, "<Enter>", lambda _e: box.tag_configure(tag, foreground=GOLD))
+        box.tag_bind(tag, "<Leave>", lambda _e: box.tag_configure(tag, foreground=""))
+
+    def _plan_click(self, action: tuple) -> None:
+        if not self.craft:
+            return
+        kind = action[0]
+        if kind == "aim":
+            self._choose_roll(action[1])
+        elif kind == "add":
+            self._choose_mod(None)
+        elif kind == "budget":
+            self._choose_budget()
+        elif kind == "spent":
+            self._correct_spent()
+        elif kind == "setup":
+            self.open_setup()
+
+    def _choose_roll(self, i: int) -> None:
+        """One goal: its lowest roll, another mod, or no goal."""
+        plan = self.craft["plan"]
+        aim, others = plan.aims[i], [a for n, a in enumerate(plan.aims) if n != i]
+        self.open_page("Lowest roll that counts", "Better rolls count too. Lower is likelier and cheaper.")
+        rows = [(("\u25c6 " if a.tier == aim.tier else "   ") + label, lambda a=a: self.set_aims([*plan.aims[:i], a, *plan.aims[i + 1:]]))
+                for label, a in craft_plan.tier_choices(plan.item, aim)]
+        self._show_choices(rows + [("", None), ("Aim for another mod instead", lambda: self._choose_mod(i)),
+                                   ("Remove this goal", lambda: self.set_aims(others)), ("Back", self.back_to_craft)])
+
+    def _choose_mod(self, i: int | None) -> None:
+        """Every mod this base can roll. i: the goal to replace, None: one more."""
+        plan = self.craft["plan"]
+        self.open_page("Which mod?", "Everything this base can roll at its item level")
+        rows = [("Back", self.back_to_craft)]
+        for side, choices in craft_plan.mod_choices(plan.item, plan.aims).items():
+            rows += [("", None), (f"{side}es".upper(), None)]
+            for label, a in choices:
+                new = [*plan.aims, a] if i is None else [*plan.aims[:i], a, *plan.aims[i + 1:]]
+                rows.append((label, lambda new=new: self.set_aims(new)))
+        self._show_choices(rows)
+
+    def _choose_budget(self) -> None:
+        now = craft_plan.budget(self.cfg)
+        self.open_page("Crafting budget", "The most one item may cost. VISR remembers it.")
+        self._show_choices([(("\u25c6 " if v == now else "   ") + f"{craft_plan.money(v)} Exalted Orbs", lambda v=v: self.set_budget(v))
+                            for v in craft_plan.BUDGETS]
+                           + [("", None), ("Another amount", self._type_budget), ("Back", self.back_to_craft)])
+
+    def _type_budget(self) -> None:
+        text = self._ask_text("Crafting budget", "How many Exalted Orbs may one item cost?")
+        if text is None:
+            return
+        v = craft_plan.as_budget(text)
+        if v is None:
+            self.set_status("Type a number above 0, for example 40")
+            return
+        self.set_budget(v)
+
+    def _correct_spent(self) -> None:
+        """VISR works out the cost of each step from the item; the player knows better."""
+        c = self.craft
+        text = self._ask_text("Spent so far", "How many Exalted Orbs have you spent on this item?",
+                              craft_plan.money(c["spent"]).replace(",", ""))
+        if text is None:
+            return
+        v = 0.0 if text.strip() in ("0", "0.0") else craft_plan.as_budget(text)
+        if v is None:
+            self.set_status("Type a number, for example 4.5")
+            return
+        c["spent"] = v
+        self._plan_changed()
+
+    def set_budget(self, v: float) -> None:
+        self.cfg["craft_budget"] = int(v) if v == int(v) else v
+        core.save_config(self.cfg)
+        self._plan_changed()
+
+    def set_aims(self, aims: list) -> None:
+        self.craft.update(aims=list(aims), picked=True, before=None)  # the last chance was for another goal
+        self._plan_changed()
+
+    def _plan_changed(self) -> None:
+        """New goal or budget: new routes at once. Claude is only asked again when you click, or if it was
+        still answering about the old plan."""
+        cur = self.current
+        if not self.craft or not cur or cur.get("mode") not in ("craft", "craft_next"):
+            return
+        if self.working and not self.followup_q:
+            self.start_check(cur["item"], cur["mode"])
+            return
+        self.craft.update(stale=True, pick=None)
+        self.back_to_craft()
+        self._work_out_plan(cur["item"])
+
+    def ask_about_plan(self) -> None:
+        cur = self.current
+        if cur and self.craft:
+            self.start_check(cur["item"], cur["mode"])
+
+    def back_to_craft(self) -> None:
+        """From a list of choices to the crafting answer."""
+        if self.working:
+            self.viewing = True
+            self._back_to_answer()
+            return
+        cur = self.current
+        if not cur:
+            return
+        self.set_header(*cur["header"])
+        self.set_verdict("")
+        self._render_answer(getattr(self, "_last_text", "") if cur.get("answer") else "", partial=False)
+        if cur.get("answer"):
+            self.show_ask()
+        self.show_plan()
+
+    def _show_choices(self, rows: list[tuple]) -> None:
+        """A page of lines to click: (text, action), or (text, None) for a heading."""
+        self.set_body("\n".join(text for text, _do in rows))
+        for i, (_text, do) in enumerate(rows):
+            if do:
+                tag = f"pick{i}"
+                self.text.tag_add(tag, f"{i + 1}.0", f"{i + 1}.end")
+                self.text.tag_configure(tag, foreground=GOLD, underline=False)
+                self._on_click(self.text, tag, do)
+                self.text.tag_bind(tag, "<Enter>", lambda _e, t=tag: self.text.tag_configure(t, underline=True))
+                self.text.tag_bind(tag, "<Leave>", lambda _e, t=tag: self.text.tag_configure(t, underline=False))
 
     def _load_pob_raw(self) -> dict | None:
         path = core.find_pob_build(self.cfg)
@@ -1152,6 +1420,8 @@ class App:
             self._on_tray(*msg[1:])
         elif kind == "update":
             self._on_update(*msg[1:])
+        elif kind == "plan":
+            self._on_plan(*msg[1:])
         elif msg[1] != self.gen:
             return  # stale answer from an older check
         elif kind == "holdup":
@@ -1195,6 +1465,10 @@ class App:
         mode = getattr(self, "mode", "")
         if not partial and not stored:
             if self.craft and mode in ("craft", "craft_next"):
+                if self.craft.get("stale"):
+                    links.append(("Ask Claude about this plan", self.ask_about_plan))
+                    if body:
+                        body = "- You changed the plan, so this answer is about the old one.\n" + body
                 links.append(("End this crafting session", self.end_craft))
             elif mode == "check" and verdict and core.verdict_kind(verdict) == "craft" and self.current:
                 item = self.current["item"]
@@ -1235,12 +1509,22 @@ class App:
         self._engine_preloaded = None  # reload PoB's engine with the new gear in the background
         self.root.after(50, self._engine_preload)
 
+    def _ask_text(self, title: str, question: str, value: str = "") -> str | None:
+        """A small box to type in; None when cancelled. Then the keyboard goes back to the window you came from:
+        Windows would leave it with VISR, where F2 and F3 do nothing."""
+        front = self.last_front
+        try:
+            return simpledialog.askstring(title, question, initialvalue=value, parent=self.root)
+        finally:
+            self._give_back_focus(front)
+            self.root.after(150, self._give_back_focus, front)  # Tk can take it once more while the box closes
+
     def flag_answer(self) -> None:
         """Save this check (item, what VISR sent, the answer) so bad answers can become test cases."""
         cur = self.current
         if not cur or not cur.get("prompt"):
             return
-        note = simpledialog.askstring("Flag this answer", "What was wrong with it? (optional)", parent=self.root)
+        note = self._ask_text("Flag this answer", "What was wrong with it? (optional)")
         if note is None:
             return  # cancelled
         path = core.save_flag(cur, note, self.model_name)
@@ -1250,6 +1534,10 @@ class App:
     def _finish(self, text: str, meta: dict) -> None:
         self.working = False
         self._back_to_answer()
+        crafting = self.craft is not None and (self.current or {}).get("mode") in ("craft", "craft_next")
+        if crafting and not self.followup_q:
+            self.craft["pick"] = craft_plan.picked_route(text, self.craft.get("plan"))
+            self.show_plan()
         self._render_answer(text, partial=False)
         secs = time.time() - self.started_at
         pob = self._load_pob()
@@ -1270,7 +1558,7 @@ class App:
                 entry = {k: v for k, v in self.current.items()
                          if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header")}
                 if self.current.get("mode") in ("craft", "craft_next") and self.craft is not None:
-                    self.craft["steps"].append({"item": self.current["item"], "answer": text})
+                    self.craft["steps"] = self._steps_before(self.current["item"]) + [{"item": self.current["item"], "answer": text}]
                     self.craft["last"] = time.time()
                     n = len(self.craft["steps"])
                     entry["name"] = f"Craft {n}: {self.current.get('name') or 'Item'}"
@@ -1349,15 +1637,7 @@ class App:
             verdict, _ = core.split_verdict(e.get("answer", ""))
             kind = {"craft": "craft", "craft_next": "craft", "gem": "gem", "plan": "next"}.get(e.get("mode"), "check")
             lines.append(f"{when} · {e.get('name') or 'Item'}: {verdict or '?'} ({kind})")
-        self.set_body("\n".join(lines))
-        t = self.text
-        for i in range(len(lines)):
-            tag = f"hist{i}"
-            t.tag_add(tag, f"{i + 1}.0", f"{i + 1}.end")
-            t.tag_configure(tag, foreground=GOLD, underline=False)
-            t.tag_bind(tag, "<Button-1>", lambda _e, n=i: self.open_history(n))
-            t.tag_bind(tag, "<Enter>", lambda _e, tg=tag: t.tag_configure(tg, underline=True))
-            t.tag_bind(tag, "<Leave>", lambda _e, tg=tag: t.tag_configure(tg, underline=False))
+        self._show_choices([(line, lambda n=n: self.open_history(n)) for n, line in enumerate(lines)])
 
     def open_history(self, n: int) -> None:
         if n >= len(self.history):
@@ -1677,6 +1957,7 @@ class App:
 
     def end_craft(self) -> None:
         self.craft = None
+        self.show_plan()
         self.set_body("Crafting session ended. F3 on any item starts a new one.")
         self.hide_ask()
 

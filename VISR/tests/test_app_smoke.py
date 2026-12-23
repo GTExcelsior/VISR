@@ -722,6 +722,7 @@ def click(a, label):
     x, y, w, h = a.text.bbox(at)
     a.text.event_generate("<Motion>", x=x + w // 2, y=y + h // 2)
     a.text.event_generate("<Button-1>", x=x + w // 2, y=y + h // 2)
+    a.text.event_generate("<ButtonRelease-1>", x=x + w // 2, y=y + h // 2)
     a.root.update()
     return tag
 
@@ -1428,25 +1429,227 @@ def test_text_colours_are_readable():
     assert contrast(visr.DIM, visr.TITLE_BG) < contrast(visr.TEXT, visr.TITLE_BG)  # still the quieter of the two
 
 
-def test_craft_plan_gets_the_routes(app, monkeypatch):
-    """F3 sends the routes VISR worked out; F2 doesn't need them, and with prices off nothing changes."""
-    from test_craft import BOOTS, FEED, POB
+def _settle(app, seconds=0.2):
+    end = time.time() + seconds
+    while time.time() < end or not app.q.empty():
+        app.root.update()
+        time.sleep(0.01)
+
+
+def _panel(app):
+    return app.plan_box.get("1.0", "end-1c") if app.plan_box.winfo_manager() else ""
+
+
+def _click(app, label, box=None):
+    """A real click on the words, wherever they are drawn."""
+    box = box or app.text
+    at = box.search(label, "1.0", "end")
+    assert at, f"{label!r} not in {box.get('1.0', 'end')!r}"
+    box.see(at)
+    app.root.update()
+    x, y, w, h = box.bbox(at)
+    box.event_generate("<Motion>", x=x + w // 2, y=y + h // 2)
+    box.event_generate("<Button-1>", x=x + w // 2, y=y + h // 2)
+    box.event_generate("<ButtonRelease-1>", x=x + w // 2, y=y + h // 2)
+    _settle(app)
+
+
+@pytest.fixture()
+def crafting(app, monkeypatch):
+    """The HUD with market prices, a test character and a clean crafting state."""
+    from test_craft import FEED, POB
     pob = dict(core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml"), **POB)
     monkeypatch.setattr(app, "_load_pob", lambda: pob)
     monkeypatch.setattr(app, "_read_area", lambda: None)
     monkeypatch.setattr(app, "_pob_calc", lambda *a: [])
     monkeypatch.setattr(core, "load_price_feed", lambda *a: dict(FEED, updated=time.time()))
+    saved = []
+    monkeypatch.setattr(core, "save_config", lambda cfg, path=None: saved.append(cfg.get("craft_budget")))
     monkeypatch.setitem(app.cfg, "live_prices", True)
     monkeypatch.setitem(app.cfg, "craft_budget", 12)
-    prompt = app._check_prompt(BOOTS, "craft", None)
+    app.saved_budgets = saved
+    app.prompts.clear()
+    yield app
+    app.craft = None
+    app.working = app.viewing = False
+    app.go_home()
+
+
+def test_craft_plan_gets_the_routes(crafting, monkeypatch):
+    """F3 sends the routes VISR worked out; F2 doesn't need them, and with prices off nothing changes."""
+    from test_craft import BOOTS
+    app = crafting
+
+    def ask(mode="craft"):
+        app.prompts.clear()
+        app.begin_craft(BOOTS) if mode == "craft" else app.start_check(BOOTS, mode=mode)
+        _settle(app)
+        assert [m for m, _p in app.prompts] == [mode]
+        return app.prompts[0][1]
+    prompt = ask()
     assert "Crafting routes (calculated by VISR)" in prompt and "Budget: 12 Exalted Orbs" in prompt
     assert prompt.index("What crafting options cost now") < prompt.index("Crafting routes (calculated")
-    assert "Crafting routes (calculated" not in app._check_prompt(BOOTS, "check", None)
+    assert "Crafting routes (calculated" not in ask("check") and not _panel(app)
     monkeypatch.setitem(app.cfg, "live_prices", False)
-    assert "Crafting routes (calculated" not in app._check_prompt(BOOTS, "craft", None)
+    assert "Crafting routes (calculated" not in ask()
+    assert "switch them on in Setup" in _panel(app)
     monkeypatch.setitem(app.cfg, "live_prices", True)
-    monkeypatch.setattr(visr.craft, "routes_section", lambda *a: 1 / 0)
+    monkeypatch.setattr(visr.craft_plan, "make_plan", lambda *a: 1 / 0)
     logged = []
     monkeypatch.setattr(visr.log, "exception", lambda msg, *a: logged.append(msg))      # the app fixture fails on these
-    assert "What crafting options cost now" in app._check_prompt(BOOTS, "craft", None)   # a bug there can't stop the plan
+    assert "What crafting options cost now" in ask()                                    # a bug there can't stop the plan
     assert logged == ["crafting routes failed"]
+
+
+def test_crafting_screen(crafting, monkeypatch):
+    """The whole session as a player clicks through it."""
+    import test_craft
+    app, item = crafting, test_craft.BOOTS
+    app.begin_craft(item)
+    _settle(app)
+    panel = _panel(app)
+    assert "\u2713 25% increased Movement Speed or better" in panel and "\u25cb +100 to maximum Life or better" in panel
+    assert "BUDGET 12 Ex" in panel and "Route 1" in panel and "worst case" in panel and "patch 0.4" in panel
+    answer = "PLAN: CRAFT\nGood boots.\n1. Greater Essence of the Body - stop if it misses\n~ Route 2: 30%\n> Use an Orb of Augmentation."
+    app._finish(answer, {})
+    _settle(app)
+    assert "Claude's pick" in _panel(app) and "Good boots." in body(app)
+
+    # a lower minimum roll: new routes at once, no new question until it's asked for
+    before = app.craft["plan"].best
+    _click(app, "+100 to maximum Life", app.plan_box)
+    assert not _panel(app) and "+60 to maximum Life or better" in body(app)
+    _click(app, "+60 to maximum Life or better")
+    assert "+60 to maximum Life or better" in _panel(app) and "your choice" in _panel(app)
+    assert app.craft["plan"].best > before and len(app.prompts) == 1
+    assert "this answer is about the old one" in body(app) and "Claude's pick" not in _panel(app)
+    _click(app, "Ask Claude about this plan")
+    assert len(app.prompts) == 2 and app.prompts[-1][0] == "craft"
+    assert "Goal the player picked: +60 to maximum Life or better" in app.prompts[-1][1]
+    app._finish(answer, {})
+    assert len(app.craft["steps"]) == 1                           # the same item again isn't another step
+
+    # another mod, one mod less, and the budget
+    _click(app, "+60 to maximum Life", app.plan_box)
+    _click(app, "Remove this goal")
+    assert "maximum Life" not in _panel(app)
+    _click(app, "+ add a mod", app.plan_box)
+    assert "PREFIXES" in body(app) and "SUFFIXES" in body(app)
+    _click(app, "Back")
+    assert "AIM FOR" in _panel(app) and "Good boots." in body(app)
+    app.craft["aims"] = None                                      # back to the suggestion
+    app.craft["picked"] = False
+    _click(app, "12 Ex", app.plan_box)
+    _click(app, "50 Exalted Orbs")
+    assert app.saved_budgets == [50] and "BUDGET 50 Ex" in _panel(app)
+
+    # the next step in game, then F3: cost, budget left and the new chance
+    after = test_craft._item("Boots", "Lizardscale Boots", "Rare", 82, "MovementVelocity5", "FireResist7", "IncreasedLife7")
+    after = after.replace('{ Prefix Modifier "' + test_craft.MODS["IncreasedLife7"]["affix"], '{ Crafted Prefix Modifier "' + test_craft.MODS["IncreasedLife7"]["affix"])
+    monkeypatch.setattr(visr, "clipboard_text", lambda: after)
+    app._after_copy("craft")
+    _settle(app)
+    assert app.prompts[-1][0] == "craft_next"
+    assert "Greater Essence of the Body" in " ".join(visr.craft_plan.used_between(item, after, answer, test_craft.DATA))
+    assert app.craft["spent"] > 0 and "Ex spent" in _panel(app) and "left" in _panel(app)
+    assert "The item has everything you aimed for" in _panel(app)
+    assert "the crafting plan is finished" in app.prompts[-1][1] and "Crafting session so far" in app.prompts[-1][1]
+    app._finish("PLAN: EQUIP IT\nDone.\n> Wear them.", {})
+    monkeypatch.setattr(visr.simpledialog, "askstring", lambda *a, **k: "7,5")
+    _click(app, "Ex spent", app.plan_box)
+    assert app.craft["spent"] == 7.5 and "7.5 Ex spent, 42.5 left" in _panel(app)
+
+    # other pages hide the panel; ending the session removes it
+    app.show_history()
+    assert not _panel(app)
+    app.back_to_craft()
+    assert _panel(app)
+    app.end_craft()
+    assert not _panel(app)
+
+
+def test_a_new_goal_replaces_a_question_still_running(crafting):
+    from test_craft import BOOTS
+    app = crafting
+    app.begin_craft(BOOTS)
+    _settle(app)
+    assert app.working and len(app.prompts) == 1
+    gen = app.gen
+    app.set_aims(app.craft["plan"].aims[:1])
+    _settle(app)
+    assert app.gen > gen and len(app.prompts) == 2 and app.working
+
+
+def test_a_step_before_claude_answered_keeps_the_session(crafting, monkeypatch):
+    """The routes show at once, so you may craft on before the answer is there: goals and spending must stay."""
+    import test_craft
+    app = crafting
+    app.begin_craft(test_craft.BOOTS)
+    _settle(app)
+    app.set_aims(app.craft["plan"].aims[:2])
+    _settle(app)
+    goal, session = app.craft["aims"], app.craft
+    assert app.working and app.craft["steps"] == []
+    after = test_craft._boots("Magic", test_craft.SPEED, test_craft.DEX)
+    monkeypatch.setattr(visr, "clipboard_text", lambda: after)
+    app._after_copy("craft")
+    _settle(app)
+    assert app.craft is session and app.craft["aims"] == goal and app.craft["picked"] and app.craft["spent"] > 0
+    assert app.prompts[-1][0] == "craft" and "Goal the player picked" in app.prompts[-1][1]
+    other = test_craft._item("Boots", "Lizardscale Boots", "Magic", 60, test_craft.SPEED)      # another pair: a new session
+    monkeypatch.setattr(visr, "clipboard_text", lambda: other)
+    app._after_copy("craft")
+    _settle(app)
+    assert app.craft is not session and not app.craft["picked"] and app.craft["spent"] == 0
+
+
+def test_typing_in_a_box_gives_the_keyboard_back(app, monkeypatch):
+    """After the budget, spent and flag boxes, F2 and F3 must work without a click on the game (found on Windows)."""
+    given = []
+    monkeypatch.setattr(app, "_give_back_focus", given.append)
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: 4242)   # on Windows the app keeps looking at this one
+    monkeypatch.setattr(app, "last_front", 4242)
+    for typed in ("40", None):
+        given.clear()
+        monkeypatch.setattr(visr.simpledialog, "askstring", lambda *a, **k: typed)
+        assert app._ask_text("Title", "Question?") == typed
+        _settle(app, 0.4)
+        assert given == [4242, 4242]
+
+
+def test_a_click_that_changes_the_page_selects_nothing(app):
+    done = []
+    app.open_page("Page", "one")
+    app._show_choices([("first line", lambda: (done.append(1), app.set_body("a new page\nwith text")))])
+    _settle(app)
+    x, y, w, h = app.text.bbox("1.2")
+    app.text.event_generate("<Motion>", x=x, y=y)
+    app.text.event_generate("<Button-1>", x=x, y=y)
+    app.root.update()
+    assert not done                                              # not while the button is still down
+    app.text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    app.root.update()
+    assert done == [1] and not app.text.tag_ranges("sel")
+    app.go_home()
+
+
+def test_letting_go_beside_a_link_cancels_the_click(app):
+    done = []
+    app.open_page("Page", "one")
+    app._show_choices([("first line", lambda: done.append(1)), ("second line", lambda: done.append(2))])
+    _settle(app)
+
+    def drag(start, end):
+        x, y, _w, _h = app.text.bbox(start)
+        x2, y2, _w, _h = app.text.bbox(end)
+        app.text.event_generate("<Motion>", x=x, y=y)
+        app.text.event_generate("<Button-1>", x=x, y=y)
+        app.text.event_generate("<B1-Motion>", x=x2, y=y2)
+        app.text.event_generate("<ButtonRelease-1>", x=x2, y=y2)
+        app.root.update()
+    first, second = (app.text.search(t, "1.0", "end") for t in ("first line", "second line"))
+    drag(first, second)
+    assert done == []
+    drag(first, f"{first} + 3 chars")                            # a small slip on the same link is still a click
+    assert done == [1]
+    app.go_home()
