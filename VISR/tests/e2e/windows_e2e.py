@@ -3,7 +3,7 @@
   python tests/e2e/windows_e2e.py [path/to/VISR.exe]
 
 Starts a fake PoE2 window, another program's window and VISR (from source, or the built exe), then
-plays: F2 on an item, a click on VISR, a typed follow-up, Alt+Tab, F4. The unit tests can't show who
+plays: F2 on an item, a click on VISR, a typed follow-up, Alt+Tab, F4, Setup. The unit tests can't show who
 has the keyboard afterwards; Windows decides that, so this asks Windows. It needs an unlocked
 desktop, which GitHub's Windows machines have, and it moves the mouse. Exit code 0 = pass,
 2 = no usable desktop. Linux has linux_e2e.py.
@@ -101,6 +101,13 @@ class Desktop:
         for vk in reversed(vks):
             self.vw._key_event(vk, up=True)
             time.sleep(0.05)
+
+
+def setup_button(d, hwnd):
+    """Setup, the fourth from the right in the title bar (after the close, hide and Clear buttons)."""
+    _left, top, _right, _bottom = d.rect(hwnd)
+    row = [r for r in d.children(hwnd) if r[1] - top < 20 and r[2] - r[0] < 100 and 8 < r[3] - r[1] < 50]
+    return sorted(row, key=lambda r: -r[2])[3] if len(row) > 3 else None
 
 
 def follow_up_box(d, hwnd):
@@ -214,6 +221,19 @@ def main(argv: list) -> int:
         d.press("f4")
         check(wait_for(lambda: d.visible("VISR"), 5), "F4 shows it again")
         check(d.front() == GAME, "and the game still has the keyboard")
+
+        spot = setup_button(d, d.find("VISR"))
+        if check(spot, "the Setup button is there"):
+            d.click((spot[0] + spot[2]) / 2, (spot[1] + spot[3]) / 2)
+            check(wait_for(lambda: d.front() == "VISR setup", 5), "the Setup button opens Setup")
+            time.sleep(0.5)
+            d.u.PostMessageW(d.wt.HWND(d.find("VISR setup")), 0x0010, 0, 0)  # WM_CLOSE: the title bar's X
+            check(wait_for(lambda: not d.visible("VISR setup"), 5), "Setup closes")
+            time.sleep(0.5)
+            check(d.front() == GAME, "after Setup the game has the keyboard again")
+            n = len(prompts())
+            d.press("f2")
+            check(wait_for(lambda: len(prompts()) > n, 10), "and F2 works right away")
         for line in log().splitlines():
             if " ERROR " in line or " CRITICAL " in line:
                 check(False, f"logged: {line}")

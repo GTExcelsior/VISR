@@ -3,6 +3,10 @@
 Releases have a version number; builds between releases are named by commit. The tray tooltip shows which one you're running.
 
 ## Unreleased
+- **F2 works right after you close Setup.** The keyboard stayed with VISR's own window, so F2 did nothing until you clicked the game. It now goes back to the window you came from.
+- **Long answers stay on the screen.** When the follow-up box appeared under a long answer, the bottom of the window could end up below a low screen.
+- **Char opens your build notes on a fresh Windows.** Without a program for `.md` files, Windows asked which app to use. VISR now uses Notepad then.
+- **Setup is easier to use on a small screen.** The mouse wheel no longer gets stuck over the notes box, messages under **5. Your build** aren't cut off, a new profile shows from its start, and Setup opens in the same place every time, next to VISR's window.
 - **Jewel crafting with liquid emotions.** Press F3 on a jewel and Claude now knows the exact mod each emotion adds to it, such as *Concentrated Liquid Fear* for critical damage.
 - **Diamonds and Time-Lost jewels are recognised.** VISR had no facts about them, and took a Magic Time-Lost Ruby for a plain Ruby. Claude now gets the mods they can roll, and whether each counts for small or notable passives in the radius.
 - **Your equipped gear is read correctly from Path of Building 2 0.27.** That version saves an imported item's mods as roll ranges, such as `(60-79) to maximum Life`, and VISR passed them to Claude like that, with no tiers. Claude now gets the values you really have (`+68 to maximum Life`), and **What next?** shows the tier of every mod again.

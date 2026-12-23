@@ -12,6 +12,7 @@ import os
 import subprocess
 import time
 import tkinter as tk
+import winreg
 from ctypes import wintypes
 from pathlib import Path
 from typing import Callable
@@ -277,8 +278,28 @@ def send_copy(combo: str) -> None:
 
 
 # ----------------------------------------------------------------------------- desktop bits
+def _has_app(ext: str) -> bool:
+    """Does Windows know a program for this file type? Without one it asks "Select an app"."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer"
+                                                      f"\\FileExts\\{ext}\\UserChoice") as key:
+            if winreg.QueryValueEx(key, "ProgId")[0]:
+                return True  # you picked one
+    except OSError:
+        pass
+    size = wintypes.DWORD(1024)
+    buf = ctypes.create_unicode_buffer(size.value)
+    # 0x400: don't answer with the "Select an app" program itself; 2: ask for the program's path
+    failed = ctypes.WinDLL("shlwapi").AssocQueryStringW(0x400, 2, ext, "open", buf, ctypes.byref(size))
+    return not failed and bool(buf.value) and "openwith.exe" not in buf.value.lower()
+
+
 def open_path(path: Path) -> None:
-    os.startfile(str(path))  # type: ignore[attr-defined]
+    path = Path(path)
+    if path.suffix.lower() == ".md" and not _has_app(path.suffix):
+        subprocess.Popen(["notepad.exe", str(path)])  # a fresh Windows has no program for .md files
+    else:
+        os.startfile(str(path))  # type: ignore[attr-defined]
 
 
 def autostart_supported(frozen: bool) -> bool:
