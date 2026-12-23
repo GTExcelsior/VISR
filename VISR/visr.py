@@ -1628,6 +1628,7 @@ class App:
                 return
             except tk.TclError:
                 self.setup_win = None
+        self.set_inventory_open(False)  # back to the screen's edge: Setup needs the room beside it
         import visr_setup
         self.setup_win = visr_setup.SetupWindow(self)
 

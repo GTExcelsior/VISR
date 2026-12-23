@@ -134,9 +134,11 @@ def test_setup_opens_in_the_same_place_every_time(app, tmp_path, monkeypatch):
     app.show()
     app.root.update()
     spots = []
-    for _ in range(3):
+    for inventory in (False, True, False):
+        app.set_inventory_open(inventory)                      # F2 moves VISR beside the inventory
         app.open_setup()
-        app.root.update()
+        for _ in range(3):
+            app.root.update()
         w = app.setup_win.win
         spots.append((w.winfo_x(), w.winfo_y()))
         room = app.root.winfo_rootx()
