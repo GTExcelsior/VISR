@@ -101,7 +101,7 @@ For crafting, VISR also tells Claude every essence (Lesser to Perfect), rune and
 
 The game doesn't copy items that sit in a crafting window such as the Reforging Bench. Move the item to your inventory, press F2/F3, then put it back.
 
-A session ends when you F3 a different item, click **End this crafting session**, or after an hour without a step. The footer shows the step number.
+A session ends when you F3 a different item (another base or item level, or none of the same mods), click **End this crafting session**, or after an hour without a step. The footer shows the step number.
 
 ## Gems
 

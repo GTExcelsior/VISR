@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import importlib
+import os
 import site
 import subprocess
 import sys
@@ -20,6 +21,20 @@ from pathlib import Path
 LOCK_NAME = ".deps-lock"
 PIP_TIMEOUT_S = 600
 WAIT_TEXT = "Installing the Python packages VISR needs.\nThis happens once and can take a minute."
+
+
+def folder_problem(app_dir: Path) -> str | None:
+    """Why VISR can't run from this folder, or None: it keeps its settings, your notes and its log there."""
+    probe = app_dir / f"check-{os.getpid()}.visr-tmp"
+    try:
+        probe.touch()
+        with contextlib.suppress(OSError):
+            probe.unlink()
+        with open(app_dir / "visr.log", "ab"):
+            return None
+    except OSError as exc:
+        return (f"VISR can't save files in its own folder, so it can't start:\n\n{app_dir}\n({exc.strerror})\n\n"
+                "Move VISR to a folder of your own, for example a new one in your user folder, and start it again.")
 
 
 def requirements_file(app_dir: Path) -> Path:

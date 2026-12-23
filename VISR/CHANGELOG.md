@@ -14,6 +14,8 @@ Releases have a version number; builds between releases are named by commit. The
 - **"I equipped this" with a two-handed weapon takes your shield off.** VISR kept telling Claude that you still wore it. Passives that change this, such as Giant's Blood, are taken into account.
 - **Rune effects are right for foci and quarterstaves.** On a Focus, VISR listed what runes do in a wand or staff. Runes with both a general and a special effect for an item type now show both, and the soul core list is complete; it used to stop after 12, even though a dagger can take more than 30.
 - **"Better bases" checks your attributes.** VISR only looked at the level, so it could suggest gloves that need 101 Strength to a character with 7. Bases out of reach are left out, and ones you nearly qualify for say what's missing.
+- **Crafting plans know more of 1.0.** Spell skill levels are now prefixes on wands, staves and foci. Rib bones also work on shields and foci, and Cranium bones on jewels. The rough odds for a single resistance on jewellery were too low.
+- **Advice follows the 1.0 rules** for Withered, Poison, broken armour, critical chance on weapons, and charm slots.
 - **Missed-reward warnings name the right places for 1.0.** The +40 Spirit and 5% life rewards moved from the old interludes to Act 5 (Blighted Crypt and The Cisterns), but VISR still sent you to Kriar Village and Khari Crossing. The warning now also comes as soon as you've been to those two areas.
 - **Unstable Ground is only suggested for Slams.** The game data VISR ships was incomplete for this support, so it was offered for every skill. The same gap hid what Sulphite Grenade, Blazing Vortex, Werewolf Pack and Abyssal Pact are, so few supports were suggested for them.
 - **The passive tree shows your class's own nodes.** Some nodes are different for a Shadow, Witch, Huntress, Druid, Duelist or Abyssal Lich, and VISR told Claude about the wrong ones: a Shadow's *Assassinate* was read as *Crashing Wave*.
@@ -25,6 +27,26 @@ Releases have a version number; builds between releases are named by commit. The
 - **VISR says what's wrong when Claude can't answer.** Without internet it showed only a counter for 90 seconds, then blamed its own time limit. It now says so while Claude keeps trying, and tells apart no connection, not signed in, a plan limit, Claude being busy and a missing Claude Code, each with what to do. **Try again** repeats the same question.
 - **Half an answer no longer looks finished.** When Claude was cut off partway, the first part was shown and kept in History like a normal answer. It's now marked **ANSWER CUT OFF** and not kept.
 - **Long release notes** in the update window end after a whole entry and say how many more changes there are.
+- **A mistake in `config.json` no longer costs you your settings.** One wrong comma, or a file saved by some editors, and VISR replaced it with the defaults without a word. It now keeps yours as `config.broken.json`, and the start screen says so, with the line of the mistake. A crash or power cut while VISR saves can't damage its files anymore either.
+- **Build notes saved by any editor work.** With an é or a – in a `character.md` saved as "ANSI" or "Unicode", checks hung on *Consulting Claude* or VISR didn't start. If a check can't be prepared for another reason, VISR now says so instead of waiting forever.
+- **A crafting session keeps going when you start it on a Magic or Superior item.** The Regal Orb, or the first Transmutation on a Superior item, used to begin a new session. VISR is also better at noticing that you've moved on to a different item with the same base.
+- **Setup can check your login and create your profile at the same time.** Pressing **Create build profile** during a check did nothing and left the button off.
+- **Setup says why Claude didn't answer**, for example that you've reached your plan's limit. It said *no answer*, or told you to sign in.
+- **Setup asks before closing stops Claude** while it's still writing your build profile. It used to throw the profile away.
+- **Another character's level no longer counts as yours** when Path of Building knows which character your build is from.
+- **The level notice only mentions the patched PoB2 if you have it.** Everyone else is told to re-import.
+- **A folder VISR can't save files in gives a clear message.** Before, VISR just didn't start.
+- **A damaged `VISR-new.zip` no longer stops VISR from starting.**
+- **Setup says when your settings or profile couldn't be saved**, for example because the disk is full.
+- **An answer never lands under another item's name.** Opening History, Gear or the update page while Claude was working could put the new verdict under the old item. The page you opened now stays until the answer is there, and the answer brings its own title back. Clicking the **V I S R** title returns to the running check.
+- **Auto-hide counts from the answer.** With a short auto-hide time, the window could disappear while you were still waiting.
+- **Closing Setup keeps the answer you were reading.**
+- **The verdict shows even when Claude writes a sentence before it.** The window used to keep saying *Consulting Claude* over a finished answer.
+- **One error no longer stops the hotkeys.** An unexpected error, for example a settings file that couldn't be saved, could leave VISR open but deaf to every key until a restart.
+- **Stopping a check really stops Claude.** When Claude Code was installed through npm, a cancelled or timed-out check kept running in the background and using your plan.
+- **Linux:** key combinations such as `ctrl+f2` work while you hold another key, for example to walk, and no longer fire again and again while held. The normal F2, F3 and F4 were never affected.
+- **Low screens:** the window stays on the screen with the follow-up box in view, and long answers scroll.
+- **Show / hide in the tray** works on the first click after another program was in front.
 
 ## 1.0.3 (2026-12-23)
 - **Live market prices with one tick.** Tick **Use live market prices** in Setup (off by default), and VISR knows what uniques, currency and crafting materials sell for. Prices update on their own while you play, without a new VISR version. The start screen shows how old they are, and Claude is told when they're too old to trust. Your own `prices_url` keeps working, and now refreshes while you play too.

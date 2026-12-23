@@ -6,6 +6,7 @@ parsing of `claude -p --output-format stream-json` output.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -17,6 +18,7 @@ import sys
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 if getattr(sys, "frozen", False):  # running as the portable VISR.exe (PyInstaller)
@@ -92,45 +94,121 @@ DEFAULT_CONFIG: dict = {
 }
 
 
+# --------------------------------------------------------------------------- reading and writing your files
+def write_atomic(path: Path, text: str) -> None:
+    """Write a whole file or nothing: a crash or power cut halfway leaves the old one in place."""
+    path = Path(os.path.realpath(path))  # a linked file stays a link
+    tmp = path.with_name(path.name + ".visr-tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        for left in range(5, -1, -1):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:  # Windows: something, often a virus scanner, has the file open for a moment
+                if not left:
+                    raise
+                time.sleep(0.02)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+
+
+def decode_text(raw: bytes) -> str:
+    """Text the player may have saved with any editor: UTF-8 (with or without a byte order mark),
+    Notepad's "Unicode" (UTF-16) or its old "ANSI"."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = raw.decode("utf-16", "replace")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", "replace")
+    return text.replace("\r\n", "\n")
+
+
+def read_notes(path: Path | None = None) -> str:
+    """The build notes (character.md), or "" when there are none."""
+    try:
+        return decode_text((path or CHARACTER_PATH).read_bytes())
+    except OSError:
+        return ""
+
+
 # --------------------------------------------------------------------------- config
+config_note = ""  # what was wrong with config.json at the last load_config (the start screen shows it)
+
+
 def _merge(defaults: dict, user: dict) -> dict:
     out = dict(defaults)
     for k, v in user.items():
         if isinstance(v, dict) and isinstance(defaults.get(k), dict):
             out[k] = _merge(defaults[k], v)
-        else:
+        elif not isinstance(defaults.get(k), dict):  # "window": null keeps the default window
             out[k] = v
     return out
 
 
 def load_config(path: Path | None = None) -> dict:
+    """config.json over the defaults. A damaged one is kept as config.broken.json, never just
+    overwritten: one typo would cost the player all their settings."""
+    global config_note
+    config_note = ""
     path = path or CONFIG_PATH
-    if path.exists():
+    defaults = json.loads(json.dumps(DEFAULT_CONFIG))
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        save_config(defaults, path)
+        return defaults
+    except OSError as exc:
+        config_note = f"Couldn't open {path.name} ({exc.strerror}), so VISR uses the default settings for now."
+        return defaults
+    where = ""
+    try:
+        user = json.loads(decode_text(raw))
+        if isinstance(user, dict):
+            return _merge(DEFAULT_CONFIG, user)
+    except json.JSONDecodeError as exc:
+        where = f" (line {exc.lineno})"
+    config_note = f"{path.name} has a mistake in it{where}, so VISR uses the default settings."
+    kept = _keep_broken(path, raw)
+    if kept:  # without a copy, leave the damaged file alone
+        save_config(defaults, path)
+        config_note += f" Your own are kept in {kept.name}."
+    return defaults
+
+
+def _keep_broken(path: Path, raw: bytes) -> Path | None:
+    """Copy a damaged file to <name>.broken<suffix>, or .broken-2 and so on if there's another one already."""
+    for n in range(1, 100):
+        kept = path.with_name(f"{path.stem}.broken{f'-{n}' if n > 1 else ''}{path.suffix}")
         try:
-            return _merge(DEFAULT_CONFIG, json.loads(path.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            pass
-    save_config(DEFAULT_CONFIG, path)
-    return json.loads(json.dumps(DEFAULT_CONFIG))
+            if not kept.exists():
+                kept.write_bytes(raw)
+                return kept
+            if kept.read_bytes() == raw:
+                return kept
+        except OSError:
+            return None
+    return None
 
 
 def save_config(cfg: dict, path: Path | None = None) -> None:
     path = path or CONFIG_PATH
-    path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    write_atomic(path, json.dumps(cfg, indent=2))
 
 
 def needs_setup(cfg: dict) -> bool:
     """First run: no build profile written yet (character.md missing or still the template)."""
     if cfg.get("setup_done"):
         return False
-    try:
-        mine = CHARACTER_PATH.read_text(encoding="utf-8").strip()
-    except OSError:
-        return True
-    try:
-        template = CHARACTER_EXAMPLE_PATH.read_text(encoding="utf-8").strip()
-    except OSError:
-        template = ""
+    mine = read_notes().strip()
+    template = read_notes(CHARACTER_EXAMPLE_PATH).strip()
     return not mine or mine == template
 
 
@@ -203,7 +281,7 @@ BUNDLE_PATTERNS = ("VISR.pyw", "visr*.py", "*_rules.md", "rules.md", "character.
 # Still only plain code and data types (no executables or libraries); names are also checked for traversal.
 ACCEPT_PATTERNS = BUNDLE_PATTERNS + ("*.py", "*.md", "*.json", "*.txt", "*.png", "*.ico", "*.lua")
 # The player's own files, which an update must never contain (it would overwrite them).
-USER_FILE_PATTERNS = ("config.json", "character.md", "character.previous.md", "gear.json", "history.json",
+USER_FILE_PATTERNS = ("config.json", "config.broken*.json", "character.md", "character.previous.md", "gear.json", "history.json",
                       "swaps.json", "prices_cache.json", "pob_data.new.json", "pob_selftest.txt", "*.log",
                       "update_state.json", "flagged/*", "VISR-previous/*", ".deps-*", "*.visr-tmp")
 
@@ -294,8 +372,8 @@ def _bundle_names(zip_path: Path) -> list[str] | None:
             if z.testzip() is not None:
                 return None
             names = [n for n in z.namelist() if not n.endswith("/")]
-    except (OSError, zipfile.BadZipFile):
-        return None
+    except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
+        return None  # damaged, or packed in a way VISR's own bundles never are
     for n in names:
         if n.startswith(("/", "\\")) or ".." in n.split("/") or ":" in n or "\\" in n:
             return None
@@ -418,7 +496,7 @@ def add_history(entry: dict, path: Path | None = None) -> list[dict]:
     items = [entry] + load_history(path)
     items = items[:HISTORY_MAX]
     try:
-        path.write_text(json.dumps(items, indent=1), encoding="utf-8")
+        write_atomic(path, json.dumps(items, indent=1))
     except OSError:
         pass
     return items
@@ -510,10 +588,43 @@ def item_level(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+RARITY_STEPS = {"Normal": 0, "Magic": 1, "Rare": 2}  # crafting only goes up
+
+
+def _craft_state(item_text: str) -> dict:
+    """What identifies an item between crafting steps: its base without "Superior" and a Magic
+    item's affix names (None if that can't be told), its name, and its affixes."""
+    h = parse_item_header(item_text)
+    name, base = (re.sub(r"^Superior\s+", "", h[k]) for k in ("name", "base"))
+    affixes = set()
+    for _special, kind, rest in AFFIX_RE.findall(item_text):
+        m = re.search(r'"([^"]+)"', rest)
+        if m:
+            affixes.add((kind, m.group(1)))
+    if not base and h["rarity"] != "Magic":
+        base = name
+    elif not base and affixes:  # "Smouldering Topaz Ring of the Remora": the copy names both affixes
+        base = name
+        for kind, affix in affixes:
+            cut = base.removeprefix(affix + " ") if kind == "Prefix" else base.removesuffix(" " + affix)
+            if cut == base:
+                base = ""
+                break
+            base = cut
+    return {"rarity": h["rarity"], "name": name, "base": base or None, "affixes": affixes}
+
+
+def _name_has_base(name: str, base: str) -> bool:
+    """Can a Magic item with this name have this base? For copies that don't name the affixes.
+    Runeforged and Runemastered items are bases of their own, not a prefix."""
+    m = re.fullmatch(r"(?:(.+) )?" + re.escape(base) + r"(?: of .+)?", name)
+    return bool(m) and not (m.group(1) or "").endswith(("Runeforged", "Runemastered"))
+
+
 def same_craft_item(session: dict | None, item_text: str, now: float | None = None) -> bool:
-    """Is this the item the crafting session is about (same class and item level, same base
-    where the base is known, last step within CRAFT_SESSION_MINUTES)? Names change as an item
-    goes Normal -> Magic -> Rare, so they aren't compared."""
+    """Is this the item the crafting session is about, one step on? Same class, item level and base,
+    last step within CRAFT_SESSION_MINUTES. Its name changes as it goes Normal -> Magic -> Rare, but
+    it never goes back down, and a step never replaces all its affixes."""
     if not session or not session.get("steps"):
         return False
     if (now or time.time()) - session.get("last", 0) > CRAFT_SESSION_MINUTES * 60:
@@ -523,15 +634,19 @@ def same_craft_item(session: dict | None, item_text: str, now: float | None = No
         return False
     if h["rarity"] == "Unique" or session.get("rarity") == "Unique":
         return h["name"] == session.get("name")
-    base, prev = h["base"], session.get("base")
-    if base and prev and base != prev:
+    states = [_craft_state(step["item"]) for step in session["steps"]]
+    last, new = states[-1], _craft_state(item_text)
+    if RARITY_STEPS.get(new["rarity"], 0) < RARITY_STEPS.get(last["rarity"], 0):
         return False
-    name = h["name"]
-    if prev and not base and prev not in name:
-        return False  # a Normal/Magic item's name always contains its base
-    if base and not prev and session.get("name") and base not in session["name"]:
+    if last["affixes"] and new["affixes"] and not last["affixes"] & new["affixes"]:
         return False
-    return True
+    base = next((s["base"] for s in reversed(states) if s["base"]), None)
+    if base and new["base"]:
+        return base == new["base"]
+    if base or new["base"]:
+        return _name_has_base(new["name"] if base else last["name"], base or new["base"])
+    a, b = f" {last['name']} ", f" {new['name']} "  # both Magic, affixes unknown: one was added or removed
+    return a in b or b in a
 
 
 _AFFIX_NAME_RE = re.compile(r'^(\{\s*(?:[A-Za-z]+\s+)*?(?:Prefix|Suffix) Modifier)\s*"[^"]*"', re.M)
@@ -1100,12 +1215,12 @@ def pob_character_level(state: dict | None, pob: dict | None) -> int | None:
 
 
 def game_level(state: dict | None, pob: dict | None = None) -> int | None:
-    """Your character's level from the game log: the PoB character's if it levelled in the
-    part of the log read, else whoever levelled last."""
+    """Your character's level from the game log. When PoB knows which character the build is from,
+    only that one counts: the log also has your other characters. Else whoever levelled last."""
     if not state:
         return None
     mine = pob_character_level(state, pob)
-    if mine:
+    if mine or (pob and pob.get("char_hash")):
         return mine
     levels = state.get("levels") or {}
     if pob and pob.get("name") in levels:
@@ -1189,8 +1304,9 @@ def missing_quest_rewards(state: dict | None, pob: dict | None, quests: list[dic
 
 
 def sync_warnings(state: dict | None, pob: dict | None, quests: list[dict] | None = None,
-                  missing_skills: list[str] | None = None) -> list[str]:
-    """Ways your PoB save is behind the game, as short HUD lines."""
+                  missing_skills: list[str] | None = None, patched: bool = True) -> list[str]:
+    """Ways your PoB save is behind the game, as short HUD lines. patched: does the player have
+    the patched PoB2, which refreshes by itself?"""
     if not pob:
         return []
     out = []
@@ -1200,7 +1316,7 @@ def sync_warnings(state: dict | None, pob: dict | None, quests: list[dict] | Non
                    "re-import Items and Skills and save.")
     lvl, pob_lvl = game_level(state, pob), _int(pob.get("level"), 0)
     if lvl and pob_lvl and lvl > pob_lvl:
-        if Path(pob.get("path", "") + POB_REFRESH_SUFFIX).exists():
+        if patched and Path(pob.get("path", "") + POB_REFRESH_SUFFIX).exists():
             out.append(f"PoB is Lv {pob_lvl} but you're Lv {lvl}: VISR asked PoB to refresh. Open this build "
                        "in your patched PoB2 (signed in, no unsaved changes) and it updates by itself.")
         else:
@@ -1350,9 +1466,7 @@ def refresh_price_feed(cfg: dict, cache_path: Path = PRICES_CACHE_PATH) -> bool:
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("prices"), dict):
         raise ValueError("price feed has no 'prices'")
-    tmp = cache_path.with_name(cache_path.name + ".visr-tmp")  # an answer may be reading the old file
-    tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, cache_path)
+    write_atomic(cache_path, json.dumps(data))  # an answer may be reading the old file
     return True
 
 
@@ -1781,7 +1895,7 @@ def save_profile(text: str, path: Path | None = None) -> Path:
     path = path or CHARACTER_PATH
     if path.exists():
         try:
-            path.with_name("character.previous.md").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+            shutil.copyfile(path, path.with_name("character.previous.md"))
         except OSError:
             pass
     path.write_text(text, encoding="utf-8")
@@ -1859,6 +1973,8 @@ def parse_stream_line(line: str):
         obj = json.loads(line)
     except ValueError:
         return None
+    if not isinstance(obj, dict):
+        return None
     t = obj.get("type")
     if t == "stream_event":
         ev = obj.get("event") or {}
@@ -1909,12 +2025,15 @@ FAILURES = (  # (pattern in the message, verdict line, what to do about it, does
 )
 
 
+UNKNOWN_FAILURE = ("SOMETHING WENT WRONG", "Try again. If it keeps happening, visr.log has the details.", False)
+
+
 def explain_failure(message: str) -> tuple[str, str, bool]:
     """An error from a Claude run -> (verdict line, what to do, offer Setup?)."""
     for pattern, title, advice, setup in FAILURES:
         if re.search(pattern, message, re.IGNORECASE):
             return title, advice, setup
-    return "SOMETHING WENT WRONG", "Try again. If it keeps happening, visr.log has the details.", False
+    return UNKNOWN_FAILURE
 
 
 # --------------------------------------------------------------------------- answer formatting
@@ -1922,15 +2041,13 @@ VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
 
 
 def split_verdict(text: str) -> tuple[str | None, str]:
-    """Pull the 'VERDICT: X' line out of the answer. Returns (verdict, body)."""
+    """Pull the 'VERDICT: X' line out of the answer. Returns (verdict, body). It should come first, but
+    sometimes Claude writes a sentence or two before it."""
     lines = text.replace("**", "").replace("\r", "").split("\n")
-    for i, line in enumerate(lines):
-        if not line.strip():
-            continue
-        m = VERDICT_RE.match(line)
+    for i in [i for i, line in enumerate(lines) if line.strip()][:5]:
+        m = VERDICT_RE.match(lines[i])
         if m:
             return m.group(1).strip().upper(), "\n".join(lines[:i] + lines[i + 1:]).strip("\n")
-        break
     return None, "\n".join(lines).strip("\n")
 
 

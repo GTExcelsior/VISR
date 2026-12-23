@@ -77,7 +77,7 @@ def load(pob: dict | None, path: Path | None = None) -> list[dict]:
 def save(swaps: list[dict], path: Path | None = None) -> None:
     path = path or SWAPS_PATH
     if swaps:
-        path.write_text(json.dumps(swaps, indent=1), encoding="utf-8")
+        core.write_atomic(path, json.dumps(swaps, indent=1))
     else:
         try:
             path.unlink()
