@@ -37,7 +37,7 @@ sequenceDiagram
    | Item facts | `pob_data.json` |
    | Path of Building calculation | PoB's engine |
    | Market value | optional price feed |
-   | What crafting options cost now | optional price feed: orbs, omens, this item's essences/runes, the slot's bones and reforging materials |
+   | What crafting options cost now | optional price feed: orbs, omens, this item's essences/runes, a jewel's liquid emotions, the slot's bones and reforging materials |
    | What this build wants from gear | `builds_rules.md`: the one section that fits your ascendancy and skills, if there is one |
    | Game knowledge | `playbook_rules.md` (researched 1.0 benchmarks, crafting routes, economy notes) |
    | Item to evaluate | the item text |
