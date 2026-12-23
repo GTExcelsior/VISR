@@ -42,7 +42,7 @@ Hotkeys only work while the game window is focused.
 | | |
 |---|---|
 | [Install and setup](docs/install.md) | Windows and Linux, first-run Setup, importing your character into PoB2, updating, uninstalling |
-| [Using VISR](docs/using.md) | Every verdict, crafting sessions, gem advice, follow-ups, the HUD, history, prices |
+| [Using VISR](docs/using.md) | Every verdict, the check-up, crafting sessions, gem advice, follow-ups, the HUD, history, prices |
 | [Configuration](docs/configuration.md) | Every `config.json` setting |
 | [Troubleshooting](docs/troubleshooting.md) | "It compares against old gear", hotkeys, Claude, PoB engine, Windows blocking `VISR.exe`, Linux |
 | [Privacy and security](docs/privacy-and-security.md) | What is sent to Claude, what is read and written on your PC, what Claude is allowed to do |

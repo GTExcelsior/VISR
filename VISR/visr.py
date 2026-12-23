@@ -1450,7 +1450,7 @@ class App:
 
     def _engine_follows_game(self, now: float) -> None:
         """The engine takes about 200 MB, so it only runs while you play, and in Setup, which shows whether it works.
-        Check-up and Next start it when they need it."""
+        Check-up and What next? start it when they need it."""
         if self.setup_win is not None or self._game_focused():
             self._use_engine()
         elif self.engine.state == "ready" and now - self._engine_used > ENGINE_IDLE_S:

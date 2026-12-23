@@ -28,10 +28,16 @@ python -m pytest -q tests
 |---|---|
 | `test_core.py`, `test_features.py` | Prompts, PoB save parsing, game log, sync warnings, gem advice, prices, history |
 | `test_items.py`, `test_tree.py` | Item facts and passive tree from `pob_data.json` |
+| `test_checkup.py` | The build check-up: its measurements with the real PoB engine, picking the best fixes, and the page's text |
+| `test_craft.py` | Crafting routes, goals, budget and what each step cost |
+| `test_plan.py`, `test_builds.py` | What next?, the playbook and the build notes |
+| `test_swaps.py` | "I equipped this" |
 | `test_pob_engine.py` | Lua rewriter, the ctypes LuaJIT binding, and the real PoB engine. The engine tests need PoB2 code: set `VISR_POB_SRC` to a PoB2 `src` folder (CI clones one) or have PoB2 installed. They skip without it. |
 | `test_source_mode.py` | Source bundles and updates, first-run package install, tray menu; the Win32 tray and process helpers on Windows |
 | `test_update.py` | The online updater: which releases count, and refusing a bad address, redirect, size, checksum, version or bundle; going back a version. Offline: a stand-in answers for GitHub. |
 | `test_release.py` | The release steps in `tools/release.py`: tag names, tags outside `main`, release notes, the version stamp |
+| `test_docs.py` | This documentation: settings, buttons, tray menu, modules and rules files are all described, and links work |
+| `test_check_glibc.py` | The check that the Linux build runs on glibc 2.38 |
 | `test_portable.py` | Paths and self-update of the frozen builds |
 | `test_app_smoke.py` | Builds the real HUD and drives checks, updates and Setup with Claude and GitHub stubbed out. Needs Windows or an X display: `xvfb-run python -m pytest tests/test_app_smoke.py`. |
 | `tests/e2e/linux_e2e.py` | End to end under Xvfb: a fake game window, a fake `claude`, real hotkeys and clipboard. Runs against the source install or a built binary. |
@@ -54,6 +60,7 @@ These are design constraints, not style preferences. Please keep them.
 4. **Windows and Linux stay in step.** Every feature is shared code or has both platform implementations. They can differ where the OSes do (e.g. Smart App Control only exists on Windows), but not in what the user gets.
 5. **No unsigned compiled code on Windows when running from source.** Pure-Python dependencies only (`requirements.txt`), so Smart App Control lets VISR run.
 6. **The user's files are theirs.** Updates may only contain code and data files and never the player's own (`USER_FILE_PATTERNS`); personal files stay git-ignored.
+7. **The documentation is part of every change.** What a change adds, renames or removes is updated in `docs/` and the READMEs in the same pull request, pictures included. `test_docs.py` catches part of that.
 
 ## Game data
 `pob_data.json` is generated, never edited by hand:
@@ -90,7 +97,7 @@ How the workflows are kept safe:
 - **Pinned actions.** Every action is pinned to a commit, and only GitHub's own actions are allowed (Settings → Actions → General). Dependabot (`.github/dependabot.yml`) opens a pull request when an action or a pinned Python package has an update. Pull requests don't run the workflows, so test an action update before merging it: Actions → **VISR build** → **Run workflow**, and pick its branch. A build of another branch only tests, it publishes nothing.
 - **No pull request triggers.** The workflows run on pushes to `main`, tags, a schedule and on demand.
 
-**Before the first release:** turn on Settings → General → Releases → **Enable release immutability**. VISR only installs from immutable releases, and the setting doesn't apply to releases made before it. The repository also has to be public: VISR asks GitHub without signing in, so for a private one it finds no release.
+**Before a fork's first release:** turn on Settings → General → Releases → **Enable release immutability**. VISR only installs from immutable releases, and the setting doesn't apply to releases made before it. The repository also has to be public: VISR asks GitHub without signing in, so for a private one it finds no release.
 
 **Making a release:**
 1. Add a `## ` section with the version's notes at the top of `CHANGELOG.md`, and merge it to `main`. The section becomes the release notes. VISR's update view shows the first 1,200 characters, so put the most important change first.
@@ -115,7 +122,7 @@ Local builds:
 `build_info.json` (commit, date and, for a release, version) is written by CI (`tools/release.py stamp`) and shown in the tray tooltip and update messages. Without it, VISR counts as a development copy and doesn't look for updates.
 
 ## Going public
-VISR lives in `GTExcelsior/VISR`, private until it's published. To make it public:
+VISR's own repository, `GTExcelsior/VISR`, is public. To do the same with a private fork:
 1. Switch the repository to public (Settings → General → Danger zone).
 2. Turn on **Private vulnerability reporting** (Settings → Security), which `SECURITY.md` relies on, and protect `main`.
 3. Check where builds run **before** switching to public (VISR's own use GitHub-hosted runners). GitHub advises against self-hosted runners on public repositories: anyone can fork the repository, add a workflow of their own that asks for a `self-hosted` runner and open a pull request. The workflows in this repository having no `pull_request` trigger doesn't prevent that, because a pull request brings its own workflow files. The only thing between such a pull request and the runner machine is the approval setting below.
@@ -143,7 +150,7 @@ A secret gist is unlisted, not private: anyone who has the address can read it. 
 The User-Agent poe.ninja sees includes `github.com/<repository owner>` as a contact.
 
 ## Changing Claude's behaviour
-- **Answer format and judgement:** the rules files (`rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `profile_rules.md`).
+- **Answer format and judgement:** the rules files (`rules.md`, `crafting_rules.md`, `gem_rules.md`, `plan_rules.md`, `checkup_rules.md`, `profile_rules.md`).
 - **Game knowledge:** `playbook_rules.md`. Keep it short (a test caps it at 800 words) and list a source for anything added. Re-check it against patch notes each league. `test_plan.py` compares the crafting materials VISR prices with PoB2's currency list, so a renamed one fails the build (rename it in `SLOT_MATERIALS` and the rules files). A new file read through `_resource()` must also be added to `tools/build_linux.sh`, the workflow's Windows build and `VISR.spec`; a test checks this. Keep the output format lines intact: the HUD parses `VERDICT:` / `PLAN:` and the `+ - ~ >` prefixes.
 - **Build notes:** `builds_rules.md`, one section per popular build. `visr_builds.py` sends a section only when both the ascendancy and a skill in the PoB save match its `Applies:` line, so nobody gets another build's advice. Each section needs a source and an `As of:` date (Claude is told when it is over 60 days old), and `test_builds.py` checks every ascendancy and skill name against PoB2's data. Re-check them after a balance patch.
 - **What Claude knows:** the prompt sections built in `visr_core.py`, `visr_items.py`, `visr_gems.py`, `visr_tree.py` and `visr_pob_engine.py`. Add facts there rather than instructions in the rules.
