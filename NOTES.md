@@ -7,16 +7,17 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: none yet (file created 2026-12-24)
+- Last round: 2026-12-24 (pull request 93)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.7.0 (17a9eb9). Merged since and waiting for a release: Instruments of Power fix (92)
+- Latest release: 1.7.0 (17a9eb9). Merged since and waiting for a release: Instruments of Power fix (92), faster engine
+  start on Linux (93)
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine starts in 6 to 8.4 s; F2 waits up to 15 s for it |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Linux engine start 6.5 → 4.5 s (93); the rest is PoB's own loading. Windows start, memory, download size: unmeasured |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | never | |
 | Simpler code: dead code, duplicates, oversized functions, unused files | never | |
 | Simpler screens: clutter, unclear words, too many clicks | never | |
@@ -36,6 +37,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - No link back from History or Gear to a finished crafting answer.
 - Four weapons made with runes are not told apart.
 - Tiers of items from older saves are about 5% wrong.
+- Measure on Windows (CI) how long the engine takes to start: it uses PoB's own LuaJIT, so 93 doesn't help there.
 
 ## Proposals for the owner (bigger or visible features: don't build before an OK)
 - Price trends
@@ -53,8 +55,12 @@ Confirm each one first; drop it if it isn't worth its cost.
 ## What works (how to run a round well)
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
   VISR_POB_SRC set. About 40 seconds.
+- Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
+- Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
+- Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-24: upkeep clean. Linux engine start about 2 s sooner: the rewriter's character loop became a regex (93).
