@@ -1,6 +1,6 @@
 # Configuration
 
-VISR's settings live in **`config.json`** in the VISR folder. It's created on first run, and Setup writes the most important ones for you. Edit it with any text editor while VISR is closed, then start VISR again. Settings you leave out use the defaults below.
+VISR's settings live in **`config.json`** in the VISR folder. It's created on first run, and Setup writes the most important ones for you. Edit it with any text editor while VISR is closed, then start VISR again. Settings you leave out use the defaults below. So does a setting with the wrong kind of value, such as a word where a number belongs; the start screen names it.
 
 ```json
 {

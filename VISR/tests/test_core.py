@@ -484,6 +484,27 @@ def test_config_from_any_editor(tmp_path):
         assert cfg["window"] == core.DEFAULT_CONFIG["window"] and path.read_bytes() == raw
 
 
+def test_a_setting_of_the_wrong_kind_keeps_its_default(tmp_path):
+    """VISR used to fail to start on one: "width": "wide", or "hotkey_toggle": 4."""
+    path = tmp_path / "config.json"
+    text = json.dumps({"hotkey_check": 5, "hotkey_toggle": None, "timeout_s": "120", "craft_budget": 2.5,
+                       "auto_hide_s": "soon", "require_game_focus": "false", "live_prices": True, "extra_args": "-x",
+                       "pob_install_dir": 7, "key_gap_ms": "35", "mine": [1],
+                       "window": {"width": "wide", "y": "90", "right_margin": None, "opacity": True}})
+    path.write_text(text, encoding="utf-8")
+    cfg, d = core.load_config(path), core.DEFAULT_CONFIG
+    for key in ("hotkey_check", "hotkey_toggle", "auto_hide_s", "require_game_focus", "extra_args"):
+        assert cfg[key] == d[key], key
+    assert (cfg["timeout_s"], cfg["craft_budget"], cfg["live_prices"], cfg["key_gap_ms"]) == (120, 2.5, True, 35)
+    assert "pob_install_dir" not in cfg and cfg["mine"] == [1]
+    assert cfg["window"] == {**d["window"], "y": 90}
+    for name in ("hotkey_check", "auto_hide_s", "require_game_focus", "extra_args", "pob_install_dir",
+                 "window.width", "window.opacity"):
+        assert name in core.config_note, name
+    assert "hotkey_toggle" not in core.config_note and "right_margin" not in core.config_note  # null: not set
+    assert path.read_text(encoding="utf-8") == text                                          # the file stays yours
+
+
 def test_config_that_cannot_be_copied_is_left_alone(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
     path.write_bytes(b"{ damaged")

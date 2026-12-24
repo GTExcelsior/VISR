@@ -182,11 +182,7 @@ class App:
         """Slightly see-through, so the game shows faintly behind the brown panel (window.opacity
         in config.json: 1.0 = solid). Windows can only fade the whole window, text included, so
         keep it high enough that text stays crisp."""
-        try:
-            op = float(self.cfg["window"].get("opacity", 0.93))
-        except (TypeError, ValueError):
-            op = 0.93
-        op = max(0.6, min(1.0, op))
+        op = max(0.6, min(1.0, self.cfg["window"]["opacity"]))
         if op >= 1.0:
             return
         try:
