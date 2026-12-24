@@ -29,7 +29,7 @@ python -m pytest -q tests
 | `test_core.py`, `test_features.py` | Prompts, PoB save parsing, game log, sync warnings, gem advice, prices, history |
 | `test_items.py`, `test_tree.py` | Item facts and passive tree from `pob_data.json` |
 | `test_checkup.py` | The build check-up: its measurements with the real PoB engine, picking the best fixes, and the page's text |
-| `test_craft.py` | Crafting routes, goals, budget and what each step cost |
+| `test_craft.py` | Crafting routes, goals, the finished item, budget and what each step cost |
 | `test_plan.py`, `test_builds.py` | What next?, the playbook and the build notes |
 | `test_swaps.py` | "I equipped this" |
 | `test_pob_engine.py` | Lua rewriter, the ctypes LuaJIT binding, and the real PoB engine. The engine tests need PoB2 code: set `VISR_POB_SRC` to a PoB2 `src` folder (CI clones one) or have PoB2 installed. They skip without it. |

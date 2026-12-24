@@ -8,7 +8,7 @@ Hover an item, press **F2**. VISR copies the item from the game, asks Path of Bu
 
 <p align="center">
   <img src="VISR/docs/images/hud-check.png" width="32%" align="top" alt="F2 on a ring: UPGRADE, with PoB's resistance, life and DPS changes">
-  <img src="VISR/docs/images/hud-craft.png" width="32%" align="top" alt="F3 on boots: goals, budget and routes with their chance and cost, then a step-by-step plan">
+  <img src="VISR/docs/images/hud-craft.png" width="32%" align="top" alt="F3 on boots: goals, what they would change for the character, budget and routes with their chance and cost, then a step-by-step plan">
   <img src="VISR/docs/images/hud-gem.png" width="32%" align="top" alt="F2 on an uncut support gem: which support to cut and where">
 </p>
 
@@ -23,7 +23,7 @@ Hover an item, press **F2**. VISR copies the item from the game, asks Path of Bu
 | **Game data, not memory** | Mod tiers per base, what can still roll in the open slots at this item level, better bases you can already wear, essences, runes, Vaal and desecrated mods, all from the game's tables (via PoB2). |
 | **Check-up** | Why you die and why your damage is low, measured by PoB on your character: the biggest hit you survive per damage type, what each support gem really adds, and the five changes that help most, each one tried in PoB first. |
 | **What next?** | On the Check-up page, one click: your gaps against your build guide (uncapped resistances, weak slots, missing supports), ranked by return on effort, with exactly what to look for. PoB measures what each equipped item adds, so weak slots show up in numbers. |
-| **Crafting sessions (F3)** | A step-by-step plan, cheapest step first, priced from live poe.ninja data. Odds come from the community's measured mod weights, so Claude can say "about 1 in 8 per Exalt, roughly 9 Exalts: stop and sell". Press F3 again after each step and VISR keeps the whole history: KEEP GOING, EQUIP IT, STOP or SELL. Mods are named the way you see them in game. |
+| **Crafting sessions (F3)** | A step-by-step plan, cheapest step first, priced from live poe.ninja data. Odds come from the community's measured mod weights, so Claude can say "about 1 in 8 per Exalt, roughly 9 Exalts: stop and sell". Before you spend anything, Path of Building shows what the finished item would change for your character. Press F3 again after each step and VISR keeps the whole history: KEEP GOING, EQUIP IT, STOP or SELL. Mods are named the way you see them in game. |
 | **Gem advice** | F2 on an uncut gem says what to cut and on which skill, using the real tier, colour and skill-type rules and your support capacity. |
 | **Knows your build** | Reads your level, stats, gear, skills and passive tree from PoB2, and your act from the game log. Your guide links become a short **build profile** Claude follows. |
 | **Keeps you honest** | Warns when PoB is behind the game: an old save, the wrong resistance penalty for your act, or missing quest rewards. Swapped gear since your last import? Click **I equipped this** and VISR (and PoB's math) uses it right away. With the optional [patched PoB2](VISR/pob2-patch/README.md), PoB refreshes itself when you level. |

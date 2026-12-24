@@ -379,3 +379,21 @@ def test_engine_ranks_weapon_mods(engine):
     item, _why = craft.read_item(text, data)
     aims = cp.suggest_aims(item, pob, data, damage)
     assert 1 <= len(aims) <= 2 and aims[0].keys[0][0] == "Prefix" and "Damage" in aims[0].keys[0][1]
+
+
+def test_engine_tries_the_finished_item(engine):
+    """The crafting panel's "if it lands" line: PoB gets the finished item as VISR writes it."""
+    import test_craft as tc
+    import visr_craft_plan as cp
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    text = tc._item("Boots", "Lizardscale Boots", "Magic", 82, "MovementVelocity5", "ColdResist2")
+    aims = [cp.Aim((("Prefix", "IncreasedLife"),)), cp.Aim((("Suffix", "FireResistance"),))]
+    plan = cp.make_plan(text, tc.DATA, pob, tc.FEED, 25, 0.0, aims)
+    compare = lambda t: engine.compare(pob, t, timeout=20)  # noqa: E731
+    [finished] = cp.finished_items(plan, text, tc.DATA)
+    after = {c["stat"]: c["diff"] for c in compare(finished)["results"][0]["changes"]}
+    cold = int(next(l for l in text.splitlines() if "Cold Resistance" in l).split("(")[0].strip("+"))
+    assert after["FireResist"] == 31 and after["ColdResist"] == cold and after["Life"] >= 100
+    assert abs(after["EffectiveMovementSpeedMod"] - 30) < 1
+    better, words = cp.try_finished(plan, text, compare, tc.DATA)
+    assert better and ("survived" in words or "hit pool" in words)

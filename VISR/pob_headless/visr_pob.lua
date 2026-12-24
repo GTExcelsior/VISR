@@ -26,6 +26,25 @@ local function stat_changes(base, new)
 	return out
 end
 
+-- How much damage the build does and how hard it is to kill, in a few numbers.
+local HIT_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+
+local function damage_of(o)
+	local minion = o.Minion and o.Minion.CombinedDPS
+	return (type(o.CombinedDPS) == "number" and o.CombinedDPS or 0) + (type(minion) == "number" and minion or 0)
+end
+
+local function vitals(o)
+	local hits = {}
+	for _, t in ipairs(HIT_TYPES) do
+		local v = o[t .. "MaximumHitTaken"]
+		-- PoB says infinity for a type that can't hurt you; JSON can't
+		hits[t] = type(v) == "number" and math.min(v, 1e9) or nil
+	end
+	return { dps = damage_of(o), ehp = type(o.TotalEHP) == "number" and math.min(o.TotalEHP, 1e9) or 0, hits = hits,
+		speed = o.EffectiveMovementSpeedMod }
+end
+
 -- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
 -- "I equipped this" buttons.
 local function equip_slots(item)
@@ -94,7 +113,7 @@ function visr_compare(itemText)
 	item:BuildModList()
 	local itemsTab = build.itemsTab
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
-	local res = { name = item.name, results = {}, equip_slots = equip_slots(item) }
+	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase) }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
 		table.insert(res.results, { slot = "Flask", action = build.calcsTab.mainEnv.flasks[item] and "deactivating" or "using",
@@ -118,7 +137,7 @@ function visr_compare(itemText)
 			local selItem = itemsTab.items[slot.selItemId]
 			local output = calcFunc({ repSlotName = slotName, repItem = item })
 			table.insert(res.results, { slot = slot.label or slotName, slot_id = slotName,
-				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output) })
+				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vitals(output) })
 		end
 	end
 	return res
@@ -156,25 +175,9 @@ end
 -- The build check-up asks the same few numbers after every change it tries. Everything below leaves the
 -- loaded build as it found it, apart from visr_checkup's own setup (which visr_load clears again).
 
-local HIT_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 VISR_SETUP = nil -- which check-up the loaded build is prepared for
 
 local function round(v) return math.floor(v + 0.5) end
-
-local function damage_of(o)
-	local minion = o.Minion and o.Minion.CombinedDPS
-	return (type(o.CombinedDPS) == "number" and o.CombinedDPS or 0) + (type(minion) == "number" and minion or 0)
-end
-
-local function vitals(o)
-	local hits = {}
-	for _, t in ipairs(HIT_TYPES) do
-		local v = o[t .. "MaximumHitTaken"]
-		-- PoB says infinity for a type that can't hurt you; JSON can't
-		hits[t] = type(v) == "number" and math.min(v, 1e9) or nil
-	end
-	return { dps = damage_of(o), ehp = type(o.TotalEHP) == "number" and math.min(o.TotalEHP, 1e9) or 0, hits = hits }
-end
 
 local function check_setup(arg)
 	if VISR_SETUP ~= arg.setup then
