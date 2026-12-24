@@ -82,6 +82,13 @@ PRICES_RETRY_S = 300    # after a failed price download
 SANS_CANDIDATES = ("Segoe UI", "Calibri", "Arial")
 
 
+def _when(entry: dict) -> str:
+    """The time of an earlier answer, with its day unless that was today."""
+    t = time.localtime(entry.get("time", 0))
+    clock = time.strftime("%H:%M", t)
+    return clock if t[:3] == time.localtime()[:3] else f"{t.tm_mday} {time.strftime('%b', t)} {clock}"
+
+
 class App:
     def __init__(self, update_note: str | None = None) -> None:
         self.update_note = update_note  # "updated" / "failed" after a self-update
@@ -597,14 +604,7 @@ class App:
         if pob:
             pen = core.RES_PENALTY_LABELS.get(pob["res_penalty"], f"{pob['res_penalty']}%")
             tip = self._update_lines() + (f"+ Using your Path of Building save \"{pob['name']}\" "
-                   f"(Lv {pob['level']}, saved {core.pob_age_text(pob)}): stats and equipped gear.\n"
-                   f"> PoB resistance penalty is set to {pen}. Match it to your act in PoB's "
-                   "Configuration tab.\n"
-                   "+ After gear or level changes: in PoB, Import Items & Skills, then save.\n"
-                   "+ character.md holds your build notes and priorities (Char button).")
-            worn = [swaps_mod.item_name(t) for sl, t in pob["slots"] if not sl.startswith(("Flask", "Charm"))]
-            if worn:
-                tip += "\n+ PoB says you're wearing: " + ", ".join(worn) + " (Gear button for slots)."
+                   f"(Lv {pob['level']}, saved {core.pob_age_text(pob)}), resistance penalty {pen}.")
             if pob.get("swaps"):
                 tip += "\n+ Marked in VISR since that save: " + "; ".join(swaps_mod.summary_lines(pob["swaps"])) + "."
             area = self._read_area()
@@ -1915,10 +1915,8 @@ class App:
             return
         lines = []
         for e in self.history:
-            when = time.strftime("%H:%M", time.localtime(e.get("time", 0)))
             verdict, _ = core.split_verdict(e.get("answer", ""))
-            kind = {"craft": "craft", "craft_next": "craft", "gem": "gem", "plan": "next", "checkup": "check-up"}.get(e.get("mode"), "check")
-            lines.append(f"{when} · {e.get('name') or 'Item'}: {verdict or '?'} ({kind})")
+            lines.append(f"{_when(e)} · {e.get('name') or 'Item'}: {verdict or '?'}")
         self._show_choices([(line, lambda n=n: self.open_history(n)) for n, line in enumerate(lines)])
 
     def open_history(self, n: int) -> None:
@@ -1928,7 +1926,7 @@ class App:
         self.open_page(e.get("name") or "Item", " · ".join(x for x in (e.get("base"), e.get("class")) if x),
                        RARITY.get(e.get("rarity", ""), GOLD))
         self._render_answer(e.get("answer", ""), partial=False, stored=True)
-        self.set_status("From history · " + time.strftime("%H:%M", time.localtime(e.get("time", 0))))
+        self.set_status("From history · " + _when(e))
 
     # ------------------------------------------------------------------ tray icon
     def _start_tray(self) -> None:

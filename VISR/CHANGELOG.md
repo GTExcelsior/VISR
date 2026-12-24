@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix:** item checks could suggest a resistance rune for a weapon. Runes give resistance only in armour; in a weapon they add damage.
+- **Less to read.** The start screen now says which PoB save and resistance penalty VISR uses, where you are and anything that needs fixing, without the fixed tips and the list of everything you wear (that's the **Gear** button). History shows the day of older answers, and the check-up no longer names the same supports twice.
 - **Linux: the program is about 4 MB smaller to download** (a fifth): it no longer carries picture formats it never opens.
 - **Fix:** a setting with the wrong kind of value in `config.json` (a word where a number belongs, say) no longer stops VISR from starting. It uses the default for that setting and names it on the start screen.
 - **Works with Path of Building 0.28** (December 24), which has patch 1.0.1: new and Runeforged bases, the support Break Posture, corrected requirements and skill tags. It arrives as new game data, without a new version.
