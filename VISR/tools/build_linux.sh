@@ -13,7 +13,10 @@ if [ ! -f build_info.json ]; then
   printf '{"commit": "%s", "built": "%s"}\n' "$(git rev-parse --short=7 HEAD 2>/dev/null || echo local)" "$(date -u +%F)" > build_info.json
 fi
 python -m pytest -q tests
+# Left out: Pillow's formats and drawing extras (the tray icon is an .ico, and VISR draws with Tk) and readline.
 pyinstaller --noconfirm --clean --onefile --windowed --name VISR \
+  --exclude-module PIL._avif --exclude-module PIL._webp --exclude-module PIL._imagingcms \
+  --exclude-module PIL._imagingft --exclude-module PIL._imagingtk --exclude-module readline \
   --add-data "rules.md:." --add-data "crafting_rules.md:." --add-data "gem_rules.md:." \
   --add-data "profile_rules.md:." --add-data "plan_rules.md:." --add-data "checkup_rules.md:." --add-data "playbook_rules.md:." --add-data "builds_rules.md:." --add-data "pob_data.json:." --add-data "build_info.json:." \
   --add-data "character.example.md:." --add-data "assets/visr.ico:assets" \

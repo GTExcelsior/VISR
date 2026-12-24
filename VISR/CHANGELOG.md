@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Linux: the program is about 4 MB smaller to download** (a fifth): it no longer carries picture formats it never opens.
 - **Fix:** a setting with the wrong kind of value in `config.json` (a word where a number belongs, say) no longer stops VISR from starting. It uses the default for that setting and names it on the start screen.
 - **Works with Path of Building 0.28** (December 24), which has patch 1.0.1: new and Runeforged bases, the support Break Posture, corrected requirements and skill tags. It arrives as new game data, without a new version.
 - **Fix:** the passive Instruments of Power lets a Focus stay next to a staff for spells, not next to a quarterstaff.
