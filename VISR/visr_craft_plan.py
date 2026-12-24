@@ -3,13 +3,16 @@ been spent so far, and the routes that fit the rest of the budget (visr_craft pl
 plan down twice: for Claude's question and for the crafting panel. No UI and no game access here."""
 from __future__ import annotations
 
+import itertools
 import logging
+import math
 import re
 import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import visr_checkup as checkup
 import visr_core as core
 import visr_craft as craft
 import visr_items as items
@@ -25,6 +28,8 @@ FAIR_CHANCE = 0.10   # a suggested goal should be this likely, if a lower minimu
 NEAR_AS_GOOD = 0.75  # mods with this share of the best one's damage gain count as just as good
 WORTH_A_SLOT = 0.15  # the next mod must add at least this share of what the first one adds
 PATIENCE_S = 5.0     # for ranking a weapon's mods with Path of Building
+TRY_S = 2.0          # for trying out the finished item
+MOVE = 0.5           # how much movement speed counts next to damage and survival
 BUDGETS = (5, 10, 25, 50, 100, 250, 500, 1000)
 
 
@@ -46,6 +51,7 @@ class Plan:
     picked: bool = False     # the player chose the goal
     why_not: str = ""        # why nothing can be calculated
     item: Item | None = None
+    lands: tuple[bool, str] | None = None  # the finished item against the one you wear: (better, in words)
 
     @property
     def done(self) -> bool:
@@ -217,6 +223,95 @@ def damage_by_pob(compare: Callable[[str], dict], item_text: str, data: dict | N
     return damage
 
 
+# --------------------------------------------------------------------------- the finished item, before you spend
+def finished_items(plan: Plan, item_text: str, data: dict | None) -> list[str]:
+    """The item once every goal is on it, at the lowest rolls that count: one text for each way to meet an
+    "or" goal. The mods it has now stay on it where they still fit; which ones a plan loses isn't known."""
+    item, header = plan.item, core.parse_item_header(item_text)
+    parts = re.split(rf"^{core.SEPARATOR}[ \t]*$", item_text.replace("\r", ""), maxsplit=1, flags=re.M)
+    name = items.find_base(header, items.items_data(data))
+    affixes = items.parse_affixes(item_text)
+    if not name or len(parts) < 2 or len(affixes) != len(item.mods):
+        return []
+    rest, skip = [], False
+    for line in parts[1].split("\n"):  # everything but its mods: quality, sockets, runes, implicits
+        if items.HEADER_RE.match(line.strip()):
+            skip = True
+        elif not line.strip() or line.strip().startswith(("{", core.SEPARATOR)):
+            skip = False
+        if not skip:
+            rest.append(line)
+    free = list(zip(item.mods, affixes))
+    kept = []
+    for w in plan.wants:
+        if w not in plan.left:
+            got = next((x for x in free if w.met_by(x[0])), None)
+            if got:
+                free.remove(got)
+                kept.append(got)
+    out = []
+    for keys in itertools.product(*(a.keys for a, w in zip(plan.aims, plan.wants) if w in plan.left)):
+        tiers = [a.tier for a, w in zip(plan.aims, plan.wants) if w in plan.left]
+        groups = [*keys, *((m.side, m.group) for m, _a in kept)]
+        if len(set(groups)) < len(groups):
+            continue  # an item can't have the same kind of mod twice
+        lines = [t for k, tier in zip(keys, tiers) for t in low_text(_tier(item, k, tier)).split(" / ")]
+        stay = [x for x in free if (x[0].side, x[0].group) not in groups]
+        for side, limit in item.odds.limits.items():
+            if sum(m.side == side for m, _a in stay) + sum(s == side for s, _g in groups) > limit:
+                stay = [x for x in stay if x[0].side != side or x[0].fixed]
+        lines += [line for _m, a in kept + stay for line in a["lines"]]
+        out.append(f"Item Class: {header['class']}\nRarity: Rare\nVISR Plan\n{name}\n{core.SEPARATOR}\n"
+                   + "\n".join(rest).strip() + f"\n{core.SEPARATOR}\n" + "\n".join(lines) + "\n")
+    return out
+
+
+def _worth(old: dict, new: dict) -> float:
+    """How much better the build is with the item: above 0 is better."""
+    def up(a: float | None, b: float | None) -> float:
+        return math.log(b / a) if a and b and a > 0 and b > 0 else 0.0
+    return (up(old["dps"], new["dps"]) + up(checkup._toughness(old), checkup._toughness(new))
+            + MOVE * up(old.get("speed"), new.get("speed")))
+
+
+def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], data: dict | None) -> tuple[bool, str] | None:
+    """(better, what changes) with the finished item instead of the one you wear, by Path of Building. For an
+    "or" goal it's the mod that helps least; of two rings it replaces the one that's worth less."""
+    if plan.why_not or not plan.left:
+        return None
+    stop_at, worst = time.time() + TRY_S, None
+    for text in finished_items(plan, item_text, data):
+        res = compare(text) or {}
+        now = res.get("vitals")
+        tried = [(_worth(now, r["vitals"]), r["vitals"]) for r in res.get("results") or [] if r.get("vitals")] if now else []
+        if not tried:
+            return None
+        best = max(tried, key=lambda x: x[0])
+        if worst is None or best[0] < worst[0]:
+            worst = (*best, now)
+        if time.time() > stop_at:
+            return None  # half an answer could be the wrong one
+    if worst is None:
+        return None
+    worth, new, now = worst
+    gains = checkup._gains(now, new)
+    if now.get("speed") and new.get("speed"):
+        gains.append(("movement speed", new["speed"] / now["speed"] - 1))
+    gains.sort(key=lambda g: -g[1])
+    ups = [g for g in gains if g[1] >= checkup.MIN_GAIN]
+    downs = [g for g in reversed(gains) if g[1] <= -checkup.MIN_GAIN]  # the worst first
+    better = worth > 0.01 and bool(ups)
+    shown = ups[:2] + downs[:1] if better else downs[:2] + ups[:1]
+    return better, ", ".join(f"{checkup._pct(v)} {what}" for what, v in shown)
+
+
+def lands_text(plan: Plan) -> str:
+    better, text = plan.lands
+    if better:
+        return text
+    return "no better than what you're wearing" + (f": {text}" if text else "")
+
+
 # --------------------------------------------------------------------------- money
 def budget(cfg: dict) -> float:
     """What a crafting plan may cost, in Exalted Orbs (config.json)."""
@@ -367,6 +462,9 @@ def prompt_section(plan: Plan | None, before: float | None = None) -> list[str]:
         return [head, f"- Goal {who}: {has}. The item has all of it now, so the crafting plan is finished. {money_line}."]
     lines = [head, f"- Goal {who}: " + "; ".join(w.label for w in plan.left)
              + (f". Already on the item: {has}" if has else "") + f". {money_line}."]
+    if plan.lands:
+        lines.append("- If it lands, against the equipped item (Path of Building, every goal at its lowest roll that counts): "
+                     f"{lands_text(plan)}.")
     if not plan.routes:
         return lines + ["- No route with orbs, essences and Exaltation omens gets there within the budget that's left."]
     lines.append(f"- Each route was played {craft.FINAL_RUNS:,} times, with every step's real price, stopping as soon as the goal is met "
@@ -420,6 +518,8 @@ def panel_rows(plan: Plan, before: float | None = None, pick: int | None = None)
                      (" *" if plan.less_sure(w) else "", "dim", None)])
     if len(plan.wants) < MAX_AIMS:
         rows.append([("+ add a mod" if plan.wants else "+ choose a mod to aim for", "link", ("add",))])
+    if plan.lands:
+        rows.append([("IF IT LANDS ", "head", None), (lands_text(plan), "good" if plan.lands[0] else "bad", None)])
     cash: Row = [("BUDGET ", "head", None), (f"{money(plan.budget)} Ex", "goal", ("budget",))]
     if plan.spent:
         cash += [("   about ", "dim", None), (f"{money(plan.spent)} Ex spent", "link", ("spent",)),

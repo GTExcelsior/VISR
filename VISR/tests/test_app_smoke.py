@@ -1681,6 +1681,45 @@ def test_crafting_screen(crafting, monkeypatch):
     assert not _panel(app)
 
 
+def test_the_panel_says_what_the_finished_item_would_change(crafting, monkeypatch):
+    """Before any currency is spent: PoB's numbers for the goal, in the panel and in Claude's question."""
+    from test_craft import BOOTS, _vitals
+    app, eng = crafting, crafting.engine
+    tried = []
+
+    def compare(pob, text, timeout=0, swaps=None):
+        tried.append(text)
+        return {"vitals": _vitals(), "results": [{"slot": "Boots", "vitals": _vitals(ehp=1300.0 if "maximum Life" in text else 700.0)}]}
+    monkeypatch.setattr(eng, "compare", compare, raising=False)
+    monkeypatch.setattr(eng, "state", "starting")
+    waited = []
+
+    def sleep(s):  # F3 right after a break: the engine is ready a moment later
+        waited.append(s)
+        eng.state = "ready"
+    with monkeypatch.context() as mp:
+        mp.setattr(visr.time, "sleep", sleep)
+        app.begin_craft(BOOTS)
+    _settle(app)
+    assert waited and "IF IT LANDS +30% effective hit pool" in _panel(app)
+    assert "every goal at its lowest roll that counts): +30% effective hit pool" in app.prompts[-1][1]
+    assert _panel(app).index("maximum Life") < _panel(app).index("IF IT LANDS") < _panel(app).index("BUDGET")
+    # another goal: another line, at once
+    app.set_aims([a for a in app.craft["plan"].aims if a.keys[0][1] not in ("IncreasedLife", "MovementVelocity")])
+    _settle(app)
+    assert "IF IT LANDS no better than what you're wearing: \u221230% effective hit pool" in _panel(app)
+    # PoB can't do it, or isn't there: the routes come without the line
+    monkeypatch.setattr(eng, "compare", lambda *a, **k: 1 / 0)
+    app.set_aims(app.craft["plan"].aims)
+    _settle(app)
+    assert "IF IT LANDS" not in _panel(app) and "Route 1" in _panel(app)
+    monkeypatch.setattr(eng, "compare", compare)
+    monkeypatch.setitem(app.cfg, "pob_engine", False)
+    app.set_aims(app.craft["plan"].aims)
+    _settle(app)
+    assert "IF IT LANDS" not in _panel(app) and "Route 1" in _panel(app)
+
+
 def test_a_new_goal_replaces_a_question_still_running(crafting):
     from test_craft import BOOTS
     app = crafting

@@ -1282,27 +1282,40 @@ class App:
         n, c, t0 = self.plan_n, self.craft, time.time()
         pob, data = self._load_pob(), gems.load_pob_data()
         limit, spent, aims, picked = craft_plan.budget(self.cfg), c.get("spent", 0.0), c.get("aims"), c.get("picked", False)
-        damage = self._weapon_damage(pob, item_text, data) if aims is None else None
         self._refresh_prices()
+        if ask is not None and pob and self.engine.state == "starting":
+            self.holdup = "Starting Path of Building"
 
         def run() -> None:
             plan = None
             try:
                 self._prices_done.wait(PRICES_WAIT_S)
+                compare = self._pob_compare(pob, wait=ask is not None)
+                damage = craft_plan.damage_by_pob(compare, item_text, data) if compare and aims is None else None
                 plan = craft_plan.make_plan(item_text, data, pob, core.load_price_feed(), limit, spent, aims, damage, picked)
+                if plan and compare:
+                    try:
+                        plan.lands = craft_plan.try_finished(plan, item_text, compare, data)
+                    except Exception as exc:  # noqa: BLE001 - PoB busy or gone: the routes don't need it
+                        log.warning("trying the finished item in PoB failed: %s", exc)
                 log.info("crafting routes worked out in %.1fs", time.time() - t0)
             except Exception:  # noqa: BLE001 - the answer still works without them
                 log.exception("crafting routes failed")
             self.q.put(("plan", n, item_text, plan, ask))
         threading.Thread(target=run, daemon=True).start()
 
-    def _weapon_damage(self, pob: dict | None, item_text: str, data: dict | None):
-        """The character's damage with this weapon and any mods, by PoB's own engine; None when it isn't up."""
+    def _pob_compare(self, pob: dict | None, wait: bool):
+        """compare(item text) for this character by PoB's own engine; None when it isn't up. wait: give one that
+        is starting a few seconds (never on the window's own thread)."""
         eng = getattr(self, "engine", None)
-        if not eng or not pob or eng.state != "ready" or self.cfg.get("pob_engine") is False:
+        if not eng or not pob or self.cfg.get("pob_engine") is False:
             return None
-        return craft_plan.damage_by_pob(lambda text: eng.compare(pob, text, timeout=3.0, swaps=pob.get("swaps")),
-                                        item_text, data)
+        end = time.time() + ENGINE_WAIT_S
+        while wait and eng.state == "starting" and time.time() < end:
+            time.sleep(0.1)
+        if eng.state != "ready":
+            return None
+        return lambda text: eng.compare(pob, text, timeout=3.0, swaps=pob.get("swaps"))
 
     def _on_plan(self, n: int, item_text: str, plan, ask: int | None) -> None:
         if n != self.plan_n or not self.craft:

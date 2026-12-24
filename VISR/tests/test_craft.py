@@ -307,6 +307,65 @@ def test_an_unlikely_suggestion_asks_for_less_but_a_picked_goal_stays():
     assert not kept.picked and kept.aims == mine                # the session's suggestion doesn't move either
 
 
+def _vitals(dps=100.0, ehp=1000.0, hit=500.0, speed=1.0, **hits):
+    return {"dps": dps, "ehp": ehp, "speed": speed, "hits": {**{t: hit for t in ("Physical", "Fire", "Cold", "Lightning", "Chaos")}, **hits}}
+
+
+def test_the_finished_item_keeps_what_fits():
+    """Goals at their lowest roll, the mods it has where they still fit, and one item for each way to meet an "or"."""
+    def finished(text, aims):
+        return cp.finished_items(cp.make_plan(text, DATA, POB, FEED, 25, 0.0, aims), text, DATA)
+    life, fast = cp.Aim((("Prefix", "IncreasedLife"),)), cp.Aim((("Prefix", "MovementVelocity"),))
+    ele = cp.Aim((("Suffix", "FireResistance"), ("Suffix", "LightningResistance")))
+    fire, lightning = finished(BOOTS, [fast, life, ele])
+    assert "Rarity: Rare\nVISR Plan\nLizardscale Boots\n" in fire and "Item Level: 82" in fire and "{" not in fire
+    assert "+31% to Fire Resistance" in fire and "+31% to Lightning Resistance" in lightning and "Lightning" not in fire
+    speed = next(l for l in BOOTS.splitlines() if "Movement Speed" in l)
+    assert speed in fire and fire.count("Movement Speed") == 1 and "+100 to maximum Life" in fire   # its own roll, not the goal's
+    # a low life makes way for a good one; mana and the other suffix stay, and so does an implicit
+    rare = _item("Boots", "Lizardscale Boots", "Rare", 82, "MovementVelocity5", "IncreasedLife2", "IncreasedMana3", "ColdResist2",
+                 extra="10% increased Stun Threshold (implicit)")
+    [text] = finished(rare, [life])
+    assert text.count("maximum Life") == 1 and "+100 to maximum Life" in text
+    assert "maximum Mana" in text and "Cold Resistance" in text and "Movement Speed" in text and "Stun Threshold" in text
+    # three prefixes and one more to come: nobody knows which one goes, so only the goal counts on that side
+    [text] = finished(rare, [cp.Aim((("Prefix", "LocalEvasionRating"),))])
+    assert "maximum Mana" not in text and "Movement Speed" not in text and "Cold Resistance" in text
+
+
+def test_if_it_lands_line():
+    plan = cp.make_plan(BOOTS, DATA, POB, FEED)
+    seen = []
+
+    def engine(*results, now=_vitals()):
+        def compare(text):
+            seen.append(text)
+            pick = results[0] if "Fire Resistance" in text or len(results) == 1 else results[1]
+            return {"vitals": now, "results": [{"slot": f"Slot {i}", "vitals": v} for i, v in enumerate(pick)]}
+        return compare
+    # the two biggest gains and the worst loss
+    plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(97, 1060, 500, 1.0, Fire=600.0)]), DATA)
+    assert plan.lands == (True, "+20% fire hit survived, +6% effective hit pool, \u22123% damage") and len(seen) == 2
+    assert "IF IT LANDS +20% fire hit" in "\n".join("".join(t for t, _s, _a in row) for row in cp.panel_rows(plan))
+    assert "If it lands, against the equipped item" in "\n".join(cp.prompt_section(plan))
+    # an "or" goal counts the way that helps least, two slots the one where it helps most
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(150)], [_vitals(110)]), DATA) == (True, "+10% damage")
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(90), _vitals(120)]), DATA) == (True, "+20% damage")
+    # not better: the losses come first
+    plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(80, 900, Fire=520.0)]), DATA)
+    assert not plan.lands[0]
+    assert cp.lands_text(plan) == "no better than what you're wearing: \u221220% damage, \u221210% effective hit pool, +4% fire hit survived"
+    plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(100.5)]), DATA)
+    assert cp.lands_text(plan) == "no better than what you're wearing"
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(speed=1.25)]), DATA) == (True, "+25% movement speed")
+    # nothing to compare: no line
+    for nothing in (lambda t: None, lambda t: {"error": "no"}, lambda t: {"vitals": _vitals(), "results": []}):
+        plan.lands = cp.try_finished(plan, BOOTS, nothing, DATA)
+        assert plan.lands is None and "IF IT LANDS" not in str(cp.panel_rows(plan)) and "If it lands" not in str(cp.prompt_section(plan))
+    done = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 0.0, [cp.Aim((("Prefix", "MovementVelocity"),))])
+    assert done.done and cp.try_finished(done, BOOTS, engine([_vitals(150)]), DATA) is None
+
+
 def test_choices_and_money():
     plan = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 24.5)
     assert plan.money_left == 0.5 and all(r.most <= 0.5 for r in plan.routes)
