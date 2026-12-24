@@ -911,11 +911,34 @@ def test_only_the_patched_pob_is_said_to_refresh_itself(tmp_path):
     assert "+++ b/src/Modules/ImportRefreshAll.lua" in patch            # what tells the patched one apart
 
 
-def test_values_newer_than_pobs():
+def test_pobs_new_type_names(tmp_path):
+    """PoB 0.28 split shields and quarterstaves off as types of their own. The game data keeps the old names,
+    because VISR versions that are already out read it too."""
+    if not (Path(__file__).resolve().parents[1] / "tools").is_dir():
+        pytest.skip("no tools/ here")
+    import build_pob_data as bpd
+
+    def base(name, typ, tags, sub=""):
+        return (f'itemBases["Metadata/Items/{name}"] = {{\n\tname = "{name}",\n\ttype = "{typ}",\n'
+                + (f'\tsubType = "{sub}",\n' if sub else "") + f'\ttags = {{ {tags} = true, }},\n\treq = {{ }},\n}}\n')
+    (tmp_path / "x.lua").write_text(base("A", "Buckler", "buckler", "Evasion") + base("B", "Crest Shield", "crest", "Armour/Energy Shield")
+                                    + base("C", "Quarterstaff", "warstaff") + base("D", "Staff", "staff"), encoding="utf-8")
+    got = {n: (b["type"], b.get("sub")) for n, b in bpd.parse_bases(tmp_path).items()}
+    assert got == {"A": ("Shield", "Evasion"), "B": ("Shield", "Armour/Energy Shield"), "C": ("Staff", "Warstaff"), "D": ("Staff", None)}
+    types = {b["type"] for b in DATA["items"]["bases"].values()}
+    assert {"Shield", "Staff"} <= types and not types & set(bpd.TYPE_NAMES)
+    assert all(DATA["gems"][g].get("weapons") in (None, "Any Shield") for g in ("Parry", "Shield Throw", "Magma Barrier"))
+    for r in DATA["items"]["runes"]:
+        assert "shield" not in r["slots"]                       # each kind of shield has its own entry
+
+
+def test_values_newer_than_pobs(monkeypatch):
     """A patch's exact values go in before PoB2 has them, and don't touch anything PoB2 has changed itself."""
     if not (Path(__file__).resolve().parents[1] / "tools").is_dir():
         pytest.skip("no tools/ here")
     import build_pob_data as bpd
+    monkeypatch.setattr(bpd, "AHEAD", {"FireDamagePercent1": ("8-12", "12-14"), "SpellDamage6": ("39-45", "42-48")})  # 1.0.1's
+    monkeypatch.setattr(bpd, "AHEAD_BASES", {"Runeforged Exquisite Vest": {"Evasion": (187, 340), "EnergyShield": (58, None)}})
     mods = {"FireDamagePercent1": {"text": ["(8-12)% increased Fire Damage"], "level": 8},
             "SpellDamage6": {"text": ["(50-60)% increased Spell Damage"]}, "Life1": {"text": ["+(8-12) to maximum Life"]}}
     bases = {"Runeforged Exquisite Vest": {"armour": {"Evasion": 187.0, "EnergyShield": 58.0, "Ward": 142.0}}}
