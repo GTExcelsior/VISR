@@ -148,13 +148,46 @@ def read_notes(path: Path | None = None) -> str:
 config_note = ""  # what was wrong with config.json at the last load_config (the start screen shows it)
 
 
-def _merge(defaults: dict, user: dict) -> dict:
+# Settings that aren't written into a new config.json, with their defaults: for _merge to know their kind.
+UNLISTED_SETTINGS = {"copy_method": "burst", "key_gap_ms": 20, "modifier_release_ms": 60, "profile_model": "",
+                     "pob_install_dir": "", "pob_engine": True, "pob_auto_refresh": True, "luajit_path": "",
+                     "profile_sources": ""}
+
+
+def _as_setting(default, value):
+    """value as the kind of thing the default is ("430" for a number is read as 430), or None."""
+    if isinstance(default, (int, float)) and not isinstance(default, bool):
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(number):
+            return None
+        if not isinstance(value, str):
+            return value
+        return int(number) if number.is_integer() else number
+    kind = bool if default is None else type(default)  # None: an on/off setting nobody has touched
+    return value if isinstance(value, kind) else None
+
+
+def _merge(defaults: dict, user: dict, unusable: list, inside: str = "") -> dict:
+    """The user's settings over the defaults. One of the wrong kind keeps the default and is named in
+    unusable: VISR used to fail to start on it."""
     out = dict(defaults)
     for k, v in user.items():
-        if isinstance(v, dict) and isinstance(defaults.get(k), dict):
-            out[k] = _merge(defaults[k], v)
-        elif not isinstance(defaults.get(k), dict):  # "window": null keeps the default window
+        d = defaults[k] if k in defaults else None if inside else UNLISTED_SETTINGS.get(k)
+        if k not in defaults and (inside or k not in UNLISTED_SETTINGS):
             out[k] = v
+        elif v is None:
+            continue
+        elif isinstance(d, dict) and isinstance(v, dict):
+            out[k] = _merge(d, v, unusable, f"{inside}{k}.")
+        elif (value := _as_setting(d, v)) is None:
+            unusable.append(inside + k)
+        else:
+            out[k] = value
     return out
 
 
@@ -177,7 +210,12 @@ def load_config(path: Path | None = None) -> dict:
     try:
         user = json.loads(decode_text(raw))
         if isinstance(user, dict):
-            return _merge(DEFAULT_CONFIG, user)
+            unusable: list = []
+            cfg = _merge(defaults, user, unusable)
+            if unusable:
+                config_note = (f"VISR can't use these settings in {path.name}, so it uses the default for them: "
+                               f"{', '.join(unusable)}.")
+            return cfg
     except json.JSONDecodeError as exc:
         where = f" (line {exc.lineno})"
     config_note = f"{path.name} has a mistake in it{where}, so VISR uses the default settings."
