@@ -333,7 +333,7 @@ def test_welcome_and_gem_check(app):
     assert app.history and app.history[0]["mode"] == "gem"
     app.show_history()
     app.root.update()
-    assert "(gem)" in body(app)
+    assert f"· {app.history[0]['name']}: CUT CLOSE COMBAT I ON DAGGER STAB\n" in body(app)
 
 
 def test_normal_check_and_views(app):
@@ -2173,3 +2173,11 @@ def test_start_screen_shows_the_version(app):
     app.root.update()
     assert not label.winfo_ismapped()
     app._show_welcome()
+
+
+def test_history_names_the_day_of_an_older_answer():
+    now = time.time()
+    assert visr._when({"time": now}) == time.strftime("%H:%M", time.localtime(now))
+    then = now - 3 * 86400
+    t = time.localtime(then)
+    assert visr._when({"time": then}) == f"{t.tm_mday} {time.strftime('%b %H:%M', t)}"

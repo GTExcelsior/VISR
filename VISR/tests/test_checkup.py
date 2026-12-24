@@ -364,7 +364,7 @@ def test_better_supports_in_both_sockets():
     eng = FakeEngine(Focus=1.3, Strong_II=1.4, Dash=9.0, Strong_III=9.0)
     idle, weak = cu.support_swaps(eng, pob, gem_data(), r)
     assert idle.do == "Strong II instead of Wide I" and idle.gains == [("damage", pytest.approx(0.4))]
-    assert "no damage counted for Wide I" in idle.cost
+    assert idle.cost.endswith("; no damage counted for it")  # Wide I, named just before
     assert weak.do == "Strong II instead of Fast II" and weak.gains == [("damage", pytest.approx(0.12))] and "no damage" not in weak.cost
     first, second = eng.tried
     assert first[0] == 3 and first[1] == {"Focus", "Strong II", "Red", "Expand"}  # Focus is on another skill too: that's fine

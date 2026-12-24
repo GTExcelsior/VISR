@@ -333,7 +333,7 @@ def support_swaps(engine, pob: dict, data: dict, raw: dict) -> list[Fix]:
         if old in idle:
             gone += [x["name"] for x in idle[1:] if fits(c, x)]
             ease = EASE["idle"]
-            cost += f"; no damage counted for {' or '.join(gone)}"
+            cost += f"; no damage counted for {'it' if len(gone) == 1 else 'them'}"  # named just before
         out.append(Fix("support", raw["skill"], f"{c['name']} instead of {' or '.join(gone)}", [("damage", gain)], "damage",
                        math.log(1 + gain) * ease, note=c["desc"], cost=cost))
     return out
