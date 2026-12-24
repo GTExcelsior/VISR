@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Linux: the program is about 4 MB smaller to download** (a fifth): it no longer carries picture formats it never opens.
 - **Works with Path of Building 0.28** (December 24), which has patch 1.0.1: new and Runeforged bases, the support Break Posture, corrected requirements and skill tags. It arrives as new game data, without a new version.
 - **Fix:** the passive Instruments of Power lets a Focus stay next to a staff for spells, not next to a quarterstaff.
 - **Linux: Path of Building's engine starts about 2 seconds sooner,** so the first F2 and F3 back in the game wait less for it.
