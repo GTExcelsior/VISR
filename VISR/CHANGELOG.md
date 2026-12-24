@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Works with Path of Building 0.28** (December 24), which has patch 1.0.1: new and Runeforged bases, the support Break Posture, corrected requirements and skill tags. It arrives as new game data, without a new version.
+- **Fix:** the passive Instruments of Power lets a Focus stay next to a staff for spells, not next to a quarterstaff.
+
 ## 1.7.0 (2026-12-24)
 - **Try before you spend.** The crafting panel (F3) has a new line, **IF IT LANDS**: what the finished item would change for your character compared with what you wear now, by Path of Building, before you use any currency. It changes with your goals, and says so when the item wouldn't be better.
 - **F2 and F3 right after a break wait for Path of Building.** VISR stops PoB's engine when you've been away for a while, and the first answer back in the game went out without PoB's numbers. Now it waits the few seconds the engine needs to start.

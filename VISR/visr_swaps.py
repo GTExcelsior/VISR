@@ -115,7 +115,7 @@ def off_hand_fits(main: dict, off: dict, passives: set[str]) -> bool:
         return other == "Quiver" or (other == "Wand" and "Arcane Archery" in passives)
     if kind == "Talisman" and "Lord of the Wilds" in passives:
         return other == "Sceptre" and off["rarity"] not in ("unique", "relic")
-    if kind == "Staff" and "Instruments of Power" in passives:
+    if kind == "Staff" and main.get("sub") != "Warstaff" and "Instruments of Power" in passives:  # not a quarterstaff
         return other == "Focus"
     if "onehand" not in tags and not big & tags:
         return False

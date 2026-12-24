@@ -124,8 +124,8 @@ def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
             if effect.get("unsupportable"):
                 entry["unsupportable"] = True
             weapons = _str(block, "weaponRequirements")
-            if weapons:
-                entry["weapons"] = weapons
+            if weapons:  # PoB 0.28 writes "Buckler, Targe" for skills any shield can use
+                entry["weapons"] = weapons.replace("Buckler, Targe", "Any Shield")
         found.setdefault(name, []).append((skill_id, entry))
     gems: dict[str, dict] = {}
     for name, entries in found.items():
@@ -184,6 +184,12 @@ def parse_mods(mod_lua: Path, spawnable_only: bool = True,
 BASE_RE = re.compile(r'^itemBases\["([^"]+)"\] = \{\n(.*?)^\}', re.S | re.M)
 
 
+# PoB 0.28 made these item types of their own. VISR, also the versions already out that read new game data,
+# knows them by the old names; the tags still tell the shields apart.
+TYPE_NAMES = {**dict.fromkeys(("Buckler", "Targe", "Tower Shield", "Crest Shield"), ("Shield", None)),
+              "Quarterstaff": ("Staff", "Warstaff")}
+
+
 def parse_bases(bases_dir: Path) -> dict[str, dict]:
     """Base items by name. Where several share one, it's PoB's default (lowest level, unique-only bases
     last) and "same_name" has the others; these have an "id", which PoB saves with the item."""
@@ -200,6 +206,9 @@ def parse_bases(bases_dir: Path) -> dict[str, dict]:
                 continue  # Diamonds and Time-Lost jewels aren't sold by vendors, but they drop
             e = {"type": typ, "tags": sorted(t for t in tag_list if t != "default")}
             sub = _str(b, "subType", "\t")
+            if typ in TYPE_NAMES:
+                e["type"], kind = TYPE_NAMES[typ]
+                sub = sub or kind
             if sub:
                 e["sub"] = sub
             req = re.search(r"^\treq = \{([^}]*)\}", b, re.M)
@@ -270,8 +279,8 @@ def parse_runes(runes_lua: Path) -> list[dict]:
         kind = None
         for slot, sb in re.findall(r'^\t\t\["([^"]+)"\] = \{\n(.*?)^\t\t\},?$', body, re.S | re.M):
             t = re.search(r'type = "(\w+)"', sb)
-            if not t or t.group(1) not in ("Rune", "SoulCore"):
-                continue
+            if not t or t.group(1) not in ("Rune", "SoulCore") or slot == "shield":
+                continue  # PoB 0.28 lists shields once more, next to the four kinds of shield
             kind = t.group(1)
             main = sb.split("bonded")[0]
             text = [x for x in re.findall(r'^\t+"((?:[^"\\]|\\.)*)",$', main, re.M)]
@@ -385,12 +394,8 @@ def parse_quests(tree_lua: Path, nodes: dict) -> list[dict]:
 # Values GGG has changed and PoB2's dev branch doesn't have yet: mod id -> (range in PoB, range in the
 # game), base -> {defence: (in PoB, in the game; None = gone)}. An entry does nothing once PoB has the new
 # value; main() then says so, and it can go.
-_RING, _AMULET = (("8-12", "12-14"), ("13-17", "15-18"), ("18-22", "19-23"), ("23-28", "24-28")), (
-    ("9-14", "14-18"), ("15-20", "19-23"), ("21-26", "24-28"), ("27-32", "29-34"), ("33-38", "35-41"), ("39-45", "42-48"))
-AHEAD = {  # 1.0.1, pathofexile2.com/community/post/24252
-    **{f"{kind}DamagePercent{i}": r for kind in ("Fire", "Cold", "Lightning", "Chaos") for i, r in enumerate(_RING, 1)},
-    **{f"SpellDamage{i}": r for i, r in enumerate(_AMULET, 1)}}
-AHEAD_BASES = {"Runeforged Exquisite Vest": {"Evasion": (187, 340), "EnergyShield": (58, None)}}
+AHEAD: dict[str, tuple[str, str]] = {}
+AHEAD_BASES: dict[str, dict[str, tuple[int, int | None]]] = {}
 
 
 def go_ahead(mods: dict, bases: dict) -> int:
@@ -433,7 +438,8 @@ def main(argv: list[str]) -> int:
         bases = parse_bases(data_dir / "Bases")
         left = go_ahead(mods, bases)
         go_ahead(every, {})
-        print(f"{left} values newer than PoB's put in" if left else "PoB has every value in AHEAD: the lists can be emptied")
+        if AHEAD or AHEAD_BASES:
+            print(f"{left} values newer than PoB's put in" if left else "PoB has every value in AHEAD: the lists can be emptied")
         def pool(name: str, types: tuple[str, ...] = ("Prefix", "Suffix")) -> dict:
             f = data_dir / f"{name}.lua"
             return parse_mods(f, types=types) if f.exists() else {}

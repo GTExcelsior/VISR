@@ -510,7 +510,7 @@ def rune_keys(base: dict) -> list[str]:
     GetSocketedAugmentTypes). A rune with both gives both."""
     tags, kind = set(base.get("tags", [])), base["type"].lower()
     if base["type"] == "Shield":
-        kind = next((k for t, k in RUNE_SHIELD_KEYS if t in tags), kind)
+        kind = next((k for t, k in RUNE_SHIELD_KEYS if t in tags), "tower shield")  # the Golden Shield has no tag
     elif base.get("sub") == "Warstaff":
         kind = "quarterstaff"
     broad = ["weapon"] if "weapon" in tags else ["armour"] if "armour" in tags else \

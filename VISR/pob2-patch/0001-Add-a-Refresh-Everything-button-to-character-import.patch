@@ -70,7 +70,7 @@ index 0000000..83c8ec6
 +			league = "Test",
 +			level = 12,
 +			equipment = {
-+				{ id = "refresh-test-dagger", frameType = 0, name = "", typeLine = "Glass Shank", inventoryId = "Weapon", ilvl = 10, properties = { } },
++				{ id = "refresh-test-dagger", frameType = 0, name = "", typeLine = "Glass Shank", baseType = "Glass Shank", inventoryId = "Weapon", ilvl = 10, properties = { } },
 +			},
 +			skills = { },
 +			jewels = { },
