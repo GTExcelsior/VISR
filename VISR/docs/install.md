@@ -117,9 +117,9 @@ To always use one specific build instead of the newest save, set `pob_build_file
 VISR can get an update for you, or you can add the file yourself. It works the same on Windows and Linux.
 
 ### From VISR
-1. Tray menu: **Updates > Check for updates now**.
+1. Click **Check for updates** on the start screen (click **V I S R** at the top to get there), or use the tray menu: **Updates > Check for updates now**.
 2. If there's a new version, VISR shows its release notes. Press **Download and install**.
-3. VISR downloads it from its GitHub page, checks it, and restarts as the new version. If you're waiting for an answer, it doesn't restart: use the tray's **Restart to install update** when you're ready.
+3. VISR downloads it from its GitHub page, checks it, and restarts as the new version. If you're waiting for an answer, it doesn't restart: use **Restart to install the update** on the start screen, or the tray menu, when you're ready.
 
 **New game data:** when there's no new version, the same check looks for newer item, gem and passive data, game notes and build notes, for example after a patch. VISR shows what changed. Press **Get it** (about 0.3 MB) and it's used from your next check on, without a restart. **Skip this one** stops the daily check from mentioning it.
 
@@ -127,14 +127,14 @@ VISR can get an update for you, or you can add the file yourself. It works the s
 
 **Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version or new game data is out, and still downloads nothing until you click.
 
-**No tray icon** (e.g. GNOME without a tray extension)? Turn on the daily check in Setup. It then appears as a link on the start screen (click **VISR** at the top to get there).
+**No tray icon** (e.g. GNOME without a tray extension)? The start screen has the links for all of this, and the daily check is in Setup. Only going back (below) needs the tray menu.
 
 **Going back:** **Updates > Go back to the previous version** restarts VISR as the version you had before. The current one is kept, so you can switch back the same way.
 
 VISR only installs releases that GitHub has locked against changes, and checks every download first. See [Privacy and security](privacy-and-security.md#updates). A copy you run from a git checkout isn't updated this way: use `git pull`.
 
 ### With a file
-- **From source:** put the new `VISR-src.zip` next to `VISR.pyw`, renamed to **`VISR-new.zip`**. Then either restart VISR (it installs the update as it starts), or use the tray menu's **Restart to install update** while it's running. Either way, VISR:
+- **From source:** put the new `VISR-src.zip` next to `VISR.pyw`, renamed to **`VISR-new.zip`**. Then either restart VISR (it installs the update as it starts), or click **Restart to install the update** on the start screen (it's in the tray menu too) while it's running. Either way, VISR:
   - checks the zip holds only VISR's code and data files (never programs, libraries or your own files),
   - backs up the current files to `VISR-previous/`,
   - unpacks the new ones,

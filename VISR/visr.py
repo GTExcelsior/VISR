@@ -61,6 +61,7 @@ BORDER_IN = "#9c7f52"
 BG = "#0c0a08"
 TITLE_BG = "#18130d"
 SCREEN_GAP = 8   # pixels kept free below the window
+ENGINE_WAIT_S = 10      # how long a check waits for Path of Building's engine, which starts in about 4 seconds
 ENGINE_IDLE_S = 30 * 60  # Path of Building's engine stops when you haven't been in the game for this long
 RESTART_NOTICE_MS = 2000  # how long an update's "VISR comes back by itself" shows before VISR closes
 VERDICT_BG = "#120e0a"
@@ -237,7 +238,7 @@ class App:
                                ("clear", "Clear", self.clear), ("setup", "Setup", self.open_setup),
                                ("char", "Char", self.open_character), ("gear", "Gear", self.show_gear),
                                ("hist", "History", self.show_history),
-                               ("checkup", "Check-up", self.start_checkup)):
+                               ("checkup", "Check-up", self.open_checkup)):
             b = tk.Label(tb, text=text, bg=TITLE_BG, fg=DIM, font=(self.serif, 9), cursor="hand2")
             b.pack(side="right", padx=6)
             b.bind("<Button-1>", lambda _e, c=cmd: c())
@@ -593,7 +594,7 @@ class App:
         self.set_verdict("")
         self.home = True
         self.version_lbl.place(in_=self.name_lbl, relx=1, anchor="ne")
-        links = [("Check again", self.recheck_home)] + ([self._update_link()] if self.update_offer or self.data_offer else [])
+        links = [("Check again", self.recheck_home), self._update_link()]
         self.home_notices = 0
         pob = self._load_pob()
         self.home_save = self._save_key(pob)
@@ -867,6 +868,14 @@ class App:
         self._ask_claude(gen, item_text, mode, gem)
 
     def _ask_claude(self, gen: int, item_text: str, mode: str, gem: dict | None = None) -> None:
+        if gen != self.gen:
+            return  # cleared, or another check, while this one waited
+        if (mode != "gem" and self.engine.state == "starting" and time.time() - self.started_at < ENGINE_WAIT_S
+                and core.find_pob_build(self.cfg)):  # just back in the game: a few seconds are worth PoB's own numbers
+            self.holdup = "Starting Path of Building"
+            self.root.after(200, self._ask_claude, gen, item_text, mode, gem)
+            return
+        self.holdup = ""
         try:
             prompt = self._check_prompt(item_text, mode, gem)
         except Exception as exc:  # noqa: BLE001 - say so, or the window would wait forever
@@ -983,6 +992,19 @@ class App:
         return core.build_plan_prompt(character, pob, extra)
 
     # ------------------------------------------------------------------ check-up: why you die, what helps
+    def _checkup_key(self) -> str:
+        """What a check-up depends on: your save, the gear you marked and where the game log says you are."""
+        pob, area = self._load_pob(), self._read_area() or {}
+        return repr((self._save_key(pob), (pob or {}).get("swaps"), {k: v for k, v in area.items() if k != "log_mtime"}))
+
+    def open_checkup(self) -> None:
+        """The Check-up button: the last one, unless something changed since."""
+        c = self.checkup
+        if c and not c["error"] and not c["killer"] and c["key"] == self._checkup_key():
+            self.show_checkup()
+        else:
+            self.start_checkup()
+
     def start_checkup(self, group: int | None = None, killer: str = "") -> None:
         """Measure the build in the background. group: the skill to look at, else the one you picked for
         this save, else Path of Building's main skill.
@@ -1006,7 +1028,8 @@ class App:
         if group is None and self.checkup and self._save_key(self.checkup["pob"]) == self._save_key(pob):
             group = self.checkup["group"]
         area, data = self._read_area(), gems.load_pob_data()
-        self.checkup = {"pob": pob, "area": area, "group": group, "killer": killer, "check": None, "searching": True, "error": "", "at": time.strftime("%H:%M")}
+        self.checkup = {"pob": pob, "area": area, "group": group, "killer": killer, "check": None, "searching": True, "error": "", "at": time.strftime("%H:%M"),
+                        "key": self._checkup_key()}
         self.show_checkup(new_page=False)
 
         def run() -> None:
@@ -1718,7 +1741,7 @@ class App:
             elif mode == "check" and verdict and core.verdict_kind(verdict) == "craft" and self.current:
                 item = self.current["item"]
                 links.append((f"Plan the craft ({self.cfg['hotkey_craft'].upper()})", lambda: self.begin_craft(item)))
-            elif mode == "checkup" and self.checkup:
+            elif mode in ("checkup", "plan") and self.checkup:
                 links.append(("Back to the check-up", self.show_checkup))
             links += self._equip_links()
             if self.current and self.current.get("prompt"):
@@ -1941,7 +1964,7 @@ class App:
         elif action == "history":
             self.show_history()
         elif action == "checkup":
-            self.start_checkup()
+            self.open_checkup()
         elif action == "autohide":
             self.cfg["auto_hide_s"] = int(arg)
             core.save_config(self.cfg)
@@ -1998,8 +2021,7 @@ class App:
                 self.tray.update_menu()
             if new:
                 log.info("update ready: %s", new)
-                if not self.working:
-                    self.set_status("Update ready: tray icon > Restart to install")
+                self._mention("Update ready to install")
 
     # Finding one online (visr_update): only when you ask, or once a day if you turned that on.
     # Downloading and installing always takes a click.
@@ -2112,7 +2134,7 @@ class App:
             if self.tray:
                 self.tray.update_menu()
             if self.working:  # don't cut off an answer you're waiting for
-                self.set_status("Update ready: tray icon > Restart to install")
+                self.set_status("Update ready: it installs when VISR restarts")
             else:
                 self.install_update()
         elif what == "download_failed":
@@ -2126,11 +2148,13 @@ class App:
             self.set_body(f"- Stopped: {why}.\n+ Nothing was changed, and the download was deleted.",
                           [("Try again", self.download_update)] if self.update_offer else None)
 
-    def _update_link(self):
-        """A link for the welcome screen, for desktops without a tray icon."""
+    def _update_link(self) -> tuple:
+        """The start screen's link for updates: not every desktop has a tray icon."""
+        if self.update_ready:
+            return ("Restart to install the update", self.install_update)
         if self.update_offer:
             return ("See what's new in the update", self.show_update)
-        return ("See the new game data", self.show_data) if self.data_offer else None
+        return ("See the new game data", self.show_data) if self.data_offer else ("Check for updates", self.check_updates_now)
 
     def show_data(self) -> None:
         """Newer game facts for this version of VISR (visr_data): what changed, and a link to get them."""

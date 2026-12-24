@@ -73,6 +73,7 @@ Replaces Ring 1 (Grim Band) and ...             one-line summary
 - **Compare with your build guide** asks Claude about the gaps between your character and your guide: see [What next?](#what-next).
 
 Good to know:
+- Open it again and you see the last measurement, unless your save, the gear you marked, your area or your deaths changed since. **Check again** always measures anew.
 - It needs Path of Building 2 and a recent import. Items you marked with **I equipped this** count, but no other mods are tried on them until your next import.
 - Enemy hits are Path of Building's estimates for a standard enemy at your area's level. Real bosses have attacks that hit harder or softer.
 - The resistance penalty follows the act in your game log, whatever Path of Building is set to.
