@@ -7,19 +7,20 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-24 (pull request 93)
+- Last round: 2026-12-24 (pull requests 94, 95)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
 - Latest release: 1.7.0 (17a9eb9). Merged since and waiting for a release: Instruments of Power fix (92), faster engine
-  start on Linux (93)
+  start on Linux (93), a bad value in config.json no longer stops the start (94), smaller Linux download (95). Worth
+  a release when the owner likes: 94 and 95 are both things players feel.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Linux engine start 6.5 → 4.5 s (93); the rest is PoB's own loading. Windows start, memory, download size: unmeasured |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | never | |
-| Simpler code: dead code, duplicates, oversized functions, unused files | never | |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured |
+| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | config.json fixed (94). Hand-edited history.json still breaks History (only VISR writes it: left). Odd item texts not tried |
+| Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-24 | vulture and pyflakes: only 3 unused constants and 2 imports. Duplicates and long functions not looked at |
 | Simpler screens: clutter, unclear words, too many clicks | never | |
 | Claude's answers: rules files against the current game, contradictions, wasted words | never | |
 | Tests: behaviour without a test, slow or fragile tests | never | |
@@ -29,11 +30,12 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
+  one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - Show which build note matched the player's build (one line, where the build is named).
 - Build note for Decay Chayula daggers (needs dated sources from builds played on 1.0).
 - Download counter badge in the README.
 - VISR takes the keyboard for a moment after the restart that installs an update.
-- A long path to Claude runs out of its box in Setup.
 - Dragging off a link highlights text.
 - Long crafting answers push "End this crafting session" below the visible part.
 - After equipping a two-hander, the shield stays in Path of Building's off-hand slot.
@@ -54,13 +56,16 @@ Confirm each one first; drop it if it isn't worth its cost.
 
 ## What works (how to run a round well)
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
-  VISR_POB_SRC set. About 40 seconds.
+  VISR_POB_SRC set (/usr/bin/python3.12 by name). About 40 seconds. A worker crash in focus_force: run again.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
+- Cheap ways to find real things: start the real window with damaged settings files; list what the built program
+  carries (PyInstaller's CArchiveReader) and leave out what isn't used.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-24: upkeep clean. Broken settings no longer stop VISR (94); Linux download a fifth smaller (95).
 - 2026-12-24: upkeep clean. Linux engine start about 2 s sooner: the rewriter's character loop became a regex (93).
