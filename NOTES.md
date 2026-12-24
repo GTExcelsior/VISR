@@ -29,6 +29,9 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- Show which build note matched the player's build (one line, where the build is named).
+- Build note for Decay Chayula daggers (needs dated sources from builds played on 1.0).
+- Download counter badge in the README.
 - VISR takes the keyboard for a moment after the restart that installs an update.
 - A long path to Claude runs out of its box in Setup.
 - Dragging off a link highlights text.
@@ -39,11 +42,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Tiers of items from older saves are about 5% wrong.
 - Measure on Windows (CI) how long the engine takes to start: it uses PoB's own LuaJIT, so 93 doesn't help there.
 
-## Proposals for the owner (bigger or visible features: don't build before an OK)
+## Proposals for the owner (major new features only; build small ones yourself)
 - Price trends
-- Show which build note matched the player's build
-- Build note for Decay Chayula daggers
-- Download counter badge in the README
 
 ## Tried and dropped (don't propose again)
 - A shorter crafting_rules.md: saved about 8% of the input and flipped 2 of 4 test verdicts (2026-12-23)
