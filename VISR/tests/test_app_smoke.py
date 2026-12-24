@@ -752,6 +752,22 @@ def test_daily_check_is_off_until_turned_on(app, upd):
     assert app.cfg["update_check"] is False
 
 
+def test_updates_without_a_tray_icon(app, upd, monkeypatch):
+    monkeypatch.setattr(app, "tray", None)
+    app._show_welcome()
+    assert upd.log == []
+    click(app, "Check for updates")
+    upd.pump()
+    assert upd.log == ["check"] and "1.1.0 is available" in app.name_lbl.cget("text")
+    app.update_offer = None
+    app._show_welcome()
+    monkeypatch.setattr(core, "pending_source_update", lambda folder: upd.file)
+    app._check_for_update()                                    # a file you put there yourself
+    assert app.status_lbl.cget("text") == "Update ready to install: click the link above"
+    click(app, "Restart to install the update")
+    assert upd.log == ["check", ("install", upd.file)]
+
+
 def test_the_update_page_links_to_all_release_notes(app, upd, monkeypatch):
     opened = []
     monkeypatch.setattr(visr.plat, "open_url", opened.append)
@@ -1954,6 +1970,76 @@ def test_the_build_guide_comparison_is_on_the_check_up_page(app, checkup, monkey
     assert "needs your character" in body(app)
     _click(app, link)
     assert len(app.prompts) == 3
+
+
+def test_the_check_up_button_measures_only_what_changed(app, checkup, monkeypatch):
+    area = {"area_id": "G1_1", "area_level": 10, "log_mtime": 1, "deaths": []}
+    monkeypatch.setattr(app, "_read_area", lambda: dict(area))
+
+    def press():
+        app.buttons["checkup"].event_generate("<Button-1>")
+        app.root.update()
+        while not app.q.empty():
+            app._handle(app.q.get_nowait())
+        assert app.name_lbl.cget("text") == "Check-up" and "BEST FIXES" in body(app)
+        return len(checkup)
+    assert press() == 1
+    app.show_history()
+    area["log_mtime"] = 2                                        # the game writes to its log all the time
+    assert press() == 1 and app.status_lbl.cget("text").startswith("Measured at ")
+    area["deaths"] = [{"when": "x"}]
+    assert press() == 2                                          # you died since
+    area["area_level"] = 11
+    assert press() == 3
+    app.checkup["error"] = "timed out"
+    assert press() == 4
+    app.start_checkup(killer="Cold")
+    assert press() == 6                                          # from the last death's hit back to everything
+    pob = app._load_pob()
+    monkeypatch.setattr(app, "_load_pob", lambda: dict(pob, swaps=[{"slot": "Boots"}]))
+    monkeypatch.setattr(app, "_sync_warnings", lambda *a: [])
+    assert press() == 7                                          # you marked something as equipped
+    _click(app, "Check again")
+    assert len(checkup) == 8                                     # asked for, so it does
+
+
+def test_from_what_next_back_to_the_check_up(app, checkup):
+    app.start_checkup()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    _click(app, "Compare with your build guide")
+    app._finish("VERDICT: NEXT STEPS\n1. Boots", {})
+    _click(app, "Back to the check-up")
+    assert app.name_lbl.cget("text") == "Check-up" and "BEST FIXES" in body(app) and checkup == [None]
+
+
+def test_a_check_waits_for_an_engine_that_is_starting(app, checkup, monkeypatch):
+    """Just back in the game after a break, F2 used to go out without Path of Building's numbers."""
+    states, later = [], []
+    monkeypatch.setattr(app, "_check_prompt", lambda *a: states.append(app.engine.state) or "prompt")
+    monkeypatch.setattr(core, "find_pob_build", lambda cfg: Path("Mine.xml"))
+    real = app.root.after
+    monkeypatch.setattr(app.root, "after", lambda ms, fn=None, *a: later.append(lambda: fn(*a)) if fn == app._ask_claude else real(ms, fn, *a))
+    monkeypatch.setattr(app.engine, "state", "starting")
+    app.start_check(RING)
+    assert states == [] and app.working and app.holdup == "Starting Path of Building"
+    later.pop()()
+    assert states == [] and len(later) == 1
+    app.engine.state = "ready"
+    later.pop()()
+    assert states == ["ready"] and app.holdup == "" and not later
+    app.engine.state = "starting"
+    app.start_check(RING)
+    app.clear()                                                  # you didn't want to wait
+    later.pop()()
+    assert states == ["ready"] and not later
+    app.start_check(RING)
+    app.started_at -= visr.ENGINE_WAIT_S                         # it takes too long: go on without it
+    later.pop()()
+    assert states == ["ready", "starting"] and not later
+    monkeypatch.setattr(core, "find_pob_build", lambda cfg: None)
+    app.start_check(RING)                                        # no save, so nothing to wait for
+    assert len(states) == 3 and not later
 
 
 def test_check_up_says_what_it_needs(app, checkup, monkeypatch):

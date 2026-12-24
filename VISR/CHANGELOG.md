@@ -4,6 +4,10 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Build note for dagger Acolytes of Chayula** (Blade of Night, Shadow Assault, Eclipse): flat elemental damage and Melee Skill levels on the daggers before increased physical damage. It arrives as new game data, without a new version.
+- **F2 right after a break waits for Path of Building.** VISR stops PoB's engine when you've been away for a while. The first check back in the game went out without PoB's numbers; now it waits the few seconds the engine needs to start.
+- **Check-up opens at once when nothing changed.** It measures again when your save, the gear you marked, your area or your deaths changed, or when you click **Check again**.
+- **From What next? back to the check-up** in one click.
+- **Check for updates on the start screen,** for desktops without a tray icon. When an update is waiting, the same spot says **Restart to install the update**.
 
 ## 1.6.1 (2026-12-23)
 - **Better supports for all your skills.** A new link on the Check-up page looks for the best other support for each of your damage skills, the basic attack included, and shows what it gains, what it does and what you'd give up. It runs only when you click it.

@@ -61,7 +61,7 @@ Every run also uses:
 - **Your guide pages,** fetched by Claude Code during *Create build profile* only.
 - **Market prices,** only if you tick **Use live market prices** in Setup (off by default) or set your own `prices_url`: one small file from GitHub (or your address), about once an hour while the game is in front, and every 10 minutes while the list itself is out of date. The request holds your IP address and the program name, nothing about you, your items or your character.
 - **PyPI (Python package index),** when running from source: on first start, and after updates that change `requirements*.txt`. This installs `keyboard` on Windows, and pynput, python-xlib, pystray and Pillow on Linux.
-- **GitHub, for updates:** only when you click **Check for updates now**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**, new game data only when you click **Get it**. See [Updates](#updates).
+- **GitHub, for updates:** only when you click **Check for updates**, or once a day if you turn that on (off by default). An update is downloaded only when you click **Download and install**, new game data only when you click **Get it**. See [Updates](#updates).
 
 There's no telemetry, and VISR never contacts the game's servers either: with the optional patched PoB2, the character download is PoB2's own, with PoB2's sign-in.
 
