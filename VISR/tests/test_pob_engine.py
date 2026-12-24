@@ -96,6 +96,21 @@ def test_python_callback():
     assert lua.call("shout", "ab") == "ABab"
 
 
+@pytest.mark.parametrize("code, hidden", [
+    ('a = "x += 1" b', '"x += 1"'),
+    (r"a = 'it\'s -- not a comment' b", r"'it\'s -- not a comment'"),
+    ("a -- it's\nb", "-- it's"),
+    ('a --[==[ "\n]] ]==] b', '--[==[ "\n]] ]==]'),
+    ("a = [[ -- ' ]] b", "[[ -- ' ]]"),
+    ('a = "left open', '"left open'),
+    ("a --[[ left open\n b", "--[[ left open\n b"),
+])
+def test_rewriter_knows_code_from_text(code, hidden):
+    mask = lp._code_mask(code)
+    start = code.index(hidden)
+    assert [i for i, is_code in enumerate(mask) if not is_code] == list(range(start, start + len(hidden)))
+
+
 def test_rewrite_leaves_plain_lua_alone():
     plain = "local a = {b = 1}\nif a.b ~= 2 then a.b = a.b + 1 end\nreturn a.b"
     assert lp.rewrite(plain) == plain

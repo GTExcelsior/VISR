@@ -8,39 +8,18 @@ COMPOUND = re.compile(r'(^[ \t]*|\b(?:do|then|else)[ \t]+)([A-Za-z_]\w*(?:\.[A-Z
 KEYWORD_RE = re.compile(r"\b(function|if|elseif|else|then|end|do|while|for|repeat|until|continue)\b")
 
 
-def _code_mask(code: str) -> list[bool]:
-    """True for characters that are code (not inside strings or comments)."""
-    n, i = len(code), 0
-    mask = [True] * n
-    while i < n:
-        c = code[i]
-        if code.startswith("--", i):
-            m = re.match(r"--\[(=*)\[", code[i:])
-            if m:
-                end = code.find("]" + m.group(1) + "]", i)
-                end = n if end < 0 else end + len(m.group(1)) + 2
-            else:
-                end = code.find("\n", i)
-                end = n if end < 0 else end
-            for k in range(i, end):
-                mask[k] = False
-            i = end
-        elif c in "\"'":
-            j = i + 1
-            while j < n and code[j] != c:
-                j += 2 if code[j] == "\\" else 1
-            for k in range(i, min(j + 1, n)):
-                mask[k] = False
-            i = j + 1
-        elif c == "[" and re.match(r"\[(=*)\[", code[i:]):
-            m = re.match(r"\[(=*)\[", code[i:])
-            end = code.find("]" + m.group(1) + "]", i)
-            end = n if end < 0 else end + len(m.group(1)) + 2
-            for k in range(i, end):
-                mask[k] = False
-            i = end
-        else:
-            i += 1
+# Comments and strings, long ones first. One left open runs to the end.
+NOT_CODE = re.compile(r'''--\[(=*)\[.*?(?:\]\1\]|\Z)|--[^\n]*
+                      |"[^"\\]*(?:\\.[^"\\]*)*\\?"?|'[^'\\]*(?:\\.[^'\\]*)*\\?'?
+                      |\[(=*)\[.*?(?:\]\2\]|\Z)''', re.S | re.X)
+
+
+def _code_mask(code: str) -> bytearray:
+    """1 for each character that is code, 0 inside strings and comments. A regex, not a walk through
+    the characters: that was a third of the engine's start on Linux."""
+    mask = bytearray(b"\1") * len(code)
+    for m in NOT_CODE.finditer(code):
+        mask[m.start():m.end()] = bytes(m.end() - m.start())
     return mask
 
 
