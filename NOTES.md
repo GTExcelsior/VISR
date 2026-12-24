@@ -7,11 +7,11 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-24 (pull requests 94, 95)
+- Last round: 2026-12-24 (pull requests 96, 97)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
 - Latest release: 1.7.0 (17a9eb9). Merged since and waiting for a release: Instruments of Power fix (92), faster engine
-  start on Linux (93), a bad value in config.json no longer stops the start (94), smaller Linux download (95). Worth
-  a release when the owner likes: 94 and 95 are both things players feel.
+  start on Linux (93), a bad value in config.json no longer stops the start (94), smaller Linux download (95), shorter
+  start screen (96), no resistance runes advised for weapons (97). Worth a release when the owner likes.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -21,8 +21,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | config.json fixed (94). Hand-edited history.json still breaks History (only VISR writes it: left). Odd item texts not tried |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-24 | vulture and pyflakes: only 3 unused constants and 2 imports. Duplicates and long functions not looked at |
-| Simpler screens: clutter, unclear words, too many clicks | never | |
-| Claude's answers: rules files against the current game, contradictions, wasted words | never | |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-24 | Start screen, History, check-up trimmed (96). Setup, gem, crafting panel with prices, update pages not judged |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-24 | Rune error fixed (97). Wording not A/B tested |
 | Tests: behaviour without a test, slow or fragile tests | never | |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-24 | Links checked |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-23 | Build notes updated |
@@ -40,6 +40,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Long crafting answers push "End this crafting session" below the visible part.
 - After equipping a two-hander, the shield stays in Path of Building's off-hand slot.
 - No link back from History or Gear to a finished crafting answer.
+- An answer opened from History has no follow-up box, "Equipped in" or "Flag" links.
 - Four weapons made with runes are not told apart.
 - Tiers of items from older saves are about 5% wrong.
 - Measure on Windows (CI) how long the engine takes to start: it uses PoB's own LuaJIT, so 93 doesn't help there.
@@ -63,9 +64,13 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
 - Cheap ways to find real things: start the real window with damaged settings files; list what the built program
   carries (PyInstaller's CArchiveReader) and leave out what isn't used.
+- Screens: start visr.App in a script under Xvfb (config with pob_build_file = tests/e2e/pob_checkup_build.xml,
+  claude_path = fake_claude.py), call show_gear / open_checkup / start_check, grab with ImageMagick `import`.
+- Two pull requests both add a changelog line: the second needs main merged in and a new build.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-24: upkeep clean. Less text on screens (96); runes advised correctly (97).
 - 2026-12-24: upkeep clean. Broken settings no longer stop VISR (94); Linux download a fifth smaller (95).
 - 2026-12-24: upkeep clean. Linux engine start about 2 s sooner: the rewriter's character loop became a regex (93).
