@@ -452,3 +452,54 @@ def swap_gem(xml: str, group: int, old: str, new: str) -> str:
     gem.set("nameSpec", new)
     gem.set("level", "1")
     return ET.tostring(root, encoding="unicode")
+
+
+# --------------------------------------------------------------------------- advice that has to be right
+def test_withered_passives_without_a_use_are_named():
+    """Blighted Blade on a build that only hits: a point to refund. With the keystone, a unique that uses it or
+    damage over time, it isn't."""
+    data = {"tree": {"nodes": {
+        "1": ["Blighted Blade", "notable", ["50% chance to Wither on Hit for 4 seconds with Ambushing Dagger Skills"], ""],
+        "2": ["Withered Effect", "small", ["10% increased Withered Magnitude"], ""],
+        "3": ["Withering Disintegration", "keystone", ["Withered you inflict also increases Chaos Hit Damage Taken", "You deal no Damage over Time"], ""],
+        "4": ["Strong", "small", ["10% increased Damage"], ""]}}}
+    hits = {"skills": [{"dps": 1000.0, "dot": 1.0}]}
+
+    def wasted(nodes, raw=hits, slots=()):
+        return cu.wasted_passives(raw, {"tree": {"nodes": nodes}, "slots": list(slots)}, data)
+    got = wasted(["1", "2", "2", "4", "99"])
+    assert len(got) == 1 and "Blighted Blade, 2 x Withered Effect." in got[0] and "Refund" in got[0] and "Strong" not in got[0]
+    assert wasted(["1", "3"]) == wasted(["4"]) == wasted([]) == []
+    assert wasted(["1"], {"skills": [{"dps": 1000.0, "dot": 1.0}, {"dps": 500.0, "dot": 200.0}]}) == [] == wasted(["1"], {"skills": []})
+    assert wasted(["1"], slots=[("Body Armour", "Withered you inflict also increases Fire Hit Damage Taken")]) == []
+    assert wasted(["1"], slots=[("Ring 1", "25% increased Withered Magnitude")]) == got[:0] + wasted(["1"])
+    assert cu.wasted_passives(hits, {"tree": {"nodes": ["1"]}}, None) == []
+
+
+def test_stages_path_of_building_counts_as_none(engine, character):
+    """Wind Dancer's stages start at 0 in PoB's Configuration: both numbers and the setting's name."""
+    pob, c = character
+    u = next(x for x in c.raw["unset"] if "Wind Dancer" in x["setting"])
+    assert u["most"] == 3 and u["full"]["ehp"] > 1.05 * u["now"]["ehp"]
+    assert u["now"]["ehp"] == pytest.approx(c.raw["vitals"]["ehp"])
+    now, full = f"{u['now']['ehp']:,.0f}", f"{u['full']['ehp']:,.0f}"
+    save = engine.gear_report(pob)  # What next? has the numbers the player sees in PoB, with the save's own penalty
+    own = save["unset"][0]
+    assert f"{own['now']['ehp']:,.0f} -> {own['full']['ehp']:,.0f}" in "\n".join(pe.unset_section(save))
+    for text in ("\n".join("".join(p[0] for p in row) for row in cu.report_rows(c)), "\n".join(cu.prompt_section(c))):
+        assert '"# of Wind Dancer Stacks" as 0' in text and "maximum of 3" in text and f"{now} -> {full}" in text
+    assert cu.examine(engine, pob, AREA).raw["vitals"] == c.raw["vitals"]  # and the build is as it was
+
+
+def test_stages_you_set_yourself_are_left_alone(engine, tmp_path):
+    text = CHARACTER.read_text(encoding="utf-8")
+    import re
+    mine = re.sub(r"(<ConfigSet [^>]*?)(/>|>)", lambda m: m[1] + '><Input name="windDancerStacks" number="2"/>' + ("</ConfigSet>" if m[2] == "/>" else ""), text, count=1)
+    if mine == text:
+        mine = re.sub(r"<Config\b[^>]*?(/>|>)", lambda m: '<Config activeConfigSet="1"><ConfigSet id="1" title="Default"><Input name="windDancerStacks" number="2"/></ConfigSet>'
+                      + ("</Config>" if m[1] == "/>" else ""), text, count=1)
+    assert mine != text
+    path = tmp_path / "two.xml"
+    path.write_text(mine, encoding="utf-8")
+    c = cu.examine(engine, core.load_pob_build(path), AREA)
+    assert not [x for x in c.raw["unset"] if "Wind Dancer" in x["setting"]]

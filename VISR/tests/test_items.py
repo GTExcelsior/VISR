@@ -450,3 +450,39 @@ def test_liquid_emotions_on_jewels():
     assert all(l.startswith("- Ancient ") for l in lost.strip().splitlines()[1:]) and "Upgrades Radius to Large" in lost
     assert "increased Evasion Rating" in emotions("Emerald") and "Maximum Chaos Resistance" in emotions("Diamond")
     assert not emotions("Ruby", "check") and not emotions("Gold Ring")
+
+
+# --------------------------------------------------------------------------- runes that can't be replaced
+BOUND_GLOVES = """Item Class: Gloves
+Rarity: Rare
+Grim Grip
+Polished Bracers
+--------
+Sockets: S
+--------
+Item Level: 80
+--------
+Can roll Marksman modifiers (rune)
+--------
+{ Prefix Modifier "Sanguine" (Tier: 7) \u2014 Life }
++35(30-39) to maximum Life
+"""
+
+
+def test_a_socket_bound_rune_means_no_free_socket():
+    """Kolr's Hunt can't be replaced: no rune is offered for these gloves, in a check, a plan or a crafting plan."""
+    base = IT["bases"]["Polished Bracers"]
+    assert vi.bound_runes(BOUND_GLOVES, base, IT) == ["Kolr's Hunt"]
+    for mode in ("check", "craft"):
+        said = "\n".join(vi.item_sections(BOUND_GLOVES, DATA, mode, 80))
+        assert "- It holds Kolr's Hunt (socket-bound: can never be removed or replaced). No socket for another rune." in said
+        assert "Runes and soul cores for this item type" not in said and "Storm" not in said
+    free = BOUND_GLOVES.replace("Can roll Marksman modifiers (rune)", "+12% to Lightning Resistance (rune)")
+    said = "\n".join(vi.item_sections(free, DATA, "craft", 80))
+    assert "It holds" not in said and "Storm" in said and "- Socket-bound (can never be removed" in said
+    assert vi.bound_runes(BOUND_GLOVES.replace(" (rune)", ""), base, IT) == []  # a mod of its own isn't a rune
+    saved = "Rarity: RARE\nGrim Grip\nPolished Bracers\nSockets: S S\nRune: Kolr's Hunt\nRune: Iron Rune\nImplicits: 0\n+80 to maximum Life"
+    pob = {"slots": [("Gloves", saved), ("Helmet", saved.replace("Kolr's Hunt", "Iron Rune"))]}
+    section = vi.bound_section(pob, DATA)
+    assert len(section) == 2 and section[1].startswith("- Gloves holds Kolr's Hunt") and section[1].endswith("Sockets left for other runes: 1.")
+    assert vi.bound_section({"slots": pob["slots"][1:]}, DATA) == [] == vi.bound_section(None, DATA)

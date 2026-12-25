@@ -14,6 +14,7 @@ Rules:
 - If attributes or Spirit fall short of what gear, gems or persistent skills need, make that a step of its own ("not measured"): a gem or skill that doesn't work costs more than any fix here gains.
 - Fixes can overlap: two that both raise the same resistance don't add up past its maximum. Say which one to skip.
 - A support that adds no damage in Path of Building may still be useful (more projectiles, duration, a debuff). Don't call it useless: say what the player would lose.
+- When a number depends on a Path of Building setting, give the setting and both values, never only the higher one.
 - Don't contradict the build notes without saying so. Don't suggest what the character can't use yet.
 - No advice on trading prices beyond what the input gives.
 

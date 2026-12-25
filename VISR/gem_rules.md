@@ -5,6 +5,7 @@ The "Gem facts", "Your skills and supports" and "What this ... can cut" sections
 How PoE2 1.0 gems work:
 - Each support costs one slot of support gem capacity in its colour (Str/Dex/Int); capacity is one per 5 points of that attribute. A support whose colour has no capacity left can't be socketed until the player gains that attribute or removes another support of that colour.
 - The same support can be used on several skills, as many copies as you like. On one skill, only one support per family (a higher tier of the same family replaces the lower one).
+- A character holds 9 skill gems (skills from gear, the tree or the weapon don't count). When all 9 are in use, name the gem that comes out in the same line as the new one.
 - A skill gem starts with 2 support sockets; Jeweller's Orbs add more. Free sockets aren't known from PoB, so say "if it has a free socket", or name which support to swap out.
 - Persistent skills that reserve Spirit cost more Spirit for each support added; if Spirit is fully used, adding a support can switch the skill off.
 - Uncut Skill/Spirit Gems raise an existing gem to their level, but only if the character level meets the gem level's requirement (given under Gem facts).

@@ -518,18 +518,63 @@ def rune_keys(base: dict) -> list[str]:
     return [kind] + (["sword"] if "sword" in kind else []) + broad
 
 
+def bound_runes(text: str, base: dict, it: dict) -> list[str]:
+    """The socket-bound runes in an item: they can never be taken out or replaced, so their sockets are gone.
+    A PoB save names its runes ("Rune: Kolr's Hunt"); the game's copy shows only what they do."""
+    named = re.findall(r"^Rune: (.+?)\s*$", text, re.M)
+    runes = [r for r in it.get("runes", []) if r.get("bound")]
+    if named:
+        return [n for n in named if any(r["name"] == n for r in runes)]
+    shown = {l.rsplit(" (rune)", 1)[0].strip() for l in text.splitlines() if "(rune)" in l}
+    out = []
+    for r in runes:
+        texts = [r["slots"][k]["text"] for k in rune_keys(base) if k in r["slots"]]
+        if any(t and set(t) <= shown for t in texts):
+            out.append(r["name"])
+    return out
+
+
+def bound_names(data: dict | None) -> list[str]:
+    return [r["name"] for r in (items_data(data) or {}).get("runes", []) if r.get("bound")]
+
+
+def bound_line(text: str, base: dict, it: dict) -> str:
+    """"holds Kolr's Hunt (socket-bound: ...)", or "" without one."""
+    bound = bound_runes(text, base, it)
+    if not bound:
+        return ""
+    sockets = re.search(r"^Sockets:(.*)$", text, re.M)
+    left = len(re.findall(r"\bS\b", sockets[1])) - len(bound) if sockets else 0
+    return (f"holds {', '.join(bound)} (socket-bound: can never be removed or replaced). "
+            + (f"Sockets left for other runes: {left}." if left > 0 else "No socket for another rune."))
+
+
+def bound_section(pob: dict | None, data: dict | None) -> list[str]:
+    """The equipped items whose sockets can't change any more, or []."""
+    it, lines = items_data(data), []
+    for slot, text in (pob or {}).get("slots") or [] if it else []:
+        name = find_base(core.parse_item_header(text), it)
+        held = bound_line(text, resolve_base(name, text, it), it) if name else ""
+        if held:
+            lines.append(f"- {slot} {held}")
+    return ["## Equipped sockets that can't change"] + lines if lines else []
+
+
 def rune_lines(base: dict, it: dict, char_level: int | None) -> list[str]:
     """One line per rune family (Lesser / normal / Greater) usable at the character's level,
-    then soul cores."""
+    then soul cores and the runes that can't be replaced."""
     keys = rune_keys(base)
     fams: dict[str, list[str]] = {}
-    cores = []
+    cores, bound = [], []
     for r in it.get("runes", []):
         slots = [r["slots"][k] for k in keys if k in r["slots"] and r["slots"][k]["text"]
                  and not (char_level and r["slots"][k].get("level", 0) > char_level)]
         if not slots:
             continue
         text = " / ".join(t for slot in slots for t in slot["text"])
+        if r.get("bound"):
+            bound.append(f"{r['name']}: {text}")
+            continue
         if r["kind"] == "SoulCore":
             cores.append(f"{r['name']}: {text}")
             continue
@@ -537,6 +582,8 @@ def rune_lines(base: dict, it: dict, char_level: int | None) -> list[str]:
         level = max(slot.get("level", 0) for slot in slots)
         fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}{f', level {level}' if level else ''}: {text}"))
     out = [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]
+    if bound:
+        out.append("- Socket-bound (can never be removed or replaced, so the socket is gone for good): " + "; ".join(bound))
     if cores:
         out.append("- Soul cores: " + "; ".join(cores))
     return out
@@ -582,6 +629,9 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
     better = better_bases(name, base, it, char_level, attrs) if h["rarity"] != "Unique" else []
     if better:
         lines.append(f"- Better bases of the same kind the character can wear (level {char_level}): " + "; ".join(better))
+    held = bound_line(item_text, base, it)
+    if held:
+        lines.append(f"- It {held}")
     aff = core.affix_summary(item_text)
     if h["rarity"] in ("Unique", "Gem", "Currency") or not aff:
         return lines
@@ -625,7 +675,7 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
         if emo:
             lines += ["", f"## Liquid emotions on a Rare {name}: one use removes a random mod and adds the "
                       "mod shown, guaranteed"] + emo
-        runes = rune_lines(base, it, char_level)
+        runes = rune_lines(base, it, char_level) if not held.endswith("No socket for another rune.") else []
         if runes and ("armour" in tags or "weapon" in tags or base["type"] in CASTER_TYPES):
             lines += ["", "## Runes and soul cores for this item type"
                       + (f" (usable at level {char_level})" if char_level else "")] + runes

@@ -1203,6 +1203,30 @@ def test_an_answer_never_lands_under_another_item(app, monkeypatch):
     assert "Better." in body(app) and app.history[0]["name"] == "Tempest Whorl"
 
 
+def test_a_follow_up_brings_what_changed_in_the_save(app, monkeypatch):
+    first = visr.core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    monkeypatch.setattr(app, "_load_pob", lambda: first)
+    app.start_check(RING, mode="check")
+    finish(app)
+    app.start_followup("and now?")
+    assert "Changed since your first answer" not in app.prompts[-1][1]
+    finish(app, "Fine.")
+    assert "pob" not in app.history[0] and "pob" not in app.history[1]  # your save doesn't go into the history
+    slot, text = first["slots"][0]
+    now = dict(first, mtime=first["mtime"] + 60, slots=[(slot, text + "\n+99 to maximum Life"), *first["slots"][1:]])
+    monkeypatch.setattr(app, "_load_pob", lambda: now)
+    app.start_followup("what next?")
+    said = app.prompts[-1][1]
+    assert "Changed since your first answer" in said and "+99 to maximum Life" in said.split("Changed since")[1]
+
+
+def test_a_step_that_cant_be_undone_is_marked_in_the_answer_and_history(app):
+    app.start_check(RING, mode="check")
+    finish(app, "VERDICT: SIDEGRADE\nClose.\n> Use a Vaal Orb on it.")
+    assert "Can't be undone: corrupting" in body(app) and app.verdict_lbl.cget("text") == "SIDEGRADE"
+    assert "Can't be undone" in app.history[0]["answer"]
+
+
 def test_a_follow_up_stays_one_when_you_open_another_page(app, monkeypatch):
     app.start_check(RING, mode="check")
     finish(app)
@@ -1851,7 +1875,7 @@ def checkup(app, monkeypatch):
     monkeypatch.setitem(app.cfg, "pob_engine", True)
     monkeypatch.setattr(app, "_load_pob", lambda: core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml"))
     monkeypatch.setattr(app, "_read_area", lambda: None)
-    monkeypatch.setattr(cu, "examine", lambda eng, pob, area, group, killer: asked.append(group) or _check())
+    monkeypatch.setattr(cu, "examine", lambda eng, pob, area, group, killer, data=None: asked.append(group) or _check())
     monkeypatch.setattr(cu, "find_fixes", lambda *a, **k: [fix])
     app.prompts.clear()
     app.working = app.viewing = False
@@ -1934,6 +1958,17 @@ def test_check_up_of_another_skill_and_asking_claude(app, checkup):
     assert checkup == [None, 2, 2, None]  # a newer save starts over
 
 
+def test_asking_about_an_old_check_up_measures_again(app, checkup):
+    """Its fixes may be done by now: a new save since then means new measurements, not a question."""
+    app.start_checkup()
+    while not app.q.empty():
+        app._handle(app.q.get_nowait())
+    asked = len(app.prompts)
+    app.checkup["pob"] = dict(app.checkup["pob"], mtime=-1)
+    app.ask_checkup()
+    assert checkup == [None, None] and len(app.prompts) == asked
+
+
 def test_better_supports_only_on_a_click(app, checkup, monkeypatch):
     cu, asked, later = visr.checkup_mod, [], []
     swap = cu.Fix("support", "Lightning Arrow", "Focus instead of Pierce II", [("damage", 0.3)], note="Supports Attacks, causing them to hit harder.", cost="Uncut Support Gem (Level 1) or higher")
@@ -1975,7 +2010,7 @@ def test_better_supports_only_on_a_click(app, checkup, monkeypatch):
 
 def test_the_death_recap_types_are_clickable(app, checkup, monkeypatch):
     killers = []
-    monkeypatch.setattr(visr.checkup_mod, "examine", lambda eng, pob, area, group, killer: killers.append(killer) or visr.dataclasses.replace(_check(), killer=killer))
+    monkeypatch.setattr(visr.checkup_mod, "examine", lambda eng, pob, area, group, killer, data=None: killers.append(killer) or visr.dataclasses.replace(_check(), killer=killer))
     app.start_checkup(2)
     for label in ("Cold, Lightning", "Check again", "Cold, Lightning"):
         while not app.q.empty():

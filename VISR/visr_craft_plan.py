@@ -207,7 +207,7 @@ def damage_by_pob(compare: Callable[[str], dict], item_text: str, data: dict | N
     name = items.find_base(header, all_items) if all_items else None
     if not name:
         return None
-    start = f"Item Class: {header['class']}\nRarity: Rare\nVISR Plan\n{name}\n--------\nItem Level: {core.item_level(item_text) or 1}\n--------\n"
+    start = f"Item Class: {header['class']}\nRarity: Rare\nVISR Plan\n{name}\n--------\nQuality: +20%\n--------\nItem Level: {core.item_level(item_text) or 1}\n--------\n"
     stop_at = time.time() + PATIENCE_S
 
     def damage(lines: list[str]) -> float | None:
@@ -224,6 +224,14 @@ def damage_by_pob(compare: Callable[[str], dict], item_text: str, data: dict | N
 
 
 # --------------------------------------------------------------------------- the finished item, before you spend
+def raises_quality(item_text: str, data: dict | None) -> bool:
+    """Is this a weapon or armour with less than 20% quality? The finished item gets it, and VISR says so."""
+    it = items.items_data(data)
+    name = items.find_base(core.parse_item_header(item_text), it) if it else None
+    has = re.search(r"^Quality[^:\n]*: \+?(\d+)", item_text, re.M)
+    return bool(name and {"armour", "weapon"} & set(it["bases"][name].get("tags", [])) and (not has or int(has[1]) < 20))
+
+
 def finished_items(plan: Plan, item_text: str, data: dict | None) -> list[str]:
     """The item once every goal is on it, at the lowest rolls that count: one text for each way to meet an
     "or" goal. The mods it has now stay on it where they still fit; which ones a plan loses isn't known."""
@@ -241,6 +249,8 @@ def finished_items(plan: Plan, item_text: str, data: dict | None) -> list[str]:
             skip = False
         if not skip:
             rest.append(line)
+    if raises_quality(item_text, data):  # the plan's last step
+        rest = ["Quality: +20% (augmented)"] + [l for l in rest if not l.strip().startswith("Quality")]
     free = list(zip(item.mods, affixes))
     kept = []
     for w in plan.wants:
@@ -302,7 +312,8 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
     downs = [g for g in reversed(gains) if g[1] <= -checkup.MIN_GAIN]  # the worst first
     better = worth > 0.01 and bool(ups)
     shown = ups[:2] + downs[:1] if better else downs[:2] + ups[:1]
-    return better, ", ".join(f"{checkup._pct(v)} {what}" for what, v in shown)
+    text = ", ".join(f"{checkup._pct(v)} {what}" for what, v in shown)
+    return better, text + " (with its quality raised to 20%)" * (bool(text) and raises_quality(item_text, data))
 
 
 def lands_text(plan: Plan) -> str:

@@ -3,6 +3,14 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **A warning before anything permanent.** When an answer tells you to corrupt an item or use a socket-bound rune, VISR adds **Can't be undone** at the top, whatever Claude wrote.
+- **Socket-bound runes count as a socket that's gone.** Kolr's Hunt, the Legacy runes and others (90 in all) can never be replaced. VISR now knows which they are, on the item you check and on your gear, and offers no rune for that socket.
+- **Nine skill gems at most.** VISR counts the slots you use, without the skills your weapon, tree or gear gives. With all nine taken, advice to add a skill names the gem that comes out.
+- **Items count with their real quality.** Path of Building fills in 20% quality, so items without it looked better than they are. Now they count as they are, and a second line says what 20% quality would add.
+- **Numbers that depend on a Path of Building setting** come with the setting and both values, for example your effective hit pool with 0 and with 3 Wind Dancer stages (check-up and **What next?**).
+- **The check-up names wasted Withered passives,** such as Blighted Blade, on a build without damage over time or the keystone Withering Disintegration.
+- **Follow-ups notice a new save.** Steps you've done since the first answer aren't advised again. **Ask Claude which first** measures again when your save changed.
+- **Claude is told to be more careful:** unconfirmed things go on an "unsure" line and never in the steps, 0% in Path of Building doesn't mean useless, and rare drops are luck, not a plan.
 - **Fix:** under a weapon check, **Equipped in Weapon 1** was offered three times. Now there's one link per weapon set you have (**Weapon 1** and **Weapon 1 Swap**).
 - **Fix:** item checks could suggest a resistance rune for a weapon. Runes give resistance only in armour; in a weapon they add damage.
 - **Less to read.** The start screen now says which PoB save and resistance penalty VISR uses, where you are and anything that needs fixing, without the fixed tips and the list of everything you wear (that's the **Gear** button). History shows the day of older answers, and the check-up no longer names the same supports twice.

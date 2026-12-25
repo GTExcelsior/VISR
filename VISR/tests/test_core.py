@@ -357,6 +357,54 @@ def test_history(tmp_path):
     assert core.autostart_enabled() is False  # no registry off Windows
 
 
+def test_a_follow_up_knows_what_the_save_changed_since(tmp_path):
+    """The player did the steps and saved: the second answer mustn't send them shopping again."""
+    text = (Path(__file__).parent / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    save = tmp_path / "me.xml"
+    save.write_text(text, encoding="utf-8")
+    old = core.load_pob_build(save)
+    assert core.save_changes(old, core.load_pob_build(save)) == [] and core.save_changes(None, old) == []
+    assert "Rune: Iron Rune" in text and 'nameSpec="Wind Dancer"' in text
+    old = dict(old, mtime=1.0)
+    assert core.save_changes(old, core.load_pob_build(save)) == []  # saved again, nothing changed
+    new = dict(old, mtime=2.0, slots=[(s, t.replace("Rune: Iron Rune", "Rune: Greater Iron Rune")) for s, t in old["slots"]],
+               skills=[dict(g, gems=[dict(x, level=x["level"] + 1) for x in g["gems"]]) if g["gems"][0]["name"] == "Wind Dancer" else g
+                       for g in old["skills"]], stats=dict(old["stats"], Life="9999"))
+    said = "\n".join(core.save_changes(old, new))
+    assert "done: don't advise them again" in said and "Rune: Greater Iron Rune" in said
+    assert "- Skill, now: Wind Dancer" in said and "now: Lightning" not in said and "-> 9999" in said
+    p = core.build_followup_prompt("CONTEXT", "ANSWER", [("first?", "yes")], "what now?", core.save_changes(old, new))
+    assert p.index("yes") < p.index("Greater Iron Rune") < p.index("what now?")
+
+
+def test_steps_that_cant_be_undone_are_marked():
+    """Whatever Claude writes: a step that corrupts, or uses up a socket, says so before the steps."""
+    runes = ["Kolr's Hunt", "Legacy of Foxshade"]
+    warned = core.warn_permanent("PLAN: CRAFT\nGood base.\n1. Exalted Orb\n2. Vaal Orb as the last step\n> Use the Exalt", runes)
+    assert warned.split("\n")[1].startswith("- Can't be undone: corrupting") and core.split_verdict(warned)[0] == "CRAFT"
+    assert warned.count("Can't be undone") == 1
+    for text in ("> Put Kolr's Hunt in the gloves", "Yes, socket Kolr\u2019s Hunt and corrupt it."):
+        assert "socket-bound. It stays in that socket for good." in core.warn_permanent(text, runes)
+    assert core.warn_permanent("Yes, socket Kolr\u2019s Hunt and corrupt it.", runes).count("Can't be undone") == 2
+    for fine in ("PLAN: CRAFT\n1. Exalted Orb\n- Don't corrupt it", "> Never use a Vaal Orb on it", "VERDICT: CAN'T USE\nIt is corrupted already.",
+                 "+ Desert Rune in the socket", "- Vaal Orb: too risky", ""):
+        assert core.warn_permanent(fine, runes) == fine
+    assert core.warn_permanent("1. Vaal Orb", []) != "1. Vaal Orb"
+
+
+def test_skill_gem_slots():
+    """Nine skill gems fit; skills from the weapon, the tree or gear take no slot."""
+    def group(name, source=""):
+        return {"source": source, "enabled": True, "gems": [{"name": name, "level": 1, "support": False}]}
+    given = [group("Dagger Stab", "Default Attack"), group("Herald of Chayula", "Tree:34817"), group("Into the Breach", "Tree:50098")]
+    eight = {"skills": given + [group(f"Skill {i}") for i in range(8)]}
+    assert core.skill_gem_line(eight).startswith("- Skill gem slots used: 8 of 9 (Skill 0,") and "comes out" not in core.skill_gem_line(eight)
+    nine = {"skills": eight["skills"] + [group("Shroud")]}
+    line = core.skill_gem_line(nine)
+    assert "9 of 9" in line and "name the gem that comes out" in line and "Dagger Stab" not in line and "Herald" not in line
+    assert core.skills_section(nine)[1] == line and core.skill_gem_line({"skills": given}) == core.skill_gem_line(None) == ""
+
+
 def test_followup_prompt():
     p = core.build_followup_prompt("CONTEXT", "VERDICT: UPGRADE\n+ a", [("first?", "yes")], "worth an exalt?")
     assert p.index("CONTEXT") < p.index("## Your first answer") < p.index("## Earlier follow-up: first?")
