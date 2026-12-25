@@ -407,9 +407,12 @@ def test_better_supports_for_every_damage_skill():
 
 
 def test_what_a_support_does_without_what_it_supports():
-    assert cu.what_it_does("Supports any Skill with an area of effect, causing that area to be smaller.") == "Causes that area to be smaller."
-    assert cu.what_it_does("Supports Attacks you use yourself that Hit. Supported Skills gain more damage. Cannot Support Skills which have a Cooldown.") == "Supported Skills gain more damage."
-    assert cu.what_it_does("Something else entirely.") == "Something else entirely."
+    assert gems.what_it_does("Supports any Skill with an area of effect, causing that area to be smaller.") == "Causes that area to be smaller."
+    assert gems.what_it_does("Supports Attacks you use yourself that Hit. Supported Skills gain more damage. Cannot Support Skills which have a Cooldown.") == "Supported Skills gain more damage."
+    assert gems.what_it_does("Something else entirely.") == "Something else entirely."
+    # the effect can sit in the first sentence, and a drawback at the very end
+    assert gems.what_it_does("Supports any Skill that Hits, giving it a chance to grant a Charge. ") == "Gives it a chance to grant a Charge."
+    assert gems.what_it_does("Supports Minions, draining their life. Only works if they have some.") == "Draining their life. Only works if they have some."
 
 
 def test_the_better_supports_page():

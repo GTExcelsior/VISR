@@ -1711,7 +1711,7 @@ def crafting_prices_section(feed: dict | None, context: str = "", omens: bool = 
         lines.append("- Orbs (cheapest first): " + ", ".join(orbs))
     if om:
         lines.append("- Omens (cheapest first): " + ", ".join(om) + ". An omen that isn't here has no seller now: "
-                     "don't plan with it unless the player holds one.")
+                     "don't plan with it.")
     if ctx:
         lines.append("- For this item (cheapest first): " + "; ".join(ctx))
     if mats:
