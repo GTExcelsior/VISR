@@ -260,8 +260,7 @@ class App:
         self.base_lbl = tk.Label(frame, bg=BG, fg=DIM, font=(self.serif, 9),
                                  wraplength=wrap, justify="center")
         self.base_lbl.pack(fill="x", padx=12)
-        self.verdict_lbl = tk.Label(frame, bg=VERDICT_BG, fg=GOLD, font=(self.serif, 12, "bold"), pady=4)
-        self.verdict_lbl.pack(fill="x", padx=10, pady=(6, 2))
+        self.verdict_lbl = tk.Label(frame, bg=VERDICT_BG, fg=GOLD, font=(self.serif, 12, "bold"), pady=4)  # packed only when there's a verdict
 
         # footer first so the text box can't push it off
         ft = tk.Frame(frame, bg=TITLE_BG)
@@ -509,13 +508,23 @@ class App:
         self.compact = False
         self.name_lbl.pack_configure(pady=(8, 0))
         self.base_lbl.pack(fill="x", padx=12, after=self.name_lbl)
-        self.verdict_lbl.pack(fill="x", padx=10, pady=(6, 2), after=self.base_lbl)
-        self.text.pack(fill="both", expand=True, after=self.verdict_lbl)
+        self.text.pack(fill="both", expand=True, after=self.base_lbl)
+        self._place_verdict()
+
+    def _place_verdict(self) -> None:
+        """The verdict's band is only there when it says something: empty, it was a gap on most pages."""
+        lbl = self.verdict_lbl
+        if not lbl.cget("text"):
+            lbl.pack_forget()
+        elif not lbl.winfo_manager():
+            lbl.pack(fill="x", padx=10, pady=(6, 2), after=self.base_lbl)
 
     def set_verdict(self, text: str, colour: str = GOLD) -> None:
         if text:
             self._expand()
-        self.verdict_lbl.config(text=text, fg=colour, bg=VERDICT_BG if text else BG)
+        self.verdict_lbl.config(text=text, fg=colour)
+        if not getattr(self, "compact", False):
+            self._place_verdict()
 
     def set_body(self, text: str, link=None) -> None:
         """link: (label, callback), or a list of them shown on one line."""
@@ -1355,7 +1364,8 @@ class App:
         self._draw_rows(box, rows, self._plan_click)
         self._expand()
         if not box.winfo_manager():
-            box.pack(fill="x", padx=10, pady=(2, 2), after=self.verdict_lbl)
+            above = self.verdict_lbl if self.verdict_lbl.winfo_manager() else self.base_lbl
+            box.pack(fill="x", padx=10, pady=(2, 2), after=above)
         box.update_idletasks()
         lines = box.count("1.0", "end", "displaylines")
         box.configure(height=max(1, lines[0] if isinstance(lines, tuple) else int(lines or 1)), state="disabled")

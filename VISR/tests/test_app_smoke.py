@@ -378,6 +378,24 @@ def test_craft_base_link(app):
     assert mode == "craft" and app.craft and app.craft["steps"] == []
 
 
+def test_no_empty_band_without_a_verdict(app):
+    app.start_check(RING, mode="check")
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
+    app.root.update()
+    assert app.verdict_lbl.winfo_manager() == "pack"
+    app.show_gear()
+    app.root.update()
+    assert not app.verdict_lbl.winfo_manager()
+    app.clear()                                  # nothing comes back after Clear either
+    app.show_gear()
+    app.root.update()
+    assert not app.verdict_lbl.winfo_manager() and app.text.winfo_manager() == "pack"
+    app.start_check(RING, mode="check")          # and it sits above the answer when there is one
+    app.root.update()
+    assert app.verdict_lbl.winfo_y() < app.text.winfo_y() and app.verdict_lbl.winfo_manager() == "pack"
+    app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
+
+
 def test_clear_and_opacity(app):
     app.start_check(RING, mode="check")
     app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
