@@ -137,11 +137,14 @@ def decode_text(raw: bytes) -> str:
 
 
 def read_notes(path: Path | None = None) -> str:
-    """The build notes (character.md), or "" when there are none."""
-    try:
-        return decode_text((path or CHARACTER_PATH).read_bytes())
-    except OSError:
-        return ""
+    """The build notes (character.md), or "" when there are none. The untouched template isn't any."""
+    def read(file: Path) -> str:
+        try:
+            return decode_text(file.read_bytes())
+        except OSError:
+            return ""
+    text = read(path or CHARACTER_PATH)
+    return "" if text.strip() == read(CHARACTER_EXAMPLE_PATH).strip() else text
 
 
 # --------------------------------------------------------------------------- config
@@ -248,11 +251,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
 
 def needs_setup(cfg: dict) -> bool:
     """First run: no build profile written yet (character.md missing or still the template)."""
-    if cfg.get("setup_done"):
-        return False
-    mine = read_notes().strip()
-    template = read_notes(CHARACTER_EXAMPLE_PATH).strip()
-    return not mine or mine == template
+    return not cfg.get("setup_done") and not read_notes().strip()
 
 
 def ensure_character_file() -> None:

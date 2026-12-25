@@ -75,6 +75,9 @@ def test_setup_and_profile_helpers(tmp_path, monkeypatch):
     assert core.needs_setup({})                                     # nothing yet
     core.CHARACTER_PATH.write_text(core.CHARACTER_EXAMPLE_PATH.read_text(encoding="utf-8"), encoding="utf-8")
     assert core.needs_setup({})                                     # still the template
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    prompt = core.build_prompt("Item", core.read_notes(), pob)      # blanks to fill in aren't the player's build
+    assert "(character.md is empty)" in prompt and "<name>" not in prompt
     assert not core.needs_setup({"setup_done": True})
     tmpl = core.CHARACTER_EXAMPLE_PATH.read_text(encoding="utf-8")
     assert "GTExcelsior" not in tmpl and "Chayula" not in tmpl      # nothing personal ships
