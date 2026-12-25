@@ -200,7 +200,7 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
   - If it gets out of step, press I twice or Esc.
 - **Title buttons:**
   - **Check-up**: why you die and what helps most. See [Check-up](#check-up).
-  - **History**: your last 10 answers; click one to reopen it.
+  - **History**: your last 10 answers; click one to reopen it. The newest one of this session comes back with its links and the follow-up box, so you can still press **I equipped this** after looking at another page.
   - **Gear**: what PoB thinks you're wearing, plus sync warnings.
   - **Char**: opens your build profile.
   - **Setup**.
