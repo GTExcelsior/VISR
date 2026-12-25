@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
+- **Fix:** with market prices on, anything worth a small part of a Divine Orb (most uniques and currency) showed as "about 0 Divine Orbs", to Claude too. It's now said in Exalted Orbs.
 - **Gem advice reads each support in full.** Half of the support descriptions reached Claude cut off mid-sentence, often losing the drawback at the end.
 - **Fix:** on **Better supports**, some supports showed no description.
 - **A shorter window:** pages without a verdict, such as the start screen, **Gear** and **History**, no longer leave an empty band above their text.

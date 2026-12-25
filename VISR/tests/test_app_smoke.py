@@ -336,6 +336,30 @@ def test_welcome_and_gem_check(app):
     assert f"· {app.history[0]['name']}: CUT CLOSE COMBAT I ON DAGGER STAB\n" in body(app)
 
 
+def test_nothing_to_judge(app, monkeypatch):
+    """Currency and the like: a page at once, no question to Claude, and a crafting session stays."""
+    orb = "Item Class: Stackable Currency\nRarity: Currency\nExalted Orb\n--------\nStack Size: 3/20\n"
+    monkeypatch.setattr(visr, "clipboard_text", lambda: orb)
+    monkeypatch.setattr(app, "craft", None)
+    monkeypatch.setitem(app.cfg, "live_prices", False)
+    monkeypatch.setitem(app.cfg, "prices_url", "")
+    asked = len(app.prompts)
+    for action in ("check", "craft"):
+        app._after_copy(action)
+        app.root.update()
+        assert "No verdict" in body(app) and "market price" not in body(app).lower()
+    assert len(app.prompts) == asked and app.craft is None and app.name_lbl.cget("text") == "Exalted Orb"
+    monkeypatch.setitem(app.cfg, "live_prices", True)
+    monkeypatch.setattr(app, "_refresh_prices", lambda: False)
+    feed = {"unit": "exalted", "prices": {"Exalted Orb": {"v": 1}}, "updated": 0, "league": "Test"}
+    monkeypatch.setattr(core, "load_price_feed", lambda: feed)
+    app._after_copy("check")
+    assert "+ Exalted Orb: about 1 Exalted Orbs (Test)" in body(app)
+    feed["prices"] = {}
+    app._after_copy("check")
+    assert "- No market price found for it." in body(app) and len(app.prompts) == asked
+
+
 def test_normal_check_and_views(app):
     app.start_check(RING, mode="check")
     mode, prompt = app.prompts[-1]

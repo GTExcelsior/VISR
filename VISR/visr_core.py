@@ -1586,14 +1586,26 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
     return None
 
 
+# Item classes that get no verdict: you can't wear them. (Gems have their own advice.) Any class not listed
+# here goes to Claude.
+NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Relics")  # runes: "Augment"
+
+
+def price_text(price: dict, feed: dict | None) -> str:
+    age = f", {price_age_text(feed)}" if price["updated"] else ""
+    value, unit, exalted = price["value"], price["unit"], price.get("exalted")
+    if value < 1 and exalted is not None:  # most things are a small part of a Divine: say it in Exalted
+        value, unit, exalted = exalted, UNIT_NAMES["exalted"], None
+    amount = _ex_text(value) if value < 1 else _fmt_num(str(value))
+    also = f" (~{_fmt_num(str(exalted))} Exalted Orbs)" if exalted else ""
+    return f"{price['name']}: about {amount} {unit}{also} ({price['league']}{age})"
+
+
 def price_section(price: dict | None, item_text: str, feed: dict | None) -> list[str]:
     h = parse_item_header(item_text)
     if price:
-        age = f", {price_age_text(feed)}" if price["updated"] else ""
         return ["## Market value (poe.ninja via the VISR price feed)",
-                f"- {price['name']}: about {_fmt_num(str(price['value']))} {price['unit']}"
-                + (f" (~{_fmt_num(str(price['exalted']))} Exalted Orbs)" if price.get("exalted") else "")
-                + f" ({price['league']}{age})"] + price_age_warning(feed)
+                "- " + price_text(price, feed)] + price_age_warning(feed)
     if feed and h["rarity"] == "Unique":
         return ["## Market value", f"- No poe.ninja price found for {h['name']} (rare or low volume)."]
     return []

@@ -288,6 +288,12 @@ def test_prices(tmp_path):
     pd = core.lookup_price(div, UNIQUE)
     assert pd["unit"] == "Divine Orbs" and pd["exalted"] == 420
     assert "(~420 Exalted Orbs)" in core.price_section(pd, UNIQUE, div)[1]
+    # Most things are a small part of a Divine: said in Exalted Orbs, never as "0 Divine Orbs".
+    for value, said in ((0.003, "about 1.3 Exalted Orbs (L)"), (0.0001, "about <0.2 Exalted Orbs (L)")):
+        small = {"name": "X", "value": value, "unit": "Divine Orbs", "exalted": value * 420, "league": "L", "updated": 0}
+        assert core.price_text(small, div) == "X: " + said
+    bare = {"name": "X", "value": 0.4, "unit": "Divine Orbs", "exalted": None, "league": "L", "updated": 0}
+    assert core.price_text(bare, div) == "X: about 0.4 Divine Orbs (L)"
     missing = core.price_section(None, UNIQUE.replace("Valako's Roar", "Nobody's Charm"), loaded)
     assert "No poe.ninja price" in missing[1]
     assert not core.price_feed_stale(dict(core.DEFAULT_CONFIG))  # no URL -> never stale
