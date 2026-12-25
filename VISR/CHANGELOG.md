@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: jewel advice sees every mod.** For jewels, only 24 of the up to 80 mods that can still roll reached Claude, picked alphabetically. Long lists of desecrated mods are sent whole too.
 - **Fix: gem advice sees all your options.** Claude was only told about 30 of the skills an uncut gem can make (often leaving out attacks for your own weapon), 25 spirit gems and 60 supports, and is told to recommend nothing else.
 - **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
 - **Fix:** with market prices on, anything worth a small part of a Divine Orb (most uniques and currency) showed as "about 0 Divine Orbs", to Claude too. It's now said in Exalted Orbs.

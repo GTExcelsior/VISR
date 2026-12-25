@@ -137,6 +137,11 @@ def test_flask_charm_jewel_and_extras():
     j = "\n".join(vi.item_sections(jewel, DATA, "check", 40))
     assert "2 prefixes + 2 suffixes for a Rare jewel" in j and "1 open prefix slot(s)" in j
     assert 'Prefix: 8(6-9)% increased Accuracy Rating. Tier 1 of 1' in j
+    # every group is listed, as the heading says: Claude can't weigh one it never sees
+    for side in ("prefix", "suffix"):
+        head, rest = j.split(f" {side} groups can roll ")
+        listed = rest.split(" open suffix slot")[0].split("Groups by tag:")[0].count("tiers)")
+        assert listed == int(head.rsplit(" ", 1)[1]) > 24
     craft = "\n".join(vi.item_sections(RARE_GLOVES, DATA, "craft", 39))
     assert "## Vaal Orb enchantments that can appear on this base" in craft
     assert "## Desecrated mods this base can get" in craft
