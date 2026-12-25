@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-25 (pull requests 105, 106)
+- Last round: 2026-12-25 (pull request 107)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-106 (small fixes), not urgent.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-107 (small fixes; 107 improves gem advice), not urgent.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -20,7 +20,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | 1.8.0's new code read: two bugs fixed (101). config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | F2 rules denied the measured odds VISR sends (106). Not compared yet: the other rules files against what the prompt carries |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | All rules files read against the prompt: fine. Support descriptions were cut at 120 characters (107). Not looked at: whether the uncut-gem list (60 lines, repeating skill names) could be shorter |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
@@ -56,6 +56,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
+- Cutting text to a length (`[:117]`) hides facts: check what the cut removes against every entry in the game data.
 - Cheap ways to find real things: start the real window with damaged settings files; list what the built program
   carries (PyInstaller's CArchiveReader) and leave out what isn't used.
 - Screens: start visr.App in a script under Xvfb (config with pob_build_file = tests/e2e/pob_checkup_build.xml,
@@ -75,6 +76,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-25: upkeep clean. Support descriptions are sent whole, and Better supports shows one for every support (107).
 - 2026-12-25: upkeep clean. A failed follow-up no longer shows above the History answer (105); F2 rules use the measured odds (106). Windows start measured: fine.
 - 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
 - 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
