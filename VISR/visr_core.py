@@ -1593,9 +1593,12 @@ NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Re
 
 def price_text(price: dict, feed: dict | None) -> str:
     age = f", {price_age_text(feed)}" if price["updated"] else ""
-    return (f"{price['name']}: about {_fmt_num(str(price['value']))} {price['unit']}"
-            + (f" (~{_fmt_num(str(price['exalted']))} Exalted Orbs)" if price.get("exalted") else "")
-            + f" ({price['league']}{age})")
+    value, unit, exalted = price["value"], price["unit"], price.get("exalted")
+    if value < 1 and exalted is not None:  # most things are a small part of a Divine: say it in Exalted
+        value, unit, exalted = exalted, UNIT_NAMES["exalted"], None
+    amount = _ex_text(value) if value < 1 else _fmt_num(str(value))
+    also = f" (~{_fmt_num(str(exalted))} Exalted Orbs)" if exalted else ""
+    return f"{price['name']}: about {amount} {unit}{also} ({price['league']}{age})"
 
 
 def price_section(price: dict | None, item_text: str, feed: dict | None) -> list[str]:
