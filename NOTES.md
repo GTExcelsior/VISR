@@ -7,9 +7,10 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-25 (pull request 107)
+- Last round: 2026-12-25 (pull request 108)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-107 (small fixes; 107 improves gem advice), not urgent.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-108 (107 gem advice; 108 fixes prices shown as "0 Divine Orbs" for
+  players with prices on): worth a release soon.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -17,7 +18,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Area | Last looked at | Result |
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-25 | All fine. Ready after start: Linux 0.2 s from source, Windows exe 1.3-1.9 s (CI). Engine: Windows 3 s. Idle 1% CPU, 68 MB from source. Download: Linux 17.6 MB, Windows 13.6 MB (no easy cut). PoB's engine +220 MB while you play |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | 1.8.0's new code read: two bugs fixed (101). config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
+| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | F2 on non-gear and small prices fixed (108). 101: two bugs. config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | All rules files read against the prompt: fine. Support descriptions were cut at 120 characters (107). Not looked at: whether the uncut-gem list (60 lines, repeating skill names) could be shorter |
@@ -32,12 +33,15 @@ Confirm each one first; drop it if it isn't worth its cost.
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - VISR takes the keyboard for a moment after the restart that installs an update.
 - Four weapons made with runes are not told apart.
+- F2 on item classes not in core.NOT_GEAR (map fragments, keys, logbooks, incubators) still goes to Claude as gear;
+  add one only with its exact class name confirmed from a real item copy.
 - Tiers of items from older saves are about 5% wrong.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
 - Price trends
 - Waystone check: F2 on a Waystone says which of its mods are dangerous for your build. Cost: one new check mode and
-  a short rules file. Why now: F2 on a Waystone today judges it as gear (rules.md only knows upgrade verdicts).
+  a short rules file. Why now: F2 on a Waystone goes through the gear rules; in one test Claude improvised a sensible
+  "NOT GEAR" resistance warning, but nothing makes it do so.
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
@@ -72,10 +76,13 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Windows timing: a throwaway workflow step on a branch, dispatched by hand; print with flush and give every loop a
   timeout (a hung step cost 20 min). Branches can't be deleted from here (403): claude/measure-windows-start is a leftover
   with such a step, never merge it.
+- Run real copied texts of things that aren't gear through `claude -p`, and screenshot with the real published price
+  list (visr-data: prices.json), not a made-up one: both found real bugs (108). Item class names: `gh api search/code`.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-25: upkeep clean. F2 on currency answers at once without Claude; small prices no longer read as 0 (108).
 - 2026-12-25: upkeep clean. Support descriptions are sent whole, and Better supports shows one for every support (107).
 - 2026-12-25: upkeep clean. A failed follow-up no longer shows above the History answer (105); F2 rules use the measured odds (106). Windows start measured: fine.
 - 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
