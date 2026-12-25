@@ -49,12 +49,16 @@ end
 -- "I equipped this" buttons.
 local function equip_slots(item)
 	local itemsTab = build.itemsTab
+	-- PoB keeps a third weapon set that only a passive unlocks
+	local sets = itemsTab:GetWeaponSetCount()
 	local out = {}
 	for slotName, slot in pairs(itemsTab.slots) do
-		if not slot.nodeId and itemsTab:IsItemValidForSlot(item, slotName) and not slot.inactive
-			and (slot.weaponSet or slot.shown()) then
+		local there
+		if slot.weaponSet then there = slot.weaponSet <= sets else there = slot.shown() end
+		if not slot.nodeId and there and not slot.inactive and itemsTab:IsItemValidForSlot(item, slotName) then
 			local selItem = itemsTab.items[slot.selItemId]
-			table.insert(out, { slot_id = slotName, slot = slot.label or slotName,
+			-- (both sets' slots carry the label "Weapon 1"; the slot's name tells them apart)
+			table.insert(out, { slot_id = slotName, slot = slot.weaponSet and slotName or slot.label or slotName,
 				replacing = selItem and selItem.name or nil })
 		end
 	end
