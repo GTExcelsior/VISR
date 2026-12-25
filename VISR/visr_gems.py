@@ -185,9 +185,6 @@ def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
     return out
 
 
-MAX_CANDIDATES = 60
-
-
 def what_it_does(desc: str) -> str:
     """A support's description without which skills it can support: VISR works that out itself."""
     desc = re.sub(r"\s*(?:Cannot|Does not) Support [^.]*\.", "", desc).strip()
@@ -198,7 +195,8 @@ def what_it_does(desc: str) -> str:
 
 
 def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
-    """Each cuttable support once, with the skills it fits (most widely useful first)."""
+    """Each cuttable support once, under the skills it fits (most widely useful first). All of them:
+    Claude may only name what is listed here, and a heading per set of skills keeps the list short."""
     gems = data["gems"]
     merged: dict[str, dict] = {}
     for v in views:
@@ -217,12 +215,11 @@ def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
                                                   -len(c["skills"]), -c["tier"], c["name"]))
     if not cands:
         return ["- Nothing new fits your skills."]
-    out = []
-    for c in cands[:MAX_CANDIDATES]:
-        out.append(f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}] -> {', '.join(c['skills'])}: {what_it_does(c['desc'])}")
-    if len(cands) > MAX_CANDIDATES:
-        out.append(f"- (+{len(cands) - MAX_CANDIDATES} more that fit only one skill each)")
-    return out
+    under: dict[str, list[str]] = {}
+    for c in cands:
+        under.setdefault(", ".join(c["skills"]), []).append(
+            f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}]: {what_it_does(c['desc'])}")
+    return [line for skills, lines in under.items() for line in (f"For {skills}:", *lines)]
 
 
 def _col(c: str) -> str:
@@ -371,7 +368,8 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines += ["", f"## What this Uncut Support Gem (level {lvl}) can cut for your skills",
                   f"(computed from game data: tier {lvl} or lower, not lineage, not on that skill yet, fits the "
                   "skill's type; only the best tier of each family; \"replaces X\" = same family already on "
-                  "that skill. Format: name [colour, tier] -> skills it fits: what it does)"]
+                  "that skill. Each \"For ...:\" line names the skills that the supports below it fit, "
+                  "as name [colour, tier]: what it does)"]
         lines += candidate_lines(views, data, lvl)
     elif kind == "uncut_skill":
         req = gem_level_req(lvl)
@@ -389,10 +387,10 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
                       and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")
                       and usable_with(g.get("weapons"), have)),
-                     key=lambda n: (-gems[n]["tier"], n))
+                     key=lambda n: (not gems[n].get("weapons"), -gems[n]["tier"], n))
         if new:
             lines.append(f"- New skills it can make that your weapons can use ({', '.join(weapons) or 'any'}): "
-                         + ", ".join(f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new[:30]) + ".")
+                         + ", ".join(f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new) + ".")
     elif kind == "uncut_spirit":
         req = gem_level_req(lvl)
         lines += ["", f"## Uncut Spirit Gem level {lvl}",
@@ -410,7 +408,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                      key=lambda n: (-gems[n]["tier"], n))
         if new:
             lines.append("- Persistent skills it can make: " + ", ".join(
-                f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new[:25]) + ".")
+                f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new) + ".")
     elif kind == "support":
         g = gem.get("data") or {}
         lines += ["", f"## This support: {gem['name']}"]
