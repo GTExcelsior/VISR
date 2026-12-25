@@ -92,9 +92,10 @@ jobs:
       - name: Test
         env:
           VISR_POB_SRC: ${{ runner.temp }}/pob2/src  # lets the PoB engine tests run against real PoB code
-        # Without faulthandler: LuaJIT signals through Windows exceptions internally, and each one it
-        # caught was printed as a "Windows fatal exception" with every thread's stack (a million lines).
-        run: python -m pytest -q -p no:faulthandler tests
+          # LuaJIT signals through Windows exceptions internally, and pytest's faulthandler printed each
+          # one as a "Windows fatal exception" with every thread's stack (a million log lines).
+          PYTEST_ADDOPTS: -p no:faulthandler
+        run: python -m pytest -q tests
 
       - name: Build portable exe
         run: >
