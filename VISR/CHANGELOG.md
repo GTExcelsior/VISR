@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Fix:** an answer that named the skill gem **Corrupting Cry** got the red **Can't be undone** warning about corrupting an item.
+- **Fix:** if you saved another build in Path of Building before asking a follow-up, VISR told Claude that the differences were steps you had done.
+
 ## 1.8.0 (2026-12-25)
 - **A warning before anything permanent.** When an answer tells you to corrupt an item or use a socket-bound rune, VISR adds **Can't be undone** at the top, whatever Claude wrote.
 - **Socket-bound runes count as a socket that's gone.** Kolr's Hunt, the Legacy runes and others (90 in all) can never be replaced. VISR now knows which they are, on the item you check and on your gear, and offers no rune for that socket.

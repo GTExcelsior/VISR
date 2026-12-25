@@ -370,6 +370,7 @@ def test_a_follow_up_knows_what_the_save_changed_since(tmp_path):
     new = dict(old, mtime=2.0, slots=[(s, t.replace("Rune: Iron Rune", "Rune: Greater Iron Rune")) for s, t in old["slots"]],
                skills=[dict(g, gems=[dict(x, level=x["level"] + 1) for x in g["gems"]]) if g["gems"][0]["name"] == "Wind Dancer" else g
                        for g in old["skills"]], stats=dict(old["stats"], Life="9999"))
+    assert core.save_changes(old, dict(new, path=tmp_path / "other character.xml")) == []
     said = "\n".join(core.save_changes(old, new))
     assert "done: don't advise them again" in said and "Rune: Greater Iron Rune" in said
     assert "- Skill, now: Wind Dancer" in said and "now: Lightning" not in said and "-> 9999" in said
@@ -387,7 +388,8 @@ def test_steps_that_cant_be_undone_are_marked():
         assert "socket-bound. It stays in that socket for good." in core.warn_permanent(text, runes)
     assert core.warn_permanent("Yes, socket Kolr\u2019s Hunt and corrupt it.", runes).count("Can't be undone") == 2
     for fine in ("PLAN: CRAFT\n1. Exalted Orb\n- Don't corrupt it", "> Never use a Vaal Orb on it", "VERDICT: CAN'T USE\nIt is corrupted already.",
-                 "+ Desert Rune in the socket", "- Vaal Orb: too risky", ""):
+                 "+ Desert Rune in the socket", "- Vaal Orb: too risky",
+                 "~ Swap in Corrupting Cry I for clearing packs", ""):
         assert core.warn_permanent(fine, runes) == fine
     for hidden in ("1. Vaal Orb", "1. Without a better option, use a Vaal Orb", "> Vaal it now", "Never use a Vaal Orb early; corrupt it last.",
                    "> It isn't worth more Exalts, so corrupt it", "~ Already good: corrupting may add a socket"):

@@ -1832,7 +1832,8 @@ def skill_gem_line(pob: dict | None) -> str:
 
 def save_changes(old: dict | None, new: dict | None) -> list[str]:
     """What the player changed in their save since an answer, for the follow-up question about it."""
-    if not old or not new or (old["path"], old.get("mtime"), old.get("swaps")) == (new["path"], new.get("mtime"), new.get("swaps")):
+    # Another file is another build (VISR takes the one saved last), not steps done on this one.
+    if not old or not new or old["path"] != new["path"] or (old.get("mtime"), old.get("swaps")) == (new.get("mtime"), new.get("swaps")):
         return []
     was, now = dict(old["slots"]), dict(new["slots"])
     lines = [f"- {slot}, now:\n{pob_item_text(text)}" for slot, text in new["slots"] if was.get(slot) != text]
@@ -2169,7 +2170,7 @@ def explain_failure(message: str) -> tuple[str, str, bool]:
 VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
 
 
-CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b", re.I)
+CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b(?! Cry\b)", re.I)  # Corrupting Cry is a skill
 # Only right in front of it: a warning too many does no harm, a missing one can cost the item.
 ADVISED_AGAINST = re.compile(r"\b(?:don['\u2019]t|do not|never|avoid|instead of|rather than)(?: ever)?(?: (?:use|using|socket|put|spend))?(?: an?| the| any)? ?$", re.I)
 
