@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
 - **Gem advice reads each support in full.** Half of the support descriptions reached Claude cut off mid-sentence, often losing the drawback at the end.
 - **Fix:** on **Better supports**, some supports showed no description.
 - **A shorter window:** pages without a verdict, such as the start screen, **Gear** and **History**, no longer leave an empty band above their text.

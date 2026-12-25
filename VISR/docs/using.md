@@ -38,7 +38,9 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 - **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
-- **Market value** for uniques and currency, if you turned on [market prices](#prices-optional).
+- **Market value** for uniques, if you turned on [market prices](#prices-optional).
+
+Currency, omens, runes and soul cores, Tablets and Relics get no verdict: VISR says so at once, without asking Claude, and shows the market value if prices are on.
 
 ## Reading an answer
 
@@ -241,7 +243,7 @@ Claude gets the same facts and corrects for them where it can. Between imports, 
 
 ## Prices (optional)
 
-For uniques and currency, VISR can tell Claude what the item sells for. A non-upgrade unique then gets "sell it, worth about 3 Exalts" instead of just DOWNGRADE.
+For uniques, VISR can tell Claude what the item sells for. A non-upgrade unique then gets "sell it, worth about 3 Exalts" instead of just DOWNGRADE. F2 on currency shows its value at once.
 
 **To turn them on:** tick **Use live market prices** in Setup. It's off by default.
 

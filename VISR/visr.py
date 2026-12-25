@@ -828,6 +828,9 @@ class App:
         if gem:  # F2 or F3 on a gem: gem advice (what to cut, which skill)
             self.start_check(text, mode="gem", gem=gem)
             return
+        if core.parse_item_header(text)["class"] in core.NOT_GEAR:
+            self.show_not_gear(text)
+            return
         if action == "craft":
             if self._same_craft(text):
                 self.start_check(text, mode="craft_next" if self._steps_before(text) else "craft")
@@ -835,6 +838,18 @@ class App:
                 self.begin_craft(text)
         else:
             self.start_check(text, mode="check")
+
+    def show_not_gear(self, text: str) -> None:
+        """Currency and the like: nothing for Claude to judge. Say so at once, with the price if prices are on."""
+        h = core.parse_item_header(text)
+        self.open_page(h["name"] or "Item", h["class"], RARITY.get(h["rarity"], GOLD))
+        lines = []
+        if core.price_feed_url(self.cfg):
+            feed = self._price_feed()
+            price = core.lookup_price(feed, text)
+            lines = (["+ " + core.price_text(price, feed)] + core.price_age_warning(feed) if price
+                     else ["- No market price found for it."])
+        self.set_body("\n".join(lines + ["> No verdict: VISR judges gear, flasks, charms, jewels and gems."]))
 
     def begin_craft(self, text: str) -> None:
         """Start a new crafting session on this item (F3, or the link under a CRAFT BASE verdict)."""
@@ -1244,11 +1259,14 @@ class App:
         still due now, give the download a moment. Nothing at all when prices are off."""
         if not core.price_feed_url(self.cfg):
             return []
-        if self._refresh_prices():
-            self.root.update_idletasks()  # show "Checking" first
-            self._prices_done.wait(PRICES_WAIT_S)
-        feed = core.load_price_feed()
+        feed = self._price_feed()
         return core.price_section(core.lookup_price(feed, item_text), item_text, feed)
+
+    def _price_feed(self) -> dict | None:
+        if self._refresh_prices():
+            self.root.update_idletasks()  # show the page first
+            self._prices_done.wait(PRICES_WAIT_S)
+        return core.load_price_feed()
 
     def _craft_cost_lines(self, context: str, omens: bool = True) -> list[str]:
         if not core.price_feed_url(self.cfg):
