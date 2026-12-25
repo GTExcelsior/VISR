@@ -1222,9 +1222,12 @@ def test_a_follow_up_brings_what_changed_in_the_save(app, monkeypatch):
 
 def test_a_step_that_cant_be_undone_is_marked_in_the_answer_and_history(app):
     app.start_check(RING, mode="check")
+    app.q.put(("text", app.gen, "VERDICT: SIDEGRADE\nClose.\n> Use a Vaal Orb"))
+    app._pump()
+    assert "Can't be undone" in body(app)  # while it's still being written
     finish(app, "VERDICT: SIDEGRADE\nClose.\n> Use a Vaal Orb on it.")
     assert "Can't be undone: corrupting" in body(app) and app.verdict_lbl.cget("text") == "SIDEGRADE"
-    assert "Can't be undone" in app.history[0]["answer"]
+    assert body(app).count("Can't be undone") == 1 and "Can't be undone" in app.history[0]["answer"]
 
 
 def test_a_follow_up_stays_one_when_you_open_another_page(app, monkeypatch):

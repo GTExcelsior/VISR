@@ -1742,6 +1742,8 @@ class App:
         """stored: an answer from History, without the links and question of the current one."""
         if partial and "\n" not in text:
             return  # wait until the verdict line is complete
+        if partial:  # the finished answer has it already
+            text = core.warn_permanent(text, items.bound_names(gems.load_pob_data()))
         verdict, body = core.split_verdict(text)
         if verdict:
             self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])

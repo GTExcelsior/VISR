@@ -207,8 +207,7 @@ local function unset_stages()
 					local mid = math.floor((low + high) / 2)
 					if same_vitals(at(mid), most) then high = mid else low = mid end
 				end
-				return { setting = o.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("%s*:%s*$", ""), most = high,
-					skill = type(o.ifSkill) == "string" and o.ifSkill or nil, now = now, full = most }
+				return { setting = o.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("%s*:%s*$", ""), most = high, now = now, full = most }
 			end)
 			set.input[o.var] = nil
 			tab:BuildModList()

@@ -389,7 +389,9 @@ def test_steps_that_cant_be_undone_are_marked():
     for fine in ("PLAN: CRAFT\n1. Exalted Orb\n- Don't corrupt it", "> Never use a Vaal Orb on it", "VERDICT: CAN'T USE\nIt is corrupted already.",
                  "+ Desert Rune in the socket", "- Vaal Orb: too risky", ""):
         assert core.warn_permanent(fine, runes) == fine
-    assert core.warn_permanent("1. Vaal Orb", []) != "1. Vaal Orb"
+    for hidden in ("1. Vaal Orb", "1. Without a better option, use a Vaal Orb", "> Vaal it now", "Never use a Vaal Orb early; corrupt it last.",
+                   "> It isn't worth more Exalts, so corrupt it", "~ Already good: corrupting may add a socket"):
+        assert "Can't be undone" in core.warn_permanent(hidden, []), hidden
 
 
 def test_skill_gem_slots():

@@ -152,8 +152,8 @@ def wasted_passives(raw: dict, pob: dict, data: dict | None) -> list[str]:
     if not found or any(WITHERED.search(t) and not ONLY_WITHERS.search(t) and "Withered on you" not in t for t in texts):
         return []
     names = ", ".join(f"{n} x {name}" if n > 1 else name for name, n in found.items())
-    return [f"Passives that do nothing for you: {names}. Withered raises damage over time, which you don't deal; hits gain from it "
-            "only with the keystone Withering Disintegration. Refund what isn't on the way to other passives"]
+    return [f"Passives that look wasted: {names}. Withered raises damage over time, and Path of Building sees none in your build; "
+            "hits gain from it only with the keystone Withering Disintegration. Refund what isn't on the way to other passives"]
 
 
 def examine(engine, pob: dict, area: dict | None = None, group: int | None = None, killer: str = "",

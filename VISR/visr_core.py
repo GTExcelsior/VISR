@@ -2169,8 +2169,9 @@ def explain_failure(message: str) -> tuple[str, str, bool]:
 VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
 
 
-CORRUPTS = re.compile(r"\bVaal Orbs?\b|\bcorrupt(?:ing)?\b", re.I)
-ADVISED_AGAINST = re.compile(r"\b(?:don['\u2019]t|do not|never|avoid|instead of|rather than|not worth|no need|already|without)\b", re.I)
+CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b", re.I)
+# Only right in front of it: a warning too many does no harm, a missing one can cost the item.
+ADVISED_AGAINST = re.compile(r"\b(?:don['\u2019]t|do not|never|avoid|instead of|rather than)(?: ever)?(?: (?:use|using|socket|put|spend))?(?: an?| the| any)? ?$", re.I)
 
 
 def warn_permanent(answer: str, bound_runes: list[str]) -> str:
@@ -2183,9 +2184,11 @@ def warn_permanent(answer: str, bound_runes: list[str]) -> str:
 
     def advised(pattern: re.Pattern) -> str:
         for line in lines:
-            m = None if line.lstrip().startswith(("-", "\u2013", "\u2212")) else pattern.search(line)
-            if m and not ADVISED_AGAINST.search(line[:m.start()]):
-                return m[0]
+            if line.lstrip().startswith(("-", "\u2013", "\u2212")):
+                continue
+            for m in pattern.finditer(line):
+                if not ADVISED_AGAINST.search(line[:m.start()]):
+                    return m[0]
         return ""
     if advised(CORRUPTS):
         warn.append("- Can't be undone: corrupting can change or ruin the item, and it can never be crafted on again.")
