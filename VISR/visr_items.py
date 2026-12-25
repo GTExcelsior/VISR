@@ -23,7 +23,6 @@ RANGE_RE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 SHIELD_ESSENCE_KEYS = (("buckler", "Buckler"), ("targe", "Targe"), ("crest", "CrestShield"), ("str_shield", "TowerShield"))
 RUNE_SHIELD_KEYS = (("buckler", "buckler"), ("targe", "targe"), ("crest", "crest shield"), ("str_shield", "tower shield"))
 CASTER_TYPES = {"Wand", "Staff", "Sceptre", "Focus"}
-MAX_POOL_LINES = 24
 
 
 POOL_BY_TYPE = {"Flask": "flask_mods", "Charm": "charm_mods", "Jewel": "jewel_mods"}
@@ -283,10 +282,8 @@ def pool_lines(side: str, n_open: int, pool: list[dict]) -> list[str]:
         return []
     lines = [f"- {n_open} open {side.lower()} slot(s); {len(pool)} {side.lower()} groups can roll "
              f"(best tier reachable at this item level, tiers available):"]
-    for e in pool[:MAX_POOL_LINES]:
+    for e in pool:  # all of them: jewels have up to 80, and a cut one can be just what the build wants
         lines.append(f"  - {_txt(e['best'])} ({e['tiers']} tiers)")
-    if len(pool) > MAX_POOL_LINES:
-        lines.append(f"  - ...and {len(pool) - MAX_POOL_LINES} more")
     by_tag: dict[str, int] = {}
     for e in pool:
         for t in set(e["tags"]):
@@ -597,7 +594,7 @@ def corruption_lines(tags: set[str], it: dict) -> list[str]:
             continue
         seen.add(m["group"])
         out.append(f"- {_txt(m)}")
-    return out[:30]
+    return out
 
 
 def desecration_lines(tags: set[str], it: dict, taken: set[str]) -> list[str]:
@@ -605,8 +602,7 @@ def desecration_lines(tags: set[str], it: dict, taken: set[str]) -> list[str]:
     for side in ("Prefix", "Suffix"):
         pool = open_pool(side, tags, it.get("desecrated_mods") or {}, None, taken)
         if pool:
-            out.append(f"- {side}es ({len(pool)}): " + "; ".join(_txt(e["best"]) for e in pool[:15])
-                       + (f"; and {len(pool) - 15} more" if len(pool) > 15 else ""))
+            out.append(f"- {side}es ({len(pool)}): " + "; ".join(_txt(e["best"]) for e in pool))
     return out
 
 
