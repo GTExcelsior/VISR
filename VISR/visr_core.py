@@ -2169,7 +2169,7 @@ def explain_failure(message: str) -> tuple[str, str, bool]:
 VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
 
 
-CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b", re.I)
+CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b(?! Cry\b)", re.I)  # Corrupting Cry is a skill
 # Only right in front of it: a warning too many does no harm, a missing one can cost the item.
 ADVISED_AGAINST = re.compile(r"\b(?:don['\u2019]t|do not|never|avoid|instead of|rather than)(?: ever)?(?: (?:use|using|socket|put|spend))?(?: an?| the| any)? ?$", re.I)
 
