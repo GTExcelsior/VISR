@@ -7,24 +7,24 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-24 (pull request 101)
+- Last round: 2026-12-24 (pull requests 102, 103)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: the two 1.8.0 follow-ups (101), not urgent.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-103 (small fixes), not urgent.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured. 1.8.0's new checks cost little (check-up about 1 s, warning 0.2 ms) |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Building a prompt takes 10-35 ms, not worth work. Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured. 1.8.0's new checks cost little (check-up about 1 s, warning 0.2 ms) |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | 1.8.0's new code read: two bugs fixed (101). config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-24 | vulture and pyflakes: only 3 unused constants and 2 imports. Duplicates and long functions not looked at |
-| Simpler screens: clutter, unclear words, too many clicks | 2026-12-24 | Start screen, History, check-up trimmed (96). Setup, gem, crafting panel with prices, update pages not judged |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-24 | Start screen, History, check-up trimmed (96). Crafting panel fine. Setup: on a 1000 px high screen **Create build profile** is below the fold (it scrolls). Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-24 | Rune error fixed (97). Wording not A/B tested |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-24 | Links checked |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
-| Other PoE2 tools: what players like about them that fits VISR | 2026-12-23 | Led to the crafting, check-up and support features |
+| Other PoE2 tools: what players like about them that fits VISR | 2026-12-24 | Led to crafting, check-up and support. Now: map-mod warnings (proposal below) |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
@@ -33,14 +33,15 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Show which build note matched the player's build (one line, where the build is named).
 - Download counter badge in the README.
 - VISR takes the keyboard for a moment after the restart that installs an update.
-- No link back from History or Gear to a finished crafting answer.
-- An answer opened from History has no follow-up box, "Equipped in" or "Flag" links.
+- Setup's Create build profile button on low or scaled screens (see the screens row).
 - Four weapons made with runes are not told apart.
 - Tiers of items from older saves are about 5% wrong.
 - Measure on Windows (CI) how long the engine takes to start: it uses PoB's own LuaJIT, so 93 doesn't help there.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
 - Price trends
+- Waystone check: F2 on a Waystone says which of its mods are dangerous for your build. Cost: one new check mode and
+  a short rules file. Why now: F2 on a Waystone today judges it as gear (rules.md only knows upgrade verdicts).
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
@@ -70,6 +71,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
 - 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
 - 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
 - 2026-12-24: upkeep clean. Less text on screens (96); runes advised correctly (97).
