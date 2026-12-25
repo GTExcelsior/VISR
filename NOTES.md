@@ -7,25 +7,23 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-24 (pull requests 98, 99)
+- Last round: 2026-12-24 (pull request 101)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.7.0 (17a9eb9). Merged since and waiting for a release: Instruments of Power fix (92), faster engine
-  start on Linux (93), a bad value in config.json no longer stops the start (94), smaller Linux download (95), shorter
-  start screen (96), no resistance runes advised for weapons (97), one "Equipped in" link per weapon set (98). Worth a release when the owner likes.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: the two 1.8.0 follow-ups (101), not urgent.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured. 1.8.0's new checks cost little (check-up about 1 s, warning 0.2 ms) |
+| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | 1.8.0's new code read: two bugs fixed (101). config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-24 | vulture and pyflakes: only 3 unused constants and 2 imports. Duplicates and long functions not looked at |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-24 | Start screen, History, check-up trimmed (96). Setup, gem, crafting panel with prices, update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-24 | Rune error fixed (97). Wording not A/B tested |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-24 | Links checked |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-23 | Build notes updated |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-23 | Led to the crafting, check-up and support features |
 
 ## Small ideas, ready to try
@@ -33,11 +31,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - Show which build note matched the player's build (one line, where the build is named).
-- Build note for Decay Chayula daggers (needs dated sources from builds played on 1.0).
 - Download counter badge in the README.
 - VISR takes the keyboard for a moment after the restart that installs an update.
-- Dragging off a link highlights text.
-- Long crafting answers push "End this crafting session" below the visible part.
 - No link back from History or Gear to a finished crafting answer.
 - An answer opened from History has no follow-up box, "Equipped in" or "Flag" links.
 - Four weapons made with runes are not told apart.
@@ -48,6 +43,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Price trends
 
 ## Tried and dropped (don't propose again)
+- Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
+- Decay Chayula dagger note from guide pages only (2026-12-24); try again when builds played on 1.0 are easy to find
 - A shorter crafting_rules.md: saved about 8% of the input and flipped 2 of 4 test verdicts (2026-12-23)
 - Keeping big pages off the taskbar: VISR already hides while another program is in front (2026-12-24)
 - Out of scope: price checking, loot filters, campaign guides, stash tracking, an SSF mode, an "I have" list
@@ -56,7 +53,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 
 ## What works (how to run a round well)
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
-  VISR_POB_SRC set (/usr/bin/python3.12 by name). About 40 seconds. A worker crash in focus_force: run again.
+  VISR_POB_SRC set (/usr/bin/python3.12 by name). About 40 seconds. A worker crash in focus_force, or one odd test failing only in parallel: run again.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
@@ -67,10 +64,13 @@ Confirm each one first; drop it if it isn't worth its cost.
   claude_path = fake_claude.py), call show_gear / open_checkup / start_check, grab with ImageMagick `import`.
 - Read the logs of green jobs too (99 came from that). Real-engine calls in a small script find UI bugs (98).
 - Two pull requests both add a changelog line: the second needs main merged in and a new build.
+- Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
+  Try new text checks against every name in the game data.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
 - 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
 - 2026-12-24: upkeep clean. Less text on screens (96); runes advised correctly (97).
 - 2026-12-24: upkeep clean. Broken settings no longer stop VISR (94); Linux download a fifth smaller (95).
