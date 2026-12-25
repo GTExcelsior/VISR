@@ -150,6 +150,32 @@ jobs:
             VISR/dist/game-data*
           retention-days: 30
 
+      - name: Time the engine and the exe (throwaway)
+        shell: powershell
+        env:
+          VISR_POB_SRC: ${{ runner.temp }}/pob2/src
+        run: |
+          @'
+          import sys, time, os, shutil, subprocess, tempfile, json
+          from pathlib import Path
+          sys.path.insert(0, "."); import visr_pob_engine as e
+          for n in range(5):
+              t = time.time(); eng = e.PobEngine({"pob_install_dir": os.environ["VISR_POB_SRC"]}); eng.start()
+              while eng.state == "starting": time.sleep(0.05)
+              print("engine", eng.state, eng.error, round(time.time() - t, 2)); eng.stop() if hasattr(eng, "stop") else None
+          work = Path(tempfile.mkdtemp()); exe = work / "VISR.exe"; shutil.copy2("dist/VISR.exe", exe)
+          (work / "config.json").write_text(json.dumps({"prices_url": ""})); (work / "character.md").write_text("# n\n- t\n")
+          log = work / "visr.log"
+          for n in range(6):
+              if log.exists(): log.unlink()
+              t = time.time(); p = subprocess.Popen([str(exe)], cwd=str(work))
+              while not (log.exists() and "hotkeys registered" in log.read_text(errors="replace")) and time.time() - t < 90: time.sleep(0.02)
+              print("exe ready", round(time.time() - t, 2), flush=True)
+              subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True); time.sleep(3)
+          '@ | Set-Content -Encoding ascii time_start.py
+          python time_start.py
+          python -X importtime -c "import visr" 2> imp.txt; Get-Content imp.txt | Select-String "visr|xml|urllib|PIL|pynput|pystray"
+
   linux:
     needs: version
     # the oldest supported system: the program bundles this system's libraries and needs its glibc or newer
