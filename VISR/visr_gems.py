@@ -188,6 +188,15 @@ def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
 MAX_CANDIDATES = 60
 
 
+def what_it_does(desc: str) -> str:
+    """A support's description without which skills it can support: VISR works that out itself."""
+    desc = re.sub(r"\s*(?:Cannot|Does not) Support [^.]*\.", "", desc).strip()
+    short = re.sub(r"^Supports [^.,]*(?:\. |, (?=\w+ing\b))", "", desc)
+    short = re.sub(r"^(caus|mak|giv|increas|provid|prevent|grant|boost|gain|allow)ing\b",
+                   lambda m: m[1] + ("es" if m[1] in ("caus", "mak", "giv", "increas", "provid") else "s"), short)
+    return short[:1].upper() + short[1:]
+
+
 def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
     """Each cuttable support once, with the skills it fits (most widely useful first)."""
     gems = data["gems"]
@@ -210,10 +219,7 @@ def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
         return ["- Nothing new fits your skills."]
     out = []
     for c in cands[:MAX_CANDIDATES]:
-        desc = c["desc"]
-        if len(desc) > 120:
-            desc = desc[:117].rstrip() + "..."
-        out.append(f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}] -> {', '.join(c['skills'])}: {desc}")
+        out.append(f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}] -> {', '.join(c['skills'])}: {what_it_does(c['desc'])}")
     if len(cands) > MAX_CANDIDATES:
         out.append(f"- (+{len(cands) - MAX_CANDIDATES} more that fit only one skill each)")
     return out

@@ -515,13 +515,6 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     return rows
 
 
-def what_it_does(desc: str) -> str:
-    """The game's own text, without which skills it can support."""
-    desc = re.sub(r"\s*(?:Cannot|Does not) Support [^.]*\.", "", desc)
-    short = re.sub(r"^Supports [^.]*?(?:, (?=causing|making|preventing|granting|boosting|gaining)|\. )", "", desc)
-    return re.sub(r"^(caus|mak|prevent|grant|boost|gain)ing\b", lambda m: m[1].capitalize() + ("es" if m[1] in ("caus", "mak") else "s"), short)
-
-
 def supports_rows(found: list[tuple[str, float, list[Fix]]], searching: bool) -> list[Row]:
     rows: list[Row] = [[("Each one tried alone in Path of Building, so gains don't add up. A support it counts no damage for may still do something useful.", "dim", None)]]
     for skill, dps, swaps in found:
@@ -530,7 +523,7 @@ def supports_rows(found: list[tuple[str, float, list[Fix]]], searching: bool) ->
         for i, f in enumerate(swaps):
             new = not i or f.note != swaps[i - 1].note
             rows.append([(gain_text(f), "good", None), (f"  {f.do}", "text", None)])
-            rows.append([(f"{what_it_does(f.note)} " * new + f"{f.cost}.", "dim", None)])
+            rows.append([(f"{gems.what_it_does(f.note)} " * new + f"{f.cost}.", "dim", None)])
     fine = [skill for skill, _dps, swaps in found if not swaps]
     if searching:
         rows += [[("", "text", None)], [("Trying supports in Path of Building\u2026", "dim", None)]]

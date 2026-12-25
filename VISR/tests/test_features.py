@@ -179,6 +179,17 @@ def test_capacity_and_candidates():
     assert "Lightning Attunement" in bon                # on another skill: every skill can have its own copy
 
 
+def test_claude_gets_what_a_support_does_in_full():
+    """Cut at 120 characters, half the descriptions lost their end, often the drawback."""
+    text = ("Supports any Skill that Hits, causing it to deal much more damage with Hits against targets which are on Low Life, "
+            "but to deal much less damage against every other target. Cannot Support Skills used by Minions.")
+    data = {"gems": {"Cull": {"support": True, "tier": 1, "family": "", "colour": "str", "desc": text, "req": [], "excl": [], "add": []}}}
+    view = {"name": "Slash", "info": {}, "supports": [], "types": {"Attack"}, "minion_types": set()}
+    assert gems.candidate_lines([view], data, 3) == [
+        "- Cull [Str, T1] -> Slash: Causes it to deal much more damage with Hits against targets which are on Low Life, "
+        "but to deal much less damage against every other target."]
+
+
 def test_a_support_with_two_families_clashes_with_both():
     data = {"gems": {"Wide I": {"family": "Area", "tier": 1, "support": True}, "Expand": {"family": "Seal, Area", "tier": 2, "support": True},
                      "Plain": {"family": "", "tier": 1, "support": True}}}
