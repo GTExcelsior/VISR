@@ -370,6 +370,7 @@ def test_a_follow_up_knows_what_the_save_changed_since(tmp_path):
     new = dict(old, mtime=2.0, slots=[(s, t.replace("Rune: Iron Rune", "Rune: Greater Iron Rune")) for s, t in old["slots"]],
                skills=[dict(g, gems=[dict(x, level=x["level"] + 1) for x in g["gems"]]) if g["gems"][0]["name"] == "Wind Dancer" else g
                        for g in old["skills"]], stats=dict(old["stats"], Life="9999"))
+    assert core.save_changes(old, dict(new, path=tmp_path / "other character.xml")) == []
     said = "\n".join(core.save_changes(old, new))
     assert "done: don't advise them again" in said and "Rune: Greater Iron Rune" in said
     assert "- Skill, now: Wind Dancer" in said and "now: Lightning" not in said and "-> 9999" in said

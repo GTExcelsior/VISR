@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix:** an answer that named the skill gem **Corrupting Cry** got the red **Can't be undone** warning about corrupting an item.
+- **Fix:** if you saved another build in Path of Building before asking a follow-up, VISR told Claude that the differences were steps you had done.
 
 ## 1.8.0 (2026-12-25)
 - **A warning before anything permanent.** When an answer tells you to corrupt an item or use a socket-bound rune, VISR adds **Can't be undone** at the top, whatever Claude wrote.
