@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-24 (pull requests 102, 103)
+- Last round: 2026-12-25 (pull request 104)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-103 (small fixes), not urgent.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-104 (small fixes), not urgent.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -18,11 +18,11 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-24 | Building a prompt takes 10-35 ms, not worth work. Engine start 6.5 → 4.5 s (93). Download: Linux 21.9 → 17.6 MB (95), Windows 13.6 MB (Python and OpenSSL, no easy cut). Memory: VISR 56 MB, PoB's engine +220 MB while you play (Lua's own data). Windows start: unmeasured. 1.8.0's new checks cost little (check-up about 1 s, warning 0.2 ms) |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-24 | 1.8.0's new code read: two bugs fixed (101). config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
-| Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-24 | vulture and pyflakes: only 3 unused constants and 2 imports. Duplicates and long functions not looked at |
-| Simpler screens: clutter, unclear words, too many clicks | 2026-12-24 | Start screen, History, check-up trimmed (96). Crafting panel fine. Setup: on a 1000 px high screen **Create build profile** is below the fold (it scrolls). Gem and update pages not judged |
+| Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-24 | Rune error fixed (97). Wording not A/B tested |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
-| Documentation: README, docs, pictures against what the app does today | 2026-12-24 | Links checked |
+| Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-24 | Led to crafting, check-up and support. Now: map-mod warnings (proposal below) |
 
@@ -30,10 +30,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
-- Show which build note matched the player's build (one line, where the build is named).
-- Download counter badge in the README.
 - VISR takes the keyboard for a moment after the restart that installs an update.
-- Setup's Create build profile button on low or scaled screens (see the screens row).
 - Four weapons made with runes are not told apart.
 - Tiers of items from older saves are about 5% wrong.
 - Measure on Windows (CI) how long the engine takes to start: it uses PoB's own LuaJIT, so 93 doesn't help there.
@@ -45,6 +42,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
+- A line naming the matched build note (just more text), a download counter badge, a smaller Setup for low screens (it scrolls) (2026-12-25)
 - Decay Chayula dagger note from guide pages only (2026-12-24); try again when builds played on 1.0 are easy to find
 - A shorter crafting_rules.md: saved about 8% of the input and flipped 2 of 4 test verdicts (2026-12-23)
 - Keeping big pages off the taskbar: VISR already hides while another program is in front (2026-12-24)
@@ -65,12 +63,15 @@ Confirm each one first; drop it if it isn't worth its cost.
   claude_path = fake_claude.py), call show_gear / open_checkup / start_check, grab with ImageMagick `import`.
 - Read the logs of green jobs too (99 came from that). Real-engine calls in a small script find UI bugs (98).
 - Two pull requests both add a changelog line: the second needs main merged in and a new build.
+- pytest in parallel needs `-n 4 --dist loadfile`, else the app tests error.
+- A main build can fail on a GitHub 503 while pack_data reads the published data: re-run the failed jobs (seen once).
 - Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
   Try new text checks against every name in the game data.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
 - 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
 - 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
 - 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
