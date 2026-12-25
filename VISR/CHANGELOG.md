@@ -4,7 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **A shorter window:** pages without a verdict, such as the start screen, **Gear** and **History**, no longer leave an empty band above their text.
-- **Back to your last answer:** open it from **History** and it has its **I equipped this** and **Flag** links and the follow-up box again, so looking at **Gear** no longer costs you a second check.
+- **Back to your last answer:** open it from **History** and it has its **I equipped this** and **Flag** links and the follow-up box again, so looking at **Gear** no longer costs you a second check. A follow-up that failed isn't shown above it as if it had been answered.
 - **Fix:** if you never wrote a build profile, every check sent Claude the empty template, with its `<name>` and `<class>` blanks, as if it described your build.
 - **Fix:** an answer that named the skill gem **Corrupting Cry** got the red **Can't be undone** warning about corrupting an item.
 - **Fix:** if you saved another build in Path of Building before asking a follow-up, VISR told Claude that the differences were steps you had done.

@@ -1735,6 +1735,8 @@ class App:
         marked as cut off and isn't kept in History."""
         self.working = False
         self._back_to_answer()
+        asked = (self.current or {}).get("followups")
+        self.followup_q = asked[-1][0] if asked else None  # the last one answered, not the one that failed
         title, advice, setup = core.explain_failure(message)
         body = f"- {message}\n> {advice}"
         if partial.strip():

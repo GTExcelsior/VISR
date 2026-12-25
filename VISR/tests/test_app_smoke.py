@@ -622,6 +622,24 @@ def test_the_last_answer_opens_from_history_with_its_links(app, tmp_path, monkey
     assert "Equipped in" not in body(app) and not app.ask_frame.winfo_manager()
 
 
+def test_a_failed_follow_up_is_not_put_over_the_answer_from_history(app, monkeypatch):
+    app.start_check(RING, mode="check")
+    finish(app)
+    app.start_followup("good for maps?")
+    app.q.put(("error", app.gen, "Claude took too long"))
+    app._pump()
+    app.show_gear()
+    app.open_history(0)
+    assert "good for maps?" not in body(app) and body(app).startswith("Better.")
+    app.start_followup("and bosses?")                  # a follow-up that was answered keeps its question
+    finish(app, "Yes.")
+    app.start_followup("and leveling?")
+    app.q.put(("error", app.gen, "Claude took too long"))
+    app._pump()
+    app.open_history(0)
+    assert body(app).startswith("Q: and bosses?") and "leveling" not in body(app)
+
+
 def test_equip_this_and_flag(app, tmp_path, monkeypatch):
     import json
     monkeypatch.setattr(visr.swaps_mod, "SWAPS_PATH", tmp_path / "swaps.json")
