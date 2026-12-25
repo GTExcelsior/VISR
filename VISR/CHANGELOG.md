@@ -8,6 +8,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Fix:** if you never wrote a build profile, every check sent Claude the empty template, with its `<name>` and `<class>` blanks, as if it described your build.
 - **Fix:** an answer that named the skill gem **Corrupting Cry** got the red **Can't be undone** warning about corrupting an item.
 - **Fix:** if you saved another build in Path of Building before asking a follow-up, VISR told Claude that the differences were steps you had done.
+- **Crafting odds on item checks:** the instructions told Claude there are no measured odds while VISR sent them. They now say to use them.
 
 ## 1.8.0 (2026-12-25)
 - **A warning before anything permanent.** When an answer tells you to corrupt an item or use a socket-bound rune, VISR adds **Can't be undone** at the top, whatever Claude wrote.
