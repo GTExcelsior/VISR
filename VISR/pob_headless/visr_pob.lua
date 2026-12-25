@@ -34,6 +34,11 @@ local function damage_of(o)
 	return (type(o.CombinedDPS) == "number" and o.CombinedDPS or 0) + (type(minion) == "number" and minion or 0)
 end
 
+local function dot_of(o)
+	local minion = o.Minion and o.Minion.TotalDotDPS
+	return (type(o.TotalDotDPS) == "number" and o.TotalDotDPS or 0) + (type(minion) == "number" and minion or 0)
+end
+
 local function vitals(o)
 	local hits = {}
 	for _, t in ipairs(HIT_TYPES) do
@@ -43,6 +48,21 @@ local function vitals(o)
 	end
 	return { dps = damage_of(o), ehp = type(o.TotalEHP) == "number" and math.min(o.TotalEHP, 1e9) or 0, hits = hits,
 		speed = o.EffectiveMovementSpeedMod }
+end
+
+-- An item counts with the quality it has: PoB's own item boxes fill in 20%, which VISR must not do silently
+-- (item:NormaliseQuality). This is the same weapon or armour once its quality is raised to 20%, or nil when
+-- it has that already or can't be changed any more.
+local FULL_QUALITY = 20
+local function with_full_quality(item, itemText)
+	if not (item.base.weapon or item.base.armour) or not item.base.quality or item.corrupted or item.mirrored
+		or (item.quality or 0) >= FULL_QUALITY then
+		return nil
+	end
+	local copy = new("Item"):Item(itemText)
+	copy.quality = FULL_QUALITY
+	copy:BuildModList()
+	return copy
 end
 
 -- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
@@ -79,8 +99,6 @@ function visr_equip(swapsJson)
 		local item = new("Item"):Item(s.item)
 		local slot = itemsTab.slots[s.slot]
 		if item and item.base and slot and itemsTab:IsItemValidForSlot(item, s.slot) then
-			item:NormaliseQuality()
-			item:BuildModList()
 			itemsTab:AddItem(item, true)
 			slot:SetSelItemId(item.id)
 			table.insert(done, { slot = s.slot, name = item.name })
@@ -113,10 +131,9 @@ function visr_compare(itemText)
 	if not item or not item.base then
 		return { error = "Path of Building couldn't read this item" }
 	end
-	item:NormaliseQuality()
-	item:BuildModList()
 	local itemsTab = build.itemsTab
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+	local finished = with_full_quality(item, itemText)
 	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase) }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
@@ -140,11 +157,64 @@ function visr_compare(itemText)
 			local slot = itemsTab.slots[slotName]
 			local selItem = itemsTab.items[slot.selItemId]
 			local output = calcFunc({ repSlotName = slotName, repItem = item })
+			local vit = vitals(output) -- before the next calculation
+			local quality = finished and stat_changes(output, calcFunc({ repSlotName = slotName, repItem = finished })) or nil
 			table.insert(res.results, { slot = slot.label or slotName, slot_id = slotName,
-				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vitals(output) })
+				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vit, quality = quality })
 		end
 	end
 	return res
+end
+
+-- Stages, stacks and the like of the build's own skills that PoB counts as 0 until the player types a number
+-- (e.g. "# of Wind Dancer Stacks"): the build now and with the most it can have. Settings without a maximum
+-- (overkill damage, say) are left out, and so are those that change neither damage nor defences.
+local PLENTY = 1000
+local STAGES -- PoB's settings that count something for one skill or support
+
+local function same_vitals(a, b)
+	local function near(x, y) return math.abs((x or 0) - (y or 0)) <= 1e-6 * math.max(1, math.abs(x or 0)) end
+	if not near(a.dps, b.dps) or not near(a.ehp, b.ehp) then return false end
+	for _, t in ipairs(HIT_TYPES) do
+		if not near(a.hits[t], b.hits[t]) then return false end
+	end
+	return true
+end
+
+local function unset_stages()
+	if not STAGES then
+		STAGES = {}
+		for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do
+			if o.ifSkill and (o.type == "count" or o.type == "countAllowZero") then table.insert(STAGES, o) end
+		end
+	end
+	local tab, calcFunc, out = build.configTab, nil, {}
+	for _, o in ipairs(STAGES) do
+		local control, set = tab.varControls[o.var], tab.configSets[tab.activeConfigSetId]
+		if control and control:IsShown() and not set.input[o.var] and (set.placeholder[o.var] or 0) == 0 then
+			calcFunc = calcFunc or build.calcsTab:GetMiscCalculator()
+			local function at(n)
+				set.input[o.var] = n
+				tab:BuildModList()
+				return vitals(calcFunc({}, false))
+			end
+			local ok, found = pcall(function()
+				local now, most = at(nil), at(PLENTY)
+				if same_vitals(now, most) or not same_vitals(at(PLENTY / 2), most) then return nil end
+				local low, high = 0, 1 -- the smallest number that does as much as plenty
+				while not same_vitals(at(high), most) do low, high = high, high * 2 end
+				while high - low > 1 do
+					local mid = math.floor((low + high) / 2)
+					if same_vitals(at(mid), most) then high = mid else low = mid end
+				end
+				return { setting = o.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("%s*:%s*$", ""), most = high, now = now, full = most }
+			end)
+			set.input[o.var] = nil
+			tab:BuildModList()
+			if ok and found then table.insert(out, found) end
+		end
+	end
+	return out
 end
 
 -- What each equipped item adds to the build: the build with that item vs the same slot holding a
@@ -161,7 +231,7 @@ function visr_gear_report()
 			local blank = new("Item"):Item("Rarity: NORMAL\n" .. (item.baseName or item.base.name or ""))
 			local entry = { slot = slot.label or slotName, slot_id = slotName, name = item.name, rarity = item.rarity }
 			if blank and blank.base then
-				blank:NormaliseQuality()
+				blank.quality = item.quality -- so that only the mods differ
 				blank:BuildModList()
 				-- calcBase = the build as it is; output = the slot with the plain base. Report what the
 				-- item's mods are worth, so flip the direction: before = plain base, after = this item.
@@ -172,7 +242,7 @@ function visr_gear_report()
 		end
 	end
 	table.sort(out, function(a, b) return a.slot_id < b.slot_id end)
-	return { slots = out }
+	return { slots = out, unset = unset_stages() }
 end
 
 -- ---------------------------------------------------------------------------------------------- check-up
@@ -248,12 +318,14 @@ function visr_checkup(argJson)
 			build.mainSocketGroup = i
 			local ok, o = pcall(calcFunc, {}, false, nil, true)
 			if ok and damage_of(o) > 0 then
-				table.insert(res.skills, { group = i, dps = damage_of(o), basic = group.source == "Default Attack",
+				table.insert(res.skills, { group = i, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack",
 					name = i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
 			end
 		end
 	end
 	build.mainSocketGroup = picked
+
+	res.unset = unset_stages()
 
 	-- What each support of this skill adds: the skill without it
 	local base = damage_of(calcFunc({}, false, nil, true))
@@ -279,8 +351,6 @@ function visr_try_items(argJson)
 	for i, t in ipairs(arg.tries) do
 		local item, got = new("Item"):Item(t.item), false
 		if item and item.base and build.itemsTab.slots[t.slot] then
-			item:NormaliseQuality()
-			item:BuildModList()
 			local ok, o = pcall(calcFunc, { repSlotName = t.slot, repItem = item }, false)
 			got = ok and vitals(o) or false
 		end

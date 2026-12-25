@@ -4,6 +4,14 @@ Short game knowledge that VISR adds to item checks, crafting plans and What next
 1.0 sources (listed at the end) on 2026-12-15, patch notes up to 1.0.1 on 2026-12-23. Prices are not here: VISR sends live poe.ninja
 prices separately. Keep it short; every line costs tokens.
 
+## Before you advise
+- Leave out what the save or the player says is done.
+- What you can't confirm goes in an "unsure:" line, never in the steps.
+- Corrupting and socket-bound runes can't be undone: say so in the step; leave it out when unsure.
+- 0% in Path of Building doesn't prove a gem useless, and a huge gain can need a condition this build never meets: read its text.
+- Before removing a skill, say whether the build notes keep it.
+- A rare drop is luck, never a step. Don't assume an Expedition boon (Uhtred's +10 Spirit). The player's in-game numbers beat Path of Building's.
+
 ## Benchmarks
 - Elemental resistance penalty by area level: 1+ 0%, 16+ (Act 2) -10%, 33+ (Act 3) -20%, 45+ (Act 4) -30%, 54+ (Act 5) -40%, 60+ (Act 6) -50%, 65+ (maps) -60%. Chaos resistance has no penalty.
 - Campaign resistance rewards: +10% cold (Act 1, Clearfell), +10% lightning (Act 2, Sisters of Garukhan), +10% fire (Act 3, Flame Core), and one +5% resistance tattoo per element in Act 4 (Halls of the Dead; each can be +5 to an attribute instead). Missing one costs that resistance for good.
@@ -33,10 +41,10 @@ prices separately. Keep it short; every line costs tokens.
 ## Economy notes
 - Exalted Orbs are the everyday unit; Divine Orbs are the big unit. Transmutation, Augmentation and Regal are near worthless to buy, so spend them freely.
 - Buying a good base with the hard mod already on it (movement speed, +skills, a high resistance) is often cheaper than rolling for it.
-- Salvage socketed or quality items at the Salvage Bench: 10 Artificer's Shards make an Artificer's Orb.
 
 ## Sources
 - conquestcapped.com: Resistances and Penetration (1.0 penalty table and rewards), Crafting Guide for Beginners (example crafts, mistakes, early-league economy), Reforging Bench and Forgemark guide, Desecration Crafting guide.
 - GGG's patch notes, pathofexile2.com/community, read 2026-12-23: 1.0.0 (post 683, 2026-12-07) for "Changed in 1.0"; 1.0.0c (post 12865) for the Sanguar names; 1.0.1 (post 24252, 2026-12-23).
 - poe2wiki.net Solo Self Found Guide (2026-12-22) and its Reddit thread (loopuleasa, 2026-12-17): standard order.
+- "Before you advise": advice that went wrong for a player on 1.0.1, reported 2026-12-24. Expedition boons (logbook rewards): Path of Building 2's 1.0 passive tree, 2026-12-24; Medved's gives 5% maximum life and mana.
 - poe2db.tw: Stackable Currency, Omen and Crimson Iron pages; movement speed and life tiers from Path of Building 2's 1.0 mod data.

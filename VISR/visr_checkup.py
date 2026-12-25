@@ -12,6 +12,8 @@ from dataclasses import dataclass, field, replace
 import visr_core as core
 import visr_gems as gems
 import visr_items as items
+import visr_pob_engine as pob_engine
+import visr_tree as tree
 
 log = logging.getLogger("visr")
 HITS = ("Physical", "Fire", "Cold", "Lightning", "Chaos")
@@ -20,6 +22,7 @@ MAX_FIXES = 5
 PER_KIND = 3         # at most this many of them for survival, or for damage
 MIN_GAIN = 0.02      # a smaller gain isn't worth telling
 USELESS = 0.005      # a support that adds less than this adds no damage
+NO_DOT = 0.02        # less damage over time than this share: the build does none worth raising
 SIDE_SKILL = 0.05    # a skill with less of your best one's damage isn't there for its damage
 MAX_SKILLS = 5       # better supports are looked for on this many
 TOP = 12             # the best ones in one socket are tried in a second
@@ -126,7 +129,35 @@ def damage_leaks(raw: dict) -> list[str]:
     return out
 
 
-def examine(engine, pob: dict, area: dict | None = None, group: int | None = None, killer: str = "") -> Check:
+WITHERED = re.compile(r"\bWither(?:ed)?\b", re.I)
+ONLY_WITHERS = re.compile(r"chance to (?:Wither|inflict Withered)\b|increased Withered Magnitude|Withered for \d+ seconds when", re.I)
+
+
+def wasted_passives(raw: dict, pob: dict, data: dict | None) -> list[str]:
+    """Allocated passives that only inflict or strengthen Withered, on a build that gains nothing from it. Since 1.0
+    it raises damage over time; hits gain only with a keystone (or a few uniques, which count as a use here)."""
+    nodes, spec = ((data or {}).get("tree") or {}).get("nodes") or {}, pob.get("tree") or {}
+    if not raw["skills"] or any(k.get("dot", k["dps"]) > NO_DOT * k["dps"] for k in raw["skills"]):
+        return []
+    found: dict[str, int] = {}
+    texts = [line for _slot, text in pob.get("slots") or [] for line in text.splitlines()]
+    for nid in spec.get("nodes") or []:
+        if nid not in nodes:
+            continue
+        name, stats = tree.node_stats(nid, nodes[nid], spec.get("variants") or {}, (pob.get("class") or "", pob.get("ascendancy") or ""))
+        if stats and all(ONLY_WITHERS.search(s) for s in stats):
+            found[name] = found.get(name, 0) + 1
+        else:
+            texts += stats
+    if not found or any(WITHERED.search(t) and not ONLY_WITHERS.search(t) and "Withered on you" not in t for t in texts):
+        return []
+    names = ", ".join(f"{n} x {name}" if n > 1 else name for name, n in found.items())
+    return [f"Passives that look wasted: {names}. Withered raises damage over time, and Path of Building sees none in your build; "
+            "hits gain from it only with the keystone Withering Disintegration. Refund what isn't on the way to other passives"]
+
+
+def examine(engine, pob: dict, area: dict | None = None, group: int | None = None, killer: str = "",
+            data: dict | None = None) -> Check:
     """The quick part (about a second): how the build stands. group: the skill to look at, else PoB's main skill.
     killer: the damage type to find fixes against, else everything."""
     area = area or {}
@@ -134,7 +165,7 @@ def examine(engine, pob: dict, area: dict | None = None, group: int | None = Non
     raw = engine.checkup(pob, pob.get("swaps"), group=group, **ask)
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
         raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: (not k.get("basic"), k["dps"]))["group"], **ask)
-    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
+    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
 # --------------------------------------------------------------------------- what helps
@@ -468,7 +499,7 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     got = [(n, v) for n, v in adds(check) if v >= USELESS]
     if got:
         rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
-    rows += [[("\u2212 " + c, "text", None)] for c in check.damage]
+    rows += [[("\u2212 " + c, "text", None)] for c in check.damage + pob_engine.unset_lines(raw.get("unset"))]
     if not searching and any(n for n, _v in adds(check)):
         rows.append([("Better supports for all your skills", "link", ("supports",))])
     title = f"BEST FIXES AGAINST {check.killer.upper()}" if check.killer else "BEST FIXES"
@@ -533,7 +564,7 @@ def prompt_section(check: Check) -> list[str]:
         out.append(f"- The player just died, and the game's Death Recap showed mostly {check.killer.lower()} damage. The changes below were picked against that.")
     out.append(f"- Main skill: {raw['skill']}, {_n(raw['dps'])} damage a second."
                + (" Damage each support adds: " + ", ".join(f"{n} {_pct(v)}" for n, v in adds(check)) + "." if raw["supports"] else ""))
-    out += [f"- {c}." for c in check.damage]
+    out += [f"- {c}." for c in check.damage + pob_engine.unset_lines(raw.get("unset"))]
     if check.fixes:
         out.append("### Changes VISR tried, with their measured gains")
         for i, f in enumerate(check.fixes, 1):

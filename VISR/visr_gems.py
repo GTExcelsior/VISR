@@ -344,6 +344,9 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines.append(f"- Spirit (PoB): {core._fmt_num(pob['stats']['Spirit'])}.")
     lines.append("- Support sockets per skill aren't in the PoB save: a skill gem starts with 2, and each "
                  "Jeweller's Orb adds one. Say \"if it has a free socket\" when unsure.")
+    slots = core.skill_gem_line(pob)
+    if slots:
+        lines.append(slots)
     main = _main_skill(pob, gems)
     if views:
         lines += ["", "## Your skills and supports (PoB save)"]

@@ -324,6 +324,9 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
             lines.append(f"- In {where} ({what}): no change to any stat PoB tracks.")
         else:
             lines.append(f"- In {where} ({what}): " + "; ".join(changes_lines(ch)) + ".")
+        if r.get("quality"):
+            lines.append("  - These count the item's own quality. Raising it to 20% would add: "
+                         + "; ".join(changes_lines(r["quality"], limit=4)) + ".")
     if len(lines) == 1:
         lines.append("- PoB found no slot this item can go in for this build.")
     return lines
@@ -357,6 +360,24 @@ def selftest(cfg: dict, out: Path) -> bool:
         lines.append(f"error: {exc}")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return ok
+
+
+def unset_lines(unset: list[dict] | None) -> list[str]:
+    """What Path of Building counts as 0 until the player types a number in its Configuration tab, with both values."""
+    out = []
+    for u in unset or []:
+        now, full = u["now"], u["full"]
+        parts = [f"{label} {_num(now[k])} -> {_num(full[k])}" for k, label in (("ehp", "effective hit pool"), ("dps", "damage"))
+                 if now[k] and abs(full[k] / now[k] - 1) >= 0.005]
+        if parts:
+            out.append(f"Path of Building counts \"{u['setting']}\" as 0 (its Configuration tab). At the maximum of {u['most']}: "
+                       + ", ".join(parts))
+    return out
+
+
+def unset_section(report: dict | None) -> list[str]:
+    lines = unset_lines((report or {}).get("unset"))
+    return ["## Numbers that depend on a Path of Building setting"] + ["- " + l + "." for l in lines] if lines else []
 
 
 def contribution_lines(report: dict | None) -> dict[str, str]:

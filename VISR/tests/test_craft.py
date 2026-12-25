@@ -345,19 +345,22 @@ def test_if_it_lands_line():
         return compare
     # the two biggest gains and the worst loss
     plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(97, 1060, 500, 1.0, Fire=600.0)]), DATA)
-    assert plan.lands == (True, "+20% fire hit survived, +6% effective hit pool, \u22123% damage") and len(seen) == 2
+    assert plan.lands == (True, "+20% fire hit survived, +6% effective hit pool, \u22123% damage (with its quality raised to 20%)") and len(seen) == 2
+    assert all("Quality: +20%" in t for t in seen)
     assert "IF IT LANDS +20% fire hit" in "\n".join("".join(t for t, _s, _a in row) for row in cp.panel_rows(plan))
     assert "If it lands, against the equipped item" in "\n".join(cp.prompt_section(plan))
     # an "or" goal counts the way that helps least, two slots the one where it helps most
-    assert cp.try_finished(plan, BOOTS, engine([_vitals(150)], [_vitals(110)]), DATA) == (True, "+10% damage")
-    assert cp.try_finished(plan, BOOTS, engine([_vitals(90), _vitals(120)]), DATA) == (True, "+20% damage")
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(150)], [_vitals(110)]), DATA)[1].startswith("+10% damage")
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(90), _vitals(120)]), DATA)[1].startswith("+20% damage")
     # not better: the losses come first
     plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(80, 900, Fire=520.0)]), DATA)
     assert not plan.lands[0]
-    assert cp.lands_text(plan) == "no better than what you're wearing: \u221220% damage, \u221210% effective hit pool, +4% fire hit survived"
+    assert cp.lands_text(plan) == "no better than what you're wearing: \u221220% damage, \u221210% effective hit pool, +4% fire hit survived (with its quality raised to 20%)"
     plan.lands = cp.try_finished(plan, BOOTS, engine([_vitals(100.5)]), DATA)
     assert cp.lands_text(plan) == "no better than what you're wearing"
-    assert cp.try_finished(plan, BOOTS, engine([_vitals(speed=1.25)]), DATA) == (True, "+25% movement speed")
+    assert cp.try_finished(plan, BOOTS, engine([_vitals(speed=1.25)]), DATA)[1].startswith("+25% movement speed")
+    fine = BOOTS.replace("--------\n", "--------\nQuality: +20% (augmented)\n", 1)
+    assert cp.try_finished(cp.make_plan(fine, DATA, POB, FEED), fine, engine([_vitals(150)]), DATA) == (True, "+50% damage")
     # nothing to compare: no line
     for nothing in (lambda t: None, lambda t: {"error": "no"}, lambda t: {"vitals": _vitals(), "results": []}):
         plan.lands = cp.try_finished(plan, BOOTS, nothing, DATA)

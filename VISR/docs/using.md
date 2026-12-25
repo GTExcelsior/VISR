@@ -6,6 +6,7 @@
 - [What next?](#what-next)
 - [Crafting (F3)](#crafting-f3)
 - [Gems](#gems)
+- [Steps that can't be undone](#steps-that-cant-be-undone)
 - [Follow-up questions](#follow-up-questions)
 - [I equipped this](#i-equipped-this)
 - [Flag this answer](#flag-this-answer)
@@ -28,11 +29,12 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 
 ### What VISR gives Claude for each check
 - **The item** as the game copies it (advanced copy, with mod tiers).
-- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates.
+- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates. The item counts with the quality it really has. If a weapon or armour has less than 20%, a second line says what raising it would add.
 - **Item facts** from the game's tables:
   - the base's defences or damage, requirements and implicit, and stronger bases of the same kind you can already wear,
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
   - what can still roll in the open prefix and suffix slots.
+  - whether it holds a **socket-bound** rune (Kolr's Hunt, the Legacy runes and others). Such a rune can never be replaced, so VISR counts that socket as gone. The same goes for the gear you wear.
 - **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
@@ -65,6 +67,7 @@ Replaces Ring 1 (Grim Band) and ...             one-line summary
 
 - **Why you die:** the biggest single hit you survive for each damage type, weakest first, next to one big hit from an ordinary enemy, a boss and (from area level 65) an endgame boss. Below it, what causes it: resistances under their maximum, little evasion, armour or block, low recovery, empty slots.
 - **Why your damage is low:** what each support gem really adds (the skill calculated without it), supports that add no damage, missed hits, running out of mana, and attributes or Spirit you're short of. Click **change** to look at another skill.
+- **Settings and wasted points:** Path of Building counts some things as 0 until you type a number in its Configuration tab, such as Wind Dancer's stages. The page names the setting and gives your numbers with 0 and with the maximum. It also names passives that only inflict or strengthen Withered when your build gains nothing from it.
 - **Best fixes:** VISR tries hundreds of real changes and lists up to five that help most, for both survival and damage: a good (not perfect) mod in an open slot or instead of the weakest one, a better support gem, or a notable passive within 5 points. "or Belt, Gloves" means the same mod helps about as much there.
 - **Better supports for all your skills** looks at up to five of your damage skills, the basic attack included. For each one it shows the best other support, its damage gain, the game's own text for it (so you see a catch like "causing that area to be smaller") and which support it would replace. Only tiers you already use and colours you have room for are tried. It starts when you click it and takes about 2 seconds per skill.
 - **After a death**, the game's Death Recap shows which damage killed you. Click that type next to **Just died?** and VISR looks for fixes against that hit only. Click it again to go back to all fixes. VISR can't see the recap itself, and it never opens anything during a fight.
@@ -120,7 +123,7 @@ With market prices on (**Use live market prices** in Setup), a panel above the a
 ![A crafting plan with goals, budget and routes](images/hud-craft.png)
 
 - **Aim for:** two or three mods VISR suggests, each with the lowest roll that counts. Click one to change its roll, swap it for another mod or remove it. **+ add a mod** lists everything the base can roll. On armour and jewellery VISR suggests life, the elemental resistances you're short of, and movement speed on boots. On weapons and quivers it suggests the mods that add most damage to your build in Path of Building, or, without Path of Building, your skills' damage type.
-- **If it lands:** what the finished item would change for your character compared with the one you're wearing, worked out by Path of Building before you spend anything. It shows the two biggest gains and the biggest loss, or says the item would be no better. VISR counts the lowest rolls that meet your goals, so the real item is usually at least that good; for a goal like "fire or cold resistance" it counts the one that helps you less. Mods already on the item count too, unless the goals need their place. Damage, survival and movement speed count; Spirit, attributes and item rarity don't. Without a Path of Building save or its engine, the line isn't there.
+- **If it lands:** what the finished item would change for your character compared with the one you're wearing, worked out by Path of Building before you spend anything. It shows the two biggest gains and the biggest loss, or says the item would be no better. VISR counts the lowest rolls that meet your goals, so the real item is usually at least that good; for a goal like "fire or cold resistance" it counts the one that helps you less. Mods already on the item count too, unless the goals need their place. Damage, survival and movement speed count; Spirit, attributes and item rarity don't. Without a Path of Building save or its engine, the line isn't there. A weapon or armour below 20% quality counts as raised to 20%, and the line says so.
 - **Budget:** the most this item may cost, in Exalted Orbs. Click it to change it; VISR remembers it.
 - **Routes:** up to three ways to get there, each with its chance, average cost and worst case. A dearer route is only listed if it clearly raises the chance. Claude's pick is marked.
 
@@ -163,9 +166,13 @@ The verdict is **CUT … ON …**, **LEVEL …**, **SOCKET ON …**, **SAVE IT**
 
 PoB sometimes misses skills it doesn't know yet, for example new gems before a PoB update. VISR spots skills your build profile mentions that PoB lacks, and never suggests re-making a gem you already own.
 
+## Steps that can't be undone
+
+When an answer tells you to corrupt an item or to use a socket-bound rune, VISR itself adds a red line at the top: **Can't be undone**. That check is VISR's own and doesn't depend on Claude mentioning it. Claude can still be wrong, so read the item once more before a step like that.
+
 ## Follow-up questions
 
-Under every answer there's an **Ask a follow-up** box. Click it, type, for example "what if I put a Desert rune in it?" or "is it worth an Exalt?", and press **Enter**.
+Under every answer there's an **Ask a follow-up** box. Click it, type, for example "what if I put a Desert rune in it?" or "is it worth an Exalt?", and press **Enter**. If your PoB save changed since the first answer, Claude gets what's different (gear, runes, gems, passives, stats) and leaves out what you've already done.
 - VISR takes keyboard focus only while you type, and hands it straight back to the game on Enter or Esc.
 - Claude gets the same item and context plus the earlier answers.
 

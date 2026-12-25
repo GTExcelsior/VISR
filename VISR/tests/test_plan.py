@@ -61,7 +61,7 @@ def test_gear_report_section():
 
 def test_plan_prompt_and_skills():
     pob = core.load_pob_build(BUILD)
-    pob["skills"] = [{"label": "", "slot": "Weapon 1", "source": "", "enabled": True, "gems": [
+    pob["skills"] = [{"label": "", "slot": "Weapon 1", "source": "Default Attack", "enabled": True, "gems": [
         {"name": "Dagger Stab", "level": 9, "quality": 5, "enabled": True, "support": False},
         {"name": "Close Combat I", "level": 1, "quality": 0, "enabled": True, "support": True}]}]
     sk = core.skills_section(pob)

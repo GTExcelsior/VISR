@@ -287,7 +287,8 @@ def parse_runes(runes_lua: Path) -> list[dict]:
             lvl = re.search(r"levelReq = (\d+)", sb)
             slots[slot] = {"text": text, "level": int(lvl.group(1)) if lvl else 0}
         if slots:
-            out.append({"name": name, "kind": kind, "slots": slots})
+            out.append({"name": name, "kind": kind, "slots": slots,
+                        **({"bound": True} if "isSocketBound = true" in body else {})})
     return out
 
 

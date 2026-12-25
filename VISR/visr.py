@@ -431,7 +431,7 @@ class App:
         self.set_body(f"Q: {question}")
         self._start_working(lambda: self.start_followup(question))
         prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
-                                            question)
+                                            question, core.save_changes(cur.get("pob"), self._load_pob()))
         threading.Thread(target=self._run_claude, args=(gen, prompt, cur["mode"], True),
                          daemon=True).start()
 
@@ -885,6 +885,8 @@ class App:
         """Everything Claude gets to know for this check."""
         character = core.read_notes()
         pob = self._load_pob()
+        if self.current is not None:
+            self.current["pob"] = pob  # a follow-up tells what changed since
         area = self._read_area()
         data = gems.load_pob_data()
         extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
@@ -904,7 +906,7 @@ class App:
                 costs = self._craft_cost_lines("\n".join(facts) + "\n" + item_text, omens=mode != "check")
                 if costs:
                     extra += [""] + costs
-            for sec in (builds.build_section(pob), core.playbook_section()):
+            for sec in (items.bound_section(pob, data), builds.build_section(pob), core.playbook_section()):
                 if sec:
                     extra += [""] + sec
             calc = self._pob_calc(pob, item_text)
@@ -970,17 +972,21 @@ class App:
         area = self._read_area()
         data = gems.load_pob_data()
         lvl = core.game_level(area, pob) or (core._int(pob.get("level"), 0) if pob else None) or None
-        contrib = None
+        if self.current is not None:
+            self.current["pob"] = pob
+        contrib = report = None
         eng = self.engine
         if pob and eng.state in ("starting", "ready"):
             try:
                 eng.wait(30)
-                contrib = engine_mod.contribution_lines(eng.gear_report(pob, pob.get("swaps"), timeout=20))
+                report = eng.gear_report(pob, pob.get("swaps"), timeout=20)
+                contrib = engine_mod.contribution_lines(report)
             except Exception as exc:  # noqa: BLE001 - the plan still works without PoB's numbers
                 log.warning("PoB gear report failed: %s", exc)
         extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
         for sec in (core.skills_section(pob), tree_mod.tree_section(pob, data),
                     items.gear_report_section(pob, data, contrib, lvl, (area or {}).get("area_level")),
+                    items.bound_section(pob, data), engine_mod.unset_section(report),
                     swaps_mod.prompt_section((pob or {}).get("swaps") or []),
                     self._craft_cost_lines("", omens=False), builds.build_section(pob), core.playbook_section()):
             if sec:
@@ -1033,7 +1039,7 @@ class App:
             try:
                 if eng.state == "starting":
                     eng.wait()
-                check = checkup_mod.examine(eng, pob, area, group, killer)
+                check = checkup_mod.examine(eng, pob, area, group, killer, data)
                 self.q.put(("checkup", n, check, True, ""))
                 fixes = checkup_mod.find_fixes(eng, pob, data, check, area, wanted=lambda: n == self.check_n)
                 self.q.put(("checkup", n, dataclasses.replace(check, fixes=fixes), False, ""))
@@ -1159,9 +1165,15 @@ class App:
         if not c or not c["check"]:
             self.start_checkup()
             return
+        now = self._load_pob()
+        if (self._save_key(now), (now or {}).get("swaps")) != (self._save_key(c["pob"]), c["pob"].get("swaps")):
+            self.start_checkup(c["group"], c["killer"])  # its fixes may be done by now
+            self.set_status("Your save changed: measuring again")
+            return
 
         def prompt() -> str:
             pob, area = c["pob"], c["area"]
+            self.current["pob"] = pob
             extra = core.area_section(area, pob) + core.sync_section(area, pob, (gems.load_pob_data() or {}).get("quests"))
             for sec in (checkup_mod.prompt_section(c["check"]), core.skills_section(pob), swaps_mod.prompt_section(pob.get("swaps") or []),
                         builds.build_section(pob), core.playbook_section()):
@@ -1730,6 +1742,8 @@ class App:
         """stored: an answer from History, without the links and question of the current one."""
         if partial and "\n" not in text:
             return  # wait until the verdict line is complete
+        if partial:  # the finished answer has it already
+            text = core.warn_permanent(text, items.bound_names(gems.load_pob_data()))
         verdict, body = core.split_verdict(text)
         if verdict:
             self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])
@@ -1812,6 +1826,7 @@ class App:
 
     def _finish(self, text: str, meta: dict) -> None:
         self.working = False
+        text = core.warn_permanent(text, items.bound_names(gems.load_pob_data()))
         self._back_to_answer()
         crafting = self.craft is not None and (self.current or {}).get("mode") in ("craft", "craft_next")
         if crafting and not self.followup_q:
@@ -1830,12 +1845,12 @@ class App:
             if q:
                 self.current.setdefault("followups", []).append((q, text))
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in", "header")}
+                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in", "header", "pob")}
                 entry.update(name="↳ " + (self.current.get("name") or "Item"), answer=f"Q: {q}\n{text}")
             else:
                 self.current["answer"] = text
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header")}
+                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header", "pob")}
                 if self.current.get("mode") in ("craft", "craft_next") and self.craft is not None:
                     self.craft["steps"] = self._steps_before(self.current["item"]) + [{"item": self.current["item"], "answer": text}]
                     self.craft["last"] = time.time()

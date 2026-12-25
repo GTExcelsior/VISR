@@ -412,3 +412,21 @@ def test_engine_tries_the_finished_item(engine):
     assert abs(after["EffectiveMovementSpeedMod"] - 30) < 1
     better, words = cp.try_finished(plan, text, compare, tc.DATA)
     assert better and ("survived" in words or "hit pool" in words)
+
+
+def test_an_item_counts_with_its_own_quality(engine):
+    """PoB's item boxes fill in 20% quality. VISR compares the item as it is, and says what 20% would add."""
+    pob = core.load_pob_build(BUILD)
+    text = GLOVES.replace("--------\n", "--------\n%sArmour: 400\n--------\n", 1).replace("Stocky Mitts", "Massive Mitts")
+
+    def armour(quality):
+        r = next(x for x in engine.compare(pob, text % quality, timeout=30)["results"] if x["slot_id"] == "Gloves")
+        return next(c["after"] for c in r["changes"] if c["stat"] == "Armour"), r.get("quality") or []
+    (none, rest), (some, more), (full, nothing) = (armour(q) for q in ("", "Quality: +8% (augmented)\n", "Quality: +20% (augmented)\n"))
+    assert none < some < full and nothing == []
+    for got, now in ((rest, none), (more, some)):
+        up = next(c for c in got if c["stat"] == "Armour")
+        assert up["before"] == pytest.approx(now) and up["after"] == pytest.approx(full)
+    said = "\n".join(pe.compare_section(engine.compare(pob, text % "", timeout=30)))
+    assert "count the item's own quality. Raising it to 20% would add: " in said
+    assert "Raising it" not in "\n".join(pe.compare_section(engine.compare(pob, text % "" + "Corrupted\n", timeout=30)))

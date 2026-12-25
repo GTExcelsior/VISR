@@ -1816,11 +1816,48 @@ def build_plan_prompt(character_md: str, pob: dict | None, extra: list[str] | No
     return prompt.rsplit("\n\n## Item to evaluate", 1)[0] + "\n\n## Task\n" + task
 
 
+MAX_SKILL_GEMS = 9
+
+
+def skill_gem_line(pob: dict | None) -> str:
+    """How many of the character's skill gem slots are taken. Skills that gear, the tree or the weapon itself give
+    have a source in the save and take no slot."""
+    own = [next((x["name"] for x in g["gems"] if not x["support"]), "") for g in (pob or {}).get("skills") or [] if not g.get("source")]
+    own = [n for n in own if n]
+    if not own:
+        return ""
+    full = " All slots are taken: advice to add a skill has to name the gem that comes out for it." if len(own) >= MAX_SKILL_GEMS else ""
+    return f"- Skill gem slots used: {len(own)} of {MAX_SKILL_GEMS} ({', '.join(own)}).{full}"
+
+
+def save_changes(old: dict | None, new: dict | None) -> list[str]:
+    """What the player changed in their save since an answer, for the follow-up question about it."""
+    if not old or not new or (old["path"], old.get("mtime"), old.get("swaps")) == (new["path"], new.get("mtime"), new.get("swaps")):
+        return []
+    was, now = dict(old["slots"]), dict(new["slots"])
+    lines = [f"- {slot}, now:\n{pob_item_text(text)}" for slot, text in new["slots"] if was.get(slot) != text]
+    lines += [f"- {slot}: now empty" for slot in was if slot not in now]
+    before, after = skills_section(old)[1:], skills_section(new)[1:]
+    lines += ["- Skill, now: " + l[2:] for l in after if l not in before]
+    lines += ["- Skill, no longer like this: " + l[2:] for l in before if l not in after]
+    nodes_was, nodes_now = (set((p.get("tree") or {}).get("nodes") or []) for p in (old, new))
+    if nodes_was != nodes_now:
+        lines.append(f"- Passive tree: {len(nodes_now - nodes_was)} points added, {len(nodes_was - nodes_now)} removed")
+    stats = [f"{label} {_fmt_num(old['stats'][k])}{suffix} -> {_fmt_num(new['stats'][k])}{suffix}" for k, label, suffix in POB_STATS
+             if k in old["stats"] and k in new["stats"] and _fmt_num(old["stats"][k]) != _fmt_num(new["stats"][k])]
+    if stats:
+        lines.append("- Stats: " + "; ".join(stats))
+    if not lines:
+        return []
+    return [f"## Changed since your first answer (the save from {pob_age_text(new)}; it replaces what the input above says, "
+            "and these steps are done: don't advise them again)"] + lines
+
+
 def skills_section(pob: dict | None) -> list[str]:
     groups = (pob or {}).get("skills") or []
     if not groups:
         return []
-    lines = ["## Skills and supports (PoB save)"]
+    lines = ["## Skills and supports (PoB save)"] + [l for l in [skill_gem_line(pob)] if l]
     for g in groups:
         gems = [x for x in g["gems"] if x.get("enabled", True)]
         actives = [x for x in gems if not x["support"]] or gems[:1]
@@ -1856,14 +1893,16 @@ def find_claude(cfg: dict) -> str | None:
 
 FOLLOWUP_INSTRUCTION = (
     "Answer the New follow-up question at the end of the input about the same item, using only the "
-    "facts in the input and your rules. Plain text, no markdown, at most 110 words. Start with a "
+    "facts in the input and your rules. What the player says they already did is done. Plain text, no markdown, at most 110 words. Start with a "
     "VERDICT: or PLAN: line only if your verdict changes; use + - ~ > lines where they help.")
 
 
-def build_followup_prompt(prompt: str, answer: str, followups: list, question: str) -> str:
+def build_followup_prompt(prompt: str, answer: str, followups: list, question: str, changed: list[str] | None = None) -> str:
     parts = [prompt.rstrip(), "", "## Your first answer", answer.strip()]
     for q, a in followups:
         parts += ["", f"## Earlier follow-up: {q}", a.strip()]
+    if changed:
+        parts += ["", *changed]
     parts += ["", "## New follow-up question", question.strip()]
     return "\n".join(parts)
 
@@ -2128,6 +2167,36 @@ def explain_failure(message: str) -> tuple[str, str, bool]:
 
 # --------------------------------------------------------------------------- answer formatting
 VERDICT_RE = re.compile(r"^\s*(?:verdict|plan)\s*:\s*(.+)$", re.IGNORECASE)
+
+
+CORRUPTS = re.compile(r"\bVaal (?:Orbs?|it|this|the|them)\b|\bcorrupt(?:s|ing)?\b", re.I)
+# Only right in front of it: a warning too many does no harm, a missing one can cost the item.
+ADVISED_AGAINST = re.compile(r"\b(?:don['\u2019]t|do not|never|avoid|instead of|rather than)(?: ever)?(?: (?:use|using|socket|put|spend))?(?: an?| the| any)? ?$", re.I)
+
+
+def warn_permanent(answer: str, bound_runes: list[str]) -> str:
+    """The answer, with a line up front for every step in it that can't be undone. Claude is told to say so
+    itself; this is VISR's own check, because a corrupted item or a used-up socket is gone for good."""
+    if not answer.strip():
+        return answer
+    bound = re.compile("|".join(re.escape(n) for n in bound_runes).replace("'", "['\u2019]")) if bound_runes else None
+    lines, warn = answer.split("\n"), []
+
+    def advised(pattern: re.Pattern) -> str:
+        for line in lines:
+            if line.lstrip().startswith(("-", "\u2013", "\u2212")):
+                continue
+            for m in pattern.finditer(line):
+                if not ADVISED_AGAINST.search(line[:m.start()]):
+                    return m[0]
+        return ""
+    if advised(CORRUPTS):
+        warn.append("- Can't be undone: corrupting can change or ruin the item, and it can never be crafted on again.")
+    rune = advised(bound) if bound else ""
+    if rune:
+        warn.append(f"- Can't be undone: {rune} is socket-bound. It stays in that socket for good.")
+    first = next((i for i, line in enumerate(lines) if VERDICT_RE.match(line.replace("*", ""))), -1)
+    return "\n".join(lines[:first + 1] + warn + lines[first + 1:]) if warn else answer
 
 
 def split_verdict(text: str) -> tuple[str | None, str]:
