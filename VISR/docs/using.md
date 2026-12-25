@@ -171,7 +171,7 @@ Under every answer there's an **Ask a follow-up** box. Click it, type, for examp
 
 ## I equipped this
 
-VISR only knows your gear from your PoB save, and PoB only learns about new gear when you re-import. Under every item check there's a link for each slot the item fits, e.g. **Equipped in Ring 1 · Equipped in Ring 2**. Click the one you put it in.
+VISR only knows your gear from your PoB save, and PoB only learns about new gear when you re-import. Under every item check there's a link for each slot the item fits, e.g. **Equipped in Ring 1 · Equipped in Ring 2**. Click the one you put it in. A weapon has one link per weapon set: **Weapon 1** and **Weapon 1 Swap**.
 
 From then on VISR treats that item as worn:
 - in the equipped gear Claude is told about,

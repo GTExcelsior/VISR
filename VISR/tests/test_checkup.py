@@ -210,6 +210,15 @@ def test_runes_and_quality_stay_on_a_changed_item(engine, character):
     assert same == c.raw["vitals"] and without["hits"]["Physical"] < same["hits"]["Physical"]
 
 
+def test_i_equipped_this_names_each_weapon_set(engine, character):
+    """One "Equipped in" link per weapon set you have, each with its own name (PoB also keeps a third set
+    that only a passive unlocks)."""
+    pob, _c = character
+    bow = "Item Class: Bows\n" + dict(pob["slots"])["Weapon 1"]
+    got = engine.compare(pob, bow)["equip_slots"]
+    assert [(s["slot_id"], s["slot"]) for s in got] == [("Weapon 1", "Weapon 1"), ("Weapon 1 Swap", "Weapon 1 Swap")]
+
+
 def test_broken_tries_are_skipped_not_fatal(engine, character):
     pob, c = character
     got = engine.try_out(pob, None, c.raw, "items", tries=[{"slot": "Gloves", "item": "nonsense"}, {"slot": "Nowhere", "item": dict(pob["slots"])["Gloves"]}])
