@@ -186,8 +186,25 @@ def test_claude_gets_what_a_support_does_in_full():
     data = {"gems": {"Cull": {"support": True, "tier": 1, "family": "", "colour": "str", "desc": text, "req": [], "excl": [], "add": []}}}
     view = {"name": "Slash", "info": {}, "supports": [], "types": {"Attack"}, "minion_types": set()}
     assert gems.candidate_lines([view], data, 3) == [
-        "- Cull [Str, T1] -> Slash: Causes it to deal much more damage with Hits against targets which are on Low Life, "
+        "For Slash:",
+        "- Cull [Str, T1]: Causes it to deal much more damage with Hits against targets which are on Low Life, "
         "but to deal much less damage against every other target."]
+
+
+def test_gem_advice_lists_every_choice():
+    """Claude may only name what is listed. Cut to 30 skills and 60 supports, most choices were hidden."""
+    skill = {"type": "Attack", "tier": 1, "tags": "Projectile", "weapons": None, "support": False}
+    gems_ = {f"Spell {i:02}": dict(skill, tier=9, type="Spell") for i in range(40)}
+    gems_["Old Shot"] = dict(skill, weapons="Bow")
+    gems_.update({f"Sup {i:02}": {"support": True, "tier": 1, "family": "", "colour": "dex", "desc": "",
+                                  "req": [], "excl": [], "add": []} for i in range(70)})
+    data = {"gems": gems_}
+    view = {"name": "Slash", "info": {}, "supports": [], "types": {"Attack"}, "minion_types": set()}
+    assert len(gems.candidate_lines([view], data, 1)) == 71  # the heading and all 70
+    new = next(line for line in gems.gem_sections({"kind": "uncut_skill", "level": 9}, None, data, None)
+               if line.startswith("- New skills"))
+    assert new.count("(T") == 41
+    assert new.index("Old Shot") < new.index("Spell 00")  # skills that need a weapon come first
 
 
 def test_a_support_with_two_families_clashes_with_both():
@@ -217,7 +234,7 @@ def test_gem_sections_uncut_support():
     assert "Rapid Attacks II" not in text
     assert len(text) < 20000  # keeps the prompt (and the wait) reasonable
     # same-family upgrades are listed first
-    first = [l for l in text.splitlines() if l.startswith("- ") and "->" in l][0]
+    first = [l for l in text.splitlines() if l.startswith("For ")][0]
     assert "replaces" in first
 
 
