@@ -579,6 +579,31 @@ def test_pob_numbers_in_prompt(app):
     assert app._pob_calc(None, RING) == []
 
 
+def test_the_last_answer_opens_from_history_with_its_links(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(visr.swaps_mod, "SWAPS_PATH", tmp_path / "swaps.json")
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    monkeypatch.setattr(visr.App, "_load_pob_raw", lambda self: pob)
+    app.start_check(RING, mode="check")
+    finish(app)
+    app.start_followup("good for maps?")
+    finish(app, "Yes.")
+    app.show_gear()
+    app.show_history()
+    app.open_history(0)
+    app.root.update()
+    assert "Equipped in Ring 1" in body(app) and "Flag this answer" in body(app)
+    assert body(app).startswith("Q: good for maps?") and app.verdict_lbl.cget("text") == "UPGRADE"
+    assert app.ask_frame.winfo_manager() and "answered" not in app.history[0]
+    app.equip_this("Ring 1", "Ring 1")
+    app.clear_swaps()                                  # no longer worn, so the link is offered again
+    app.open_history(0)
+    assert "Equipped in Ring 1" in body(app) and "Marked as equipped" not in body(app)
+    app.root.update()
+    app.open_history(1)                                # an older answer stays as History keeps it
+    app.root.update()
+    assert "Equipped in" not in body(app) and not app.ask_frame.winfo_manager()
+
+
 def test_equip_this_and_flag(app, tmp_path, monkeypatch):
     import json
     monkeypatch.setattr(visr.swaps_mod, "SWAPS_PATH", tmp_path / "swaps.json")

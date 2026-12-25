@@ -1845,19 +1845,19 @@ class App:
             if q:
                 self.current.setdefault("followups", []).append((q, text))
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in", "header", "pob")}
+                         if k not in ("prompt", "item", "answer", "followups", "equip_slots", "equipped_in", "header", "pob", "answered")}
                 entry.update(name="↳ " + (self.current.get("name") or "Item"), answer=f"Q: {q}\n{text}")
             else:
                 self.current["answer"] = text
                 entry = {k: v for k, v in self.current.items()
-                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header", "pob")}
+                         if k not in ("prompt", "item", "followups", "equip_slots", "equipped_in", "header", "pob", "answered")}
                 if self.current.get("mode") in ("craft", "craft_next") and self.craft is not None:
                     self.craft["steps"] = self._steps_before(self.current["item"]) + [{"item": self.current["item"], "answer": text}]
                     self.craft["last"] = time.time()
                     n = len(self.craft["steps"])
                     entry["name"] = f"Craft {n}: {self.current.get('name') or 'Item'}"
                     self.set_status(f"Craft step {n} · {self.model_name} · {secs:.1f}s")
-            entry["time"] = time.time()
+            entry["time"] = self.current["answered"] = time.time()
             self.history = core.add_history(entry)
             self.show_ask()
         self._schedule_auto_hide()
@@ -1918,6 +1918,8 @@ class App:
 
     def clear_swaps(self) -> None:
         swaps_mod.clear()
+        if self.current:
+            self.current.pop("equipped_in", None)
         self._engine_preloaded = None
         self.root.after(50, self._engine_preload)
         self.show_gear()
@@ -1938,10 +1940,26 @@ class App:
         if n >= len(self.history):
             return
         e = self.history[n]
+        cur = self.current
+        if cur and not self.working and e.get("time") == cur.get("answered"):
+            self._reopen_answer(e)
+            return
         self.open_page(e.get("name") or "Item", " · ".join(x for x in (e.get("base"), e.get("class")) if x),
                        RARITY.get(e.get("rarity", ""), GOLD))
         self._render_answer(e.get("answer", ""), partial=False, stored=True)
         self.set_status("From history · " + _when(e))
+
+    def _reopen_answer(self, entry: dict) -> None:
+        """The answer you left: with its links and the follow-up box, not as History keeps it."""
+        self.open_page(*self.current["header"])
+        if self.craft and self.mode in ("craft", "craft_next"):
+            self.show_plan()
+        verdict = core.split_verdict(self.current["answer"])[0]  # a follow-up's reply has none of its own
+        if verdict:
+            self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])
+        self._render_answer(self._last_text, partial=False)
+        self.show_ask()
+        self.set_status("From history \u00b7 " + _when(entry))
 
     # ------------------------------------------------------------------ tray icon
     def _start_tray(self) -> None:
