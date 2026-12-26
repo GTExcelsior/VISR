@@ -602,6 +602,18 @@ def looks_like_item(text: str) -> bool:
     return t.startswith("Rarity:") and SEPARATOR in t
 
 
+# The game puts this between the rarity and the name of an item you can't wear yet (or in the other weapon set).
+UNUSABLE = "You cannot use this item. Its stats will be ignored"
+_UNUSABLE_RE = re.compile("^" + re.escape(UNUSABLE) + r"\r?\n" + SEPARATOR + r"\r?\n", re.M)
+
+
+def tidy_item(text: str) -> str:
+    """A copy with the game's "you cannot use this item" moved to the end: up there it was read as the
+    item's name, and nothing about the item was found."""
+    rest, found = _UNUSABLE_RE.subn("", text, count=1)
+    return f"{rest.rstrip()}\n{SEPARATOR}\n{UNUSABLE}\n" if found else text
+
+
 def parse_item_header(text: str) -> dict:
     """Read class, rarity, name and base from PoE2 copied item text."""
     lines = [l.rstrip("\r") for l in text.lstrip("﻿").split("\n")]

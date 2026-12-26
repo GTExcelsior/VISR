@@ -815,7 +815,7 @@ class App:
 
     def _after_copy(self, action: str) -> None:
         self.busy_copy = False
-        text = clipboard_text()
+        text = core.tidy_item(clipboard_text())
         if not core.looks_like_item(text):
             self.open_page("No item copied", "Hover an item and try again")
             self.set_body("- Nothing came back from the game's item copy.\n"

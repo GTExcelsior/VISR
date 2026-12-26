@@ -40,6 +40,12 @@ def test_parse_header():
     assert not core.looks_like_item("hello")
 
 
+def test_tidy_item():
+    assert core.tidy_item(RING) == RING  # nothing to move
+    copy = RING.replace("Rarity: Rare\n", f"Rarity: Rare\n{core.UNUSABLE}\n--------\n")
+    assert core.tidy_item(copy) == f"{RING.rstrip()}\n--------\n{core.UNUSABLE}\n"
+
+
 def test_prompt_and_args():
     p = core.build_prompt(RING, "Level 32")
     assert "no Path of Building save was found" in p and "## Item to evaluate" in p
