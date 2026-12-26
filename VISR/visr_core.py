@@ -1565,9 +1565,10 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
     if not feed:
         return None
     h = parse_item_header(item_text)
-    if h["rarity"] in ("Rare", "Magic", "Normal") and h["class"] not in (
-            "Stackable Currency", "Omen", "Socketable"):
-        return None  # random rares can't be priced from an index
+    # Random rares can't be priced from an index. A Normal fragment or logbook is what its name says.
+    priced = NOT_GEAR if h["rarity"] == "Normal" else ("Stackable Currency", "Omen", "Socketable")
+    if h["rarity"] in ("Rare", "Magic", "Normal") and h["class"] not in priced:
+        return None
     prices = feed.get("prices") or {}
     keys = [h["name"], h["base"], OLD_NAMES.get(h["name"], "")]
     lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
@@ -1588,7 +1589,8 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
 
 # Item classes that get no verdict: you can't wear them. (Gems have their own advice.) Any class not listed
 # here goes to Claude.
-NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Relics")  # runes: "Augment"
+NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Relics",  # runes: "Augment"
+            "Map Fragments", "Pinnacle Keys", "Trial Coins", "Inscribed Ultimatum", "Expedition Logbooks")
 
 
 def price_text(price: dict, feed: dict | None) -> str:
