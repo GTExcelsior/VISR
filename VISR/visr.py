@@ -831,6 +831,9 @@ class App:
         if core.parse_item_header(text)["class"] in core.NOT_GEAR:
             self.show_not_gear(text)
             return
+        if core.UNIDENTIFIED_RE.search(text):
+            self.show_unidentified(text)
+            return
         if action == "craft":
             if self._same_craft(text):
                 self.start_check(text, mode="craft_next" if self._steps_before(text) else "craft")
@@ -850,6 +853,11 @@ class App:
             lines = (["+ " + core.price_text(price, feed)] + core.price_age_warning(feed) if price
                      else ["- No market price found for it."])
         self.set_body("\n".join(lines + ["> No verdict: VISR judges gear, flasks, charms, jewels and gems."]))
+
+    def show_unidentified(self, text: str) -> None:
+        h = core.parse_item_header(text)
+        self.open_page(h["name"] or "Item", h["class"], RARITY.get(h["rarity"], GOLD))
+        self.set_body("- Its mods are hidden.\n> Use a Scroll of Wisdom on it, then check it again.")
 
     def begin_craft(self, text: str) -> None:
         """Start a new crafting session on this item (F3, or the link under a CRAFT BASE verdict)."""

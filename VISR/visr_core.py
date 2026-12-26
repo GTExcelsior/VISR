@@ -1605,6 +1605,10 @@ NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Re
             "Map Fragments", "Pinnacle Keys", "Trial Coins", "Inscribed Ultimatum", "Expedition Logbooks")
 
 
+# Its mods are hidden in the copy, so there's nothing to judge yet.
+UNIDENTIFIED_RE = re.compile(r"^Unidentified\s*$", re.M)
+
+
 def price_text(price: dict, feed: dict | None) -> str:
     age = f", {price_age_text(feed)}" if price["updated"] else ""
     value, unit, exalted = price["value"], price["unit"], price.get("exalted")
