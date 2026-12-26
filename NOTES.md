@@ -7,10 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 117)
+- Last round: 2026-12-26 (pull request 119)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-117. 112 fixes a serious bug (items you can't use yet weren't
-  recognised at all): a release is worth it now.
+- Latest release: 1.9.0 (2026-12-26, holds everything up to 117). Nothing is waiting for a release.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -24,7 +23,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-26 | Added Martial Artist notes (119). Still without notes: Invoker, Amazon (Lightning Spear: only plans and day-1 reports, no gear advice on mgn.gg), Oil Grenade Gemling (two saves by one player on poebuilds.cc) |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-26 | Their parsers' copy strings compared: desecrated mods (115). Ideas: map-mod warnings (proposal below) |
 
 ## Small ideas, ready to try
@@ -91,10 +90,13 @@ Confirm each one first; drop it if it isn't worth its cost.
   list (visr-data: prices.json), not a made-up one: both found real bugs (108). Item class names and sample texts: `gh api search/code` with
   `-H 'Accept: application/vnd.github.text-match+json'` returns the matching lines.
 - GitHub file reads of other repositories are refused; `search/code` with text matches is enough to learn a copy's shape.
+- Build evidence: poebuilds.cc/poe2?skill=<name> lists played builds, and a build's own page shows its gear; mgn.gg has
+  one page per class. Check unique names and mods in PoB2's src/Data/Uniques before naming them.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. Build notes for the quarterstaff Martial Artist (119).
 - 2026-12-26: upkeep clean. A Magic Crown Mace with the "Heavy" prefix is no longer read as the Heavy Crown (117).
 - 2026-12-26: upkeep clean. Crafting routes and base lookup faster, a late IF IT LANDS answer kept (116).
 - 2026-12-26: upkeep clean. Crafting facts list desecrated mods only while the item can still get or reveal one (115); `claude -p` already coped, so a small gain.
