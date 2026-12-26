@@ -2,26 +2,26 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
-## Unreleased
-- **Fix:** a Magic **Crown Mace** whose first mod is "Heavy" (more physical damage) was read as a **Heavy Crown** helmet, so its advice was about the wrong item.
-- **F3 asks Claude a little sooner:** crafting routes are worked out 15 to 25% faster, and looking up the base of a Magic or Normal item is now instant. On a slow PC the **IF IT LANDS** line is no longer dropped when Path of Building answered a moment late.
+## 1.9.0 (2026-12-26)
+- **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
+- **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.
+- **F2 on fragments and keys answers at once too.** Map fragments, pinnacle keys, Djinn Baryas, Ultimatums and Logbooks were judged like gear ("CAN'T USE"). They now show their market value (if prices are on) without asking Claude.
+- **Fix: gem advice sees all your options.** Claude was only told about 30 of the skills an uncut gem can make (often leaving out attacks for your own weapon), 25 spirit gems and 60 supports, and is told to recommend nothing else.
+- **Fix: jewel advice sees every mod.** For jewels, only 24 of the up to 80 mods that can still roll reached Claude, picked alphabetically. Long lists of desecrated mods are sent whole too.
+- **Fix: items you can't use yet were not recognised.** For an item above your level or attributes, the game writes "You cannot use this item" above its name, and VISR read that as the name: no item facts, roll odds, Path of Building numbers for uniques, price or gem advice.
+- **Gem advice reads each support in full.** Half of the support descriptions reached Claude cut off mid-sentence, often losing the drawback at the end.
 - **Fix: crafting knows about your desecrated mod.** On an item that already had one, VISR still listed the desecrated mods it could get, as if you could use a bone again. A mod you haven't revealed yet is now named as that, with what it can turn out to be.
 - **Fix:** crafting on an **Exceptional** base lost track of the item after the first orb, so the next F3 started over.
-- **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.
-- **Fix: items you can't use yet were not recognised.** For an item above your level or attributes, the game writes "You cannot use this item" above its name, and VISR read that as the name: no item facts, roll odds, Path of Building numbers for uniques, price or gem advice.
-- **F2 on fragments and keys answers at once too.** Map fragments, pinnacle keys, Djinn Baryas, Ultimatums and Logbooks were judged like gear ("CAN'T USE"). They now show their market value (if prices are on) without asking Claude.
-- **Fix: jewel advice sees every mod.** For jewels, only 24 of the up to 80 mods that can still roll reached Claude, picked alphabetically. Long lists of desecrated mods are sent whole too.
-- **Fix: gem advice sees all your options.** Claude was only told about 30 of the skills an uncut gem can make (often leaving out attacks for your own weapon), 25 spirit gems and 60 supports, and is told to recommend nothing else.
-- **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
-- **Fix:** with market prices on, anything worth a small part of a Divine Orb (most uniques and currency) showed as "about 0 Divine Orbs", to Claude too. It's now said in Exalted Orbs.
-- **Gem advice reads each support in full.** Half of the support descriptions reached Claude cut off mid-sentence, often losing the drawback at the end.
-- **Fix:** on **Better supports**, some supports showed no description.
-- **A shorter window:** pages without a verdict, such as the start screen, **Gear** and **History**, no longer leave an empty band above their text.
-- **Back to your last answer:** open it from **History** and it has its **I equipped this** and **Flag** links and the follow-up box again, so looking at **Gear** no longer costs you a second check. A follow-up that failed isn't shown above it as if it had been answered.
-- **Fix:** if you never wrote a build profile, every check sent Claude the empty template, with its `<name>` and `<class>` blanks, as if it described your build.
+- **Fix:** a Magic **Crown Mace** whose first mod is "Heavy" (more physical damage) was read as a **Heavy Crown** helmet, so its advice was about the wrong item.
 - **Fix:** an answer that named the skill gem **Corrupting Cry** got the red **Can't be undone** warning about corrupting an item.
 - **Fix:** if you saved another build in Path of Building before asking a follow-up, VISR told Claude that the differences were steps you had done.
+- **Fix:** with market prices on, anything worth a small part of a Divine Orb (most uniques and currency) showed as "about 0 Divine Orbs", to Claude too. It's now said in Exalted Orbs.
+- **Fix:** if you never wrote a build profile, every check sent Claude the empty template, with its `<name>` and `<class>` blanks, as if it described your build.
 - **Crafting odds on item checks:** the instructions told Claude there are no measured odds while VISR sent them. They now say to use them.
+- **Back to your last answer:** open it from **History** and it has its **I equipped this** and **Flag** links and the follow-up box again, so looking at **Gear** no longer costs you a second check. A follow-up that failed isn't shown above it as if it had been answered.
+- **F3 asks Claude a little sooner:** crafting routes are worked out 15 to 25% faster, and looking up the base of a Magic or Normal item is now instant. On a slow PC the **IF IT LANDS** line is no longer dropped when Path of Building answered a moment late.
+- **A shorter window:** pages without a verdict, such as the start screen, **Gear** and **History**, no longer leave an empty band above their text.
+- **Fix:** on **Better supports**, some supports showed no description.
 
 ## 1.8.0 (2026-12-25)
 - **A warning before anything permanent.** When an answer tells you to corrupt an item or use a socket-bound rune, VISR adds **Can't be undone** at the top, whatever Claude wrote.

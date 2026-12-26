@@ -10,6 +10,7 @@ import gzip
 import json
 import re
 import sys
+import time
 import urllib.error
 from pathlib import Path
 
@@ -59,15 +60,29 @@ def changes(old: dict[str, str], new: dict[str, str], folder: Path) -> list[str]
     return out
 
 
+def _fetch(name: str, limit: int) -> bytes:
+    """From GitHub, which is briefly too busy now and then (503): that mustn't fail a whole build."""
+    for wait in (5, 15, 40, 0):
+        try:
+            return data._get(data.URL + name, limit)
+        except data.updates.UpdateError as exc:
+            why = exc.__cause__
+            if not wait or why is None or getattr(why, "code", 503) not in (429, 500, 502, 503, 504):
+                raise
+            print(f"GitHub didn't answer ({why}): trying again in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+    raise AssertionError
+
+
 def published() -> tuple[dict, dict[str, str]] | None:
     """The description and the files that players get now, or None if there are none yet."""
     try:
-        manifest = json.loads(data._get(data.URL + data.MANIFEST, data.MANIFEST_MAX))
+        manifest = json.loads(_fetch(data.MANIFEST, data.MANIFEST_MAX))
         if manifest["format"] != data.FORMAT:
             return None   # not comparable
         if not data.NAME_RE.fullmatch(manifest["file"]):
             raise ValueError("odd file name")
-        return manifest, data.unpack(data._get(data.URL + manifest["file"], data.PACK_MAX))
+        return manifest, data.unpack(_fetch(manifest["file"], data.PACK_MAX))
     except data.updates.UpdateError as exc:
         if isinstance(exc.__cause__, urllib.error.HTTPError) and exc.__cause__.code == 404:
             return None
