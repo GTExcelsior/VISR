@@ -648,10 +648,10 @@ RARITY_STEPS = {"Normal": 0, "Magic": 1, "Rare": 2}  # crafting only goes up
 
 
 def _craft_state(item_text: str) -> dict:
-    """What identifies an item between crafting steps: its base without "Superior" and a Magic
+    """What identifies an item between crafting steps: its base without "Superior"/"Exceptional" and a Magic
     item's affix names (None if that can't be told), its name, and its affixes."""
     h = parse_item_header(item_text)
-    name, base = (re.sub(r"^Superior\s+", "", h[k]) for k in ("name", "base"))
+    name, base = (re.sub(r"^(?:Superior|Exceptional)\s+", "", h[k]) for k in ("name", "base"))
     affixes = set()
     for _special, kind, rest in AFFIX_RE.findall(item_text):
         m = re.search(r'"([^"]+)"', rest)
@@ -1606,7 +1606,7 @@ NOT_GEAR = ("Stackable Currency", "Omen", "Augment", "Socketable", "Tablet", "Re
 
 
 # Its mods are hidden in the copy, so there's nothing to judge yet.
-UNIDENTIFIED_RE = re.compile(r"^Unidentified\s*$", re.M)
+UNIDENTIFIED_RE = re.compile(r"^Unidentified(?: \(Tier \d+\))?\s*$", re.M)  # drops can show a tier
 
 
 def price_text(price: dict, feed: dict | None) -> str:

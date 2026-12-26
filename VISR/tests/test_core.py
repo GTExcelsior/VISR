@@ -488,6 +488,7 @@ def test_craft_session_that_starts_on_a_magic_or_superior_item():
     assert goes_on(MAGIC_RING, rare, rare)
     assert goes_on(_ring("Normal", "Superior Topaz Ring"), one, MAGIC_RING, rare)
     assert goes_on(_ring("Normal", "Superior Topaz Ring"), rare)
+    assert goes_on(_ring("Normal", "Exceptional Topaz Ring"), one, rare)
     assert goes_on(MAGIC_RING, one, rare)                                   # an Annulment Orb in between
     # without the advanced copy the affixes have no names
     plain, plain_rare = _ring("Magic", "Smouldering Topaz Ring of the Remora"), _ring("Rare", "Tempest Whorl", "Topaz Ring")

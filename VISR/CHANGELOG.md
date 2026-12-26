@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix:** crafting on an **Exceptional** base lost track of the item after the first orb, so the next F3 started over.
 - **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.
 - **Fix: items you can't use yet were not recognised.** For an item above your level or attributes, the game writes "You cannot use this item" above its name, and VISR read that as the name: no item facts, roll odds, Path of Building numbers for uniques, price or gem advice.
 - **F2 on fragments and keys answers at once too.** Map fragments, pinnacle keys, Djinn Baryas, Ultimatums and Logbooks were judged like gear ("CAN'T USE"). They now show their market value (if prices are on) without asking Claude.
