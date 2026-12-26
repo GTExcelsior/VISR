@@ -2253,7 +2253,8 @@ def verdict_kind(verdict: str | None) -> str:
     for key, kind in (("KEEP GOING", "craft"), ("EQUIP", "up"), ("STOP", "down"),
                       ("DOWNGRADE", "down"), ("SIDEGRADE", "side"), ("UPGRADE", "up"),
                       ("CRAFT", "craft"), ("USE AS IS", "side"), ("SALVAGE", "down"),
-                      ("VENDOR", "down"), ("SELL", "sell")):
+                      ("VENDOR", "down"), ("SELL", "sell"),
+                      ("RUN IT", "up"), ("RISKY", "side"), ("SKIP", "down")):   # Waystones
         if key in v:
             return kind
     return "other"

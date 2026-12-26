@@ -898,7 +898,8 @@ class App:
     def _ask_claude(self, gen: int, item_text: str, mode: str, gem: dict | None = None) -> None:
         if gen != self.gen:
             return  # cleared, or another check, while this one waited
-        if (mode != "gem" and self.engine.state == "starting" and time.time() - self.started_at < ENGINE_WAIT_S
+        if (mode != "gem" and not self._is_waystone(item_text) and self.engine.state == "starting"
+                and time.time() - self.started_at < ENGINE_WAIT_S
                 and core.find_pob_build(self.cfg)):  # just back in the game: a few seconds are worth PoB's own numbers
             self.holdup = "Starting Path of Building"
             self.root.after(200, self._ask_claude, gen, item_text, mode, gem)
@@ -912,6 +913,11 @@ class App:
             return
         self.current["prompt"] = prompt
         threading.Thread(target=self._run_claude, args=(gen, prompt, mode), daemon=True).start()
+
+    @staticmethod
+    def _is_waystone(item_text: str) -> bool:
+        """A map to run, not gear: Path of Building has nothing to calculate for it (rules.md, rule 8)."""
+        return core.parse_item_header(item_text)["class"] == "Waystones"
 
     def _check_prompt(self, item_text: str, mode: str, gem: dict | None) -> str:
         """Everything Claude gets to know for this check."""
@@ -941,7 +947,7 @@ class App:
             for sec in (items.bound_section(pob, data), builds.build_section(pob), core.playbook_section()):
                 if sec:
                     extra += [""] + sec
-            calc = self._pob_calc(pob, item_text)
+            calc = [] if self._is_waystone(item_text) else self._pob_calc(pob, item_text)
             if calc:
                 extra += [""] + calc
         if pob and pob.get("swaps"):

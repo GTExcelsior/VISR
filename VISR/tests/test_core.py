@@ -192,6 +192,7 @@ def test_verdict_formatting():
     assert v == "CRAFT" and core.verdict_kind(v) == "craft" and body.startswith("Add")
     assert core.verdict_kind("SELL") == "sell" and core.verdict_kind("SALVAGE") == "down"
     assert core.verdict_kind("USE AS IS") == "side"
+    assert [core.verdict_kind(v) for v in ("RUN IT", "RISKY", "SKIP IT")] == ["up", "side", "down"]   # Waystones
 
 
 POB_XML = """<?xml version="1.0" encoding="UTF-8"?>

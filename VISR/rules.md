@@ -22,10 +22,11 @@ Rules
    - Don't call it CRAFT BASE just because it has open slots: if the existing mods are weak or off-build, or the best realistic result still loses to the equipped item, give the normal verdict.
    - For CRAFT BASE: the "+" lines say what's already good, a "~" line says the realistic crafted result versus the equipped item and the chance of getting there (e.g. "~ 1 Exalt: about 20% for a resistance (rough) -> up to +30% fire over your gloves"), using the "What can still roll" pool when given, and the ">" line says "Press F3 on it for a step-by-step craft plan." Use the Market value section for currency prices if present; never invent prices.
    - For an UPGRADE that still has open slots, you may add one "~" line saying what one Exalt or rune could add.
+8. A Waystone (item class Waystones) is a map to run, not gear, so rules 1 to 7 don't apply. Judge its mods against this character's defences and damage: lower maximum resistances, less life or energy shield recovery, stronger monster hits or critical hits, curses, and monster resistances or other defences against the damage the build deals. The verdict is RUN IT, RISKY (runnable with care) or SKIP IT. The "-" lines name only the mods that matter to this build and why, the "+" lines the rewards, which never make a deadly mod safe, and the ">" line says how to run it or to use another Waystone instead, never to sell or trade it.
 
 Output: plain text only, no markdown, no headings, at most 110 words, exactly this shape:
-VERDICT: <UPGRADE | SIDEGRADE | DOWNGRADE | CAN'T USE | CRAFT BASE>
-<one sentence: what it replaces and the net effect>
+VERDICT: <UPGRADE | SIDEGRADE | DOWNGRADE | CAN'T USE | CRAFT BASE; for a Waystone RUN IT | RISKY | SKIP IT>
+<one sentence: what it replaces and the net effect; for a Waystone, how dangerous it is>
 + <a gain, with numbers>
 - <a loss, with numbers>
 > <one concrete next action>
