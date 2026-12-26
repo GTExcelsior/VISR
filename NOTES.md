@@ -7,10 +7,10 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-25, second run of the evening (pull request 111)
+- Last round: 2026-12-25, late evening (pull requests 112, 113)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-111 (107 and 109 gem advice, 110 jewel crafting, 108 prices shown
-  as "0 Divine Orbs", 108 and 111 F2 on non-gear): worth a release now.
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-113. 112 fixes a serious bug (items you can't use yet weren't
+  recognised at all): a release is worth it now.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -18,7 +18,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Area | Last looked at | Result |
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-25 | All fine. Ready after start: Linux 0.2 s from source, Windows exe 1.3-1.9 s (CI). Engine: Windows 3 s. Idle 1% CPU, 68 MB from source. Download: Linux 17.6 MB, Windows 13.6 MB (no easy cut). PoB's engine +220 MB while you play |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | F2 on non-gear and small prices fixed (108, 111). 101: two bugs. config.json fixed (94), "Equipped in" links (98). Odd item texts: 150 bases x odd texts, no crash. Hand-edited history.json still breaks History (only VISR writes it: left) |
+| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). Other variants not all checked (idea below). Hand-edited history.json still breaks History (left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
@@ -32,6 +32,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - VISR takes the keyboard for a moment after the restart that installs an update.
+- Other lines the game adds to a copy in some windows (Ritual reward: tribute/defer lines; vendor: prices, notes) may
+  confuse the header the same way 112 did. Find real samples (other parsers' test fixtures) and try each.
 - Four weapons made with runes are not told apart.
 - F2 on Incubators (and any class not in core.NOT_GEAR) goes to Claude as gear; add one only with its exact class
   name seen in a PoE2 item copy (none found for Incubators).
@@ -67,6 +69,8 @@ Confirm each one first; drop it if it isn't worth its cost.
   carries (PyInstaller's CArchiveReader) and leave out what isn't used.
 - Screens: start visr.App in a script under Xvfb (config with pob_build_file = tests/e2e/pob_checkup_build.xml,
   claude_path = fake_claude.py), call show_gear / open_checkup / start_check, grab with ImageMagick `import`.
+- Other PoE2 item parsers on GitHub list the game's copy variants, with sample files: compare them with what VISR
+  handles (`gh api search/code` with text matches). Found the worst bug so far that way (112).
 - Read the logs of green jobs too (99 came from that). Real-engine calls in a small script find UI bugs (98).
 - Two pull requests both add a changelog line: the second needs main merged in and a new build.
 - pytest in parallel needs `-n 4 --dist loadfile`, else the app tests error.
@@ -85,6 +89,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-25: upkeep clean. Items you can't use yet are recognised again (112); unidentified items answer at once (113).
 - 2026-12-25: upkeep clean. F2 on map fragments, keys, Baryas, Ultimatums, Logbooks shows their price without Claude (111).
 - 2026-12-25: upkeep clean. Gem advice and jewel crafting now send Claude every choice (109, 110).
 - 2026-12-25: upkeep clean. F2 on currency answers at once without Claude; small prices no longer read as 0 (108).
