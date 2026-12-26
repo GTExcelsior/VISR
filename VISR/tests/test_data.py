@@ -3,6 +3,7 @@ packs them, VISR finds, checks and uses them. No network: the stand-in from test
 import gzip
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -188,7 +189,7 @@ needs_tools = pytest.mark.skipif(pack_data is None, reason="no tools/ here")
 
 
 @needs_tools
-def test_builds_tell_what_changed(web, visr, tmp_path):
+def test_builds_tell_what_changed(web, visr, tmp_path, monkeypatch):
     root, out = tmp_path / "root", tmp_path / "out"
     out.mkdir()
 
@@ -216,10 +217,34 @@ def test_builds_tell_what_changed(web, visr, tmp_path):
     data.download(offer)
     assert tier() == 9
     web[data.URL + data.MANIFEST] = OSError("offline")                      # don't guess what players have
+    waits = []
+    monkeypatch.setattr(pack_data.time, "sleep", waits.append)
     with pytest.raises(up.UpdateError):
         pack_data.published()
+    assert waits == [5, 15, 40]
     web[data.URL + data.MANIFEST] = json.dumps({"format": data.FORMAT + 1}).encode()
     assert pack_data.published() is None
+
+
+@needs_tools
+def test_a_build_asks_again_when_github_is_busy(monkeypatch):
+    """"503 Backend.max_conn reached" failed a whole build that was fine."""
+    asked, waits = [], []
+
+    def get(url, limit):
+        asked.append(url)
+        code = codes.pop(0)
+        if code == 200:
+            return b"facts"
+        raise up.UpdateError("couldn't get it") from urllib.error.HTTPError(url, code, "busy", None, None)
+    monkeypatch.setattr(data, "_get", get)
+    monkeypatch.setattr(pack_data.time, "sleep", waits.append)
+    codes = [503, 503, 200]
+    assert pack_data._fetch("x.json", 9) == b"facts" and len(asked) == 3 and waits == [5, 15]
+    codes = [404, 200]
+    with pytest.raises(up.UpdateError):   # nothing there: asking again doesn't change that
+        pack_data._fetch("x.json", 9)
+    assert len(asked) == 4
 
 
 @needs_tools
