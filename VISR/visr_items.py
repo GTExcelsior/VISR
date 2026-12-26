@@ -51,7 +51,8 @@ def find_base(header: dict, it: dict) -> str | None:
     name = header.get("name") or ""
     best = None
     for b in bases:
-        if len(b) > len(best or "") and re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", name):
+        # "b in name" first: building a pattern for each of 1,100 base names costs far more than the search
+        if b in name and len(b) > len(best or "") and re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", name):
             best = b
     return best
 

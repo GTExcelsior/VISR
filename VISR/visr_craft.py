@@ -110,9 +110,9 @@ class Odds:
 
     def draw(self, mods: list[Mod], limits: dict[str, int], rng: random.Random, side: str | None = None, floor: int = 0) -> Mod | None:
         """One random mod for an open slot, of a kind that isn't on the item yet."""
-        prefixes = sum(m.side == "Prefix" for m in mods)
-        sides = tuple(s for s, n in (("Prefix", prefixes), ("Suffix", len(mods) - prefixes))
-                      if n < limits[s] and side in (None, s))
+        prefix, suffix = _open_sides(mods, limits)
+        prefix, suffix = prefix > 0 and side != "Suffix", suffix > 0 and side != "Prefix"
+        sides = SIDES if prefix and suffix else ("Prefix",) if prefix else ("Suffix",) if suffix else ()
         pool, sums = self._pool(sides, floor)
         if not pool:
             return None
@@ -122,6 +122,12 @@ class Odds:
             if m.group not in taken:
                 return m
         return None
+
+
+def _open_sides(mods: list[Mod], limits: dict[str, int]) -> tuple[int, int]:
+    """How many prefix and suffix slots are still open. Counted in C: this runs hundreds of thousands of times."""
+    prefixes = [m.side for m in mods].count("Prefix")
+    return limits["Prefix"] - prefixes, limits["Suffix"] - len(mods) + prefixes
 
 
 def missing(wants: list[Want], mods: list[Mod]) -> list[Want]:
@@ -170,7 +176,7 @@ class Goal:
 
     def judge(self, mods: list[Mod]) -> tuple[bool, bool, str | None]:
         """(met, can adding mods still do it, the only side that still helps)"""
-        key = (tuple([m for m in mods if m.group in self.groups]), sum([m.side == "Prefix" for m in mods]), len(mods))
+        key = (tuple([m for m in mods if m.group in self.groups]), [m.side for m in mods].count("Prefix"), len(mods))
         if key not in self.seen:
             left = missing(self.wants, mods)
             sides = {s for w in left for s, _g, _lv in w.options}
@@ -220,9 +226,8 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
     chaos, floor = route.finish.endswith("Chaos Orb"), _floor(route.finish)
     while not met and (chaos or possible):
         side = only if route.omen else None
-        prefixes = sum(m.side == "Prefix" for m in mods)
-        room = sum(odds.limits[s] - n for s, n in (("Prefix", prefixes), ("Suffix", len(mods) - prefixes)) if side in (None, s))
-        pair = route.pair and room >= 2
+        prefix, suffix = _open_sides(mods, odds.limits)
+        pair = route.pair and (prefix if side == "Prefix" else suffix if side == "Suffix" else prefix + suffix) >= 2
         if not pay(route.finish, *([OMEN[side]] if side else []), *([PAIR_OMEN] if pair else [])):
             break
         if chaos:
