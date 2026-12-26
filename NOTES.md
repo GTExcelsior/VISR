@@ -7,9 +7,10 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 119)
+- Last round: 2026-12-26 (pull request 121)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.9.0 (2026-12-26, holds everything up to 117). Nothing is waiting for a release.
+- Latest release: 1.9.0 (2026-12-26, holds everything up to 117). Waiting: 121 (Waystone verdicts; rules.md and code, so it needs a release).
+- Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
@@ -19,7 +20,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-26 | Base lookup for Magic/Normal items 50 ms -> 3, crafting routes 15-25% faster (116). Routes still take 0.4-1.2 s, all simulation: more needs a different method. Start-up, memory, download fine on 12-25 |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). "Unidentified (Tier N)" and Exceptional bases when crafting (114). Hand-edited history.json still breaks History (left). 12-26: Magic names built from every base and affix: "Heavy Crown Mace" read as a helmet (117) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
-| Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
@@ -28,6 +29,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- F3 (crafting) on a Waystone hasn't been tried: see what crafting_rules.md makes of one.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - VISR takes the keyboard for a moment after the restart that installs an update.
@@ -41,9 +43,6 @@ Confirm each one first; drop it if it isn't worth its cost.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
 - Price trends
-- Waystone check: F2 on a Waystone says which of its mods are dangerous for your build. Cost: one new check mode and
-  a short rules file. Why now: F2 on a Waystone goes through the gear rules; in one test Claude improvised a sensible
-  "NOT GEAR" resistance warning, but nothing makes it do so.
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
@@ -81,6 +80,9 @@ Confirm each one first; drop it if it isn't worth its cost.
   third time, give the download one retry).
 - Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
   Try new text checks against every name in the game data.
+- A screenshot script must feed pages the way the app does (release notes go through clean_notes), or it
+  shows bugs that aren't there.
+- The real PoB engine in a script or the app: config `pob_install_dir` = the clone's src (VISR_POB_SRC is tests only).
 - `claude -p` works on the session's machine: build a prompt with core.build_prompt and core.build_args, run old and new rules
   6 times each in an empty folder (about 1 minute). Tells whether a wording change does anything.
 - Windows timing: a throwaway workflow step on a branch, dispatched by hand; print with flush and give every loop a
@@ -96,6 +98,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. F2 on a Waystone says RUN IT, RISKY or SKIP IT instead of a gear verdict (121).
 - 2026-12-26: upkeep clean. Build notes for the quarterstaff Martial Artist (119).
 - 2026-12-26: upkeep clean. A Magic Crown Mace with the "Heavy" prefix is no longer read as the Heavy Crown (117).
 - 2026-12-26: upkeep clean. Crafting routes and base lookup faster, a late IF IT LANDS answer kept (116).
