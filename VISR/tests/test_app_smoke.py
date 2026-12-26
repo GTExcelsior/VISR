@@ -383,10 +383,12 @@ def test_unidentified(app, monkeypatch):
     monkeypatch.setattr(visr, "clipboard_text", lambda: copy)
     monkeypatch.setattr(app, "craft", None)
     asked = len(app.prompts)
-    for action in ("check", "craft"):
-        app._after_copy(action)
-        app.root.update()
-        assert "Scroll of Wisdom" in body(app) and app.name_lbl.cget("text") == "Sapphire Ring"
+    for tier in ("", " (Tier 2)"):
+        monkeypatch.setattr(visr, "clipboard_text", lambda: copy.replace("Unidentified", "Unidentified" + tier))
+        for action in ("check", "craft"):
+            app._after_copy(action)
+            app.root.update()
+            assert "Scroll of Wisdom" in body(app) and app.name_lbl.cget("text") == "Sapphire Ring"
     assert len(app.prompts) == asked and app.craft is None
 
 
