@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-25, night (pull request 114)
+- Last round: 2026-12-26 (pull request 115)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-114. 112 fixes a serious bug (items you can't use yet weren't
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-115. 112 fixes a serious bug (items you can't use yet weren't
   recognised at all): a release is worth it now.
 
 ## Areas to look at
@@ -25,7 +25,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
-| Other PoE2 tools: what players like about them that fits VISR | 2026-12-24 | Led to crafting, check-up and support. Now: map-mod warnings (proposal below) |
+| Other PoE2 tools: what players like about them that fits VISR | 2026-12-26 | Their parsers' copy strings compared: desecrated mods (115). Ideas: map-mod warnings (proposal below) |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
@@ -58,7 +58,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 
 ## What works (how to run a round well)
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
-  VISR_POB_SRC set (/usr/bin/python3.12 by name). About 40 seconds. A worker crash in focus_force, or one odd test failing only in parallel: run again.
+  VISR_POB_SRC set (/usr/bin/python3.12 by name; no --system-site-packages, or a tray test fails). About 40 seconds. A worker crash in focus_force, or one odd test failing only in parallel: run again.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
@@ -86,10 +86,12 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Run real copied texts of things that aren't gear through `claude -p`, and screenshot with the real published price
   list (visr-data: prices.json), not a made-up one: both found real bugs (108). Item class names and sample texts: `gh api search/code` with
   `-H 'Accept: application/vnd.github.text-match+json'` returns the matching lines.
+- GitHub file reads of other repositories are refused; `search/code` with text matches is enough to learn a copy's shape.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. Crafting facts list desecrated mods only while the item can still get or reveal one (115); `claude -p` already coped, so a small gain.
 - 2026-12-25: upkeep clean. Tiered unidentified items answer at once; a craft from an Exceptional base is kept (114).
 - 2026-12-25: upkeep clean. Items you can't use yet are recognised again (112); unidentified items answer at once (113).
 - 2026-12-25: upkeep clean. F2 on map fragments, keys, Baryas, Ultimatums, Logbooks shows their price without Claude (111).
