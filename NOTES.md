@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 116)
+- Last round: 2026-12-26 (pull request 117)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-116. 112 fixes a serious bug (items you can't use yet weren't
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-117. 112 fixes a serious bug (items you can't use yet weren't
   recognised at all): a release is worth it now.
 
 ## Areas to look at
@@ -18,7 +18,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Area | Last looked at | Result |
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-26 | Base lookup for Magic/Normal items 50 ms -> 3, crafting routes 15-25% faster (116). Routes still take 0.4-1.2 s, all simulation: more needs a different method. Start-up, memory, download fine on 12-25 |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). "Unidentified (Tier N)" and Exceptional bases when crafting (114). Hand-edited history.json still breaks History (left) |
+| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). "Unidentified (Tier N)" and Exceptional bases when crafting (114). Hand-edited history.json still breaks History (left). 12-26: Magic names built from every base and affix: "Heavy Crown Mace" read as a helmet (117) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
@@ -62,6 +62,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
+- After a merge the remote branch is gone: `git fetch --prune` before pushing it again.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
 - Cutting text or a list to a length hides facts, and the rules tell Claude to name only what's listed: count what each
   cap removes against the game data (found three rounds' worth: 107, 109, 110). `claude -p` on old and new input,
@@ -77,7 +78,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Read the logs of green jobs too (99 came from that). Real-engine calls in a small script find UI bugs (98).
 - Two pull requests both add a changelog line: the second needs main merged in and a new build.
 - pytest in parallel needs `-n 4 --dist loadfile`, else the app tests error.
-- A main build can fail on a GitHub 503 while pack_data reads the published data: re-run the failed jobs (seen once).
+- A build can fail on a GitHub 503 while pack_data reads the published data: re-run the failed jobs (seen twice; a
+  third time, give the download one retry).
 - Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
   Try new text checks against every name in the game data.
 - `claude -p` works on the session's machine: build a prompt with core.build_prompt and core.build_args, run old and new rules
@@ -93,6 +95,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. A Magic Crown Mace with the "Heavy" prefix is no longer read as the Heavy Crown (117).
 - 2026-12-26: upkeep clean. Crafting routes and base lookup faster, a late IF IT LANDS answer kept (116).
 - 2026-12-26: upkeep clean. Crafting facts list desecrated mods only while the item can still get or reveal one (115); `claude -p` already coped, so a small gain.
 - 2026-12-25: upkeep clean. Tiered unidentified items answer at once; a craft from an Exceptional base is kept (114).
