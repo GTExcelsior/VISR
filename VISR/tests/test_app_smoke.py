@@ -365,6 +365,18 @@ def test_nothing_to_judge(app, monkeypatch):
     assert "- No market price found for it." in body(app) and len(app.prompts) == asked
 
 
+def test_item_you_cannot_use_yet(app, monkeypatch):
+    """The game writes that above the name. Read as the name, it hid the item from VISR."""
+    copy = RING.replace("Rarity: Rare\n", f"Rarity: Rare\n{core.UNUSABLE}\n--------\n").replace("\n", "\r\n")
+    monkeypatch.setattr(visr, "clipboard_text", lambda: copy)
+    monkeypatch.setattr(app, "craft", None)
+    app._after_copy("check")
+    app.root.update()
+    prompt = app.prompts[-1][1]
+    assert app.name_lbl.cget("text") == "Tempest Whorl" and "Base: Topaz Ring (Ring)" in prompt
+    assert prompt.rstrip().endswith(core.UNUSABLE)  # Claude is still told
+
+
 def test_normal_check_and_views(app):
     app.start_check(RING, mode="check")
     mode, prompt = app.prompts[-1]

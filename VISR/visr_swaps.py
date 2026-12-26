@@ -89,7 +89,7 @@ def add(pob: dict, slot_id: str, slot_label: str, item_text: str, path: Path | N
     """Mark item_text as equipped in slot_id (replacing any earlier swap for that slot)."""
     swaps = [s for s in load(pob, path) if s["slot_id"] != slot_id]
     replaced = _pob_slot(pob, slot_id)
-    swaps.append({"slot_id": slot_id, "slot": slot_label, "item": item_text.strip(), "name": item_name(item_text),
+    swaps.append({"slot_id": slot_id, "slot": slot_label, "item": item_text.split(f"\n{core.SEPARATOR}\n{core.UNUSABLE}")[0].strip(), "name": item_name(item_text),
                   "replaced": item_name(replaced) if replaced else None, "replaced_sig": _sig(replaced),
                   "build": pob.get("path"), "time": time.time()})
     save(swaps, path)
