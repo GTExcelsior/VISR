@@ -377,6 +377,19 @@ def test_item_you_cannot_use_yet(app, monkeypatch):
     assert prompt.rstrip().endswith(core.UNUSABLE)  # Claude is still told
 
 
+def test_unidentified(app, monkeypatch):
+    """Its mods are hidden: say so at once instead of asking Claude for a guess."""
+    copy = "Item Class: Rings\nRarity: Rare\nSapphire Ring\n--------\nItem Level: 45\n--------\nUnidentified\n"
+    monkeypatch.setattr(visr, "clipboard_text", lambda: copy)
+    monkeypatch.setattr(app, "craft", None)
+    asked = len(app.prompts)
+    for action in ("check", "craft"):
+        app._after_copy(action)
+        app.root.update()
+        assert "Scroll of Wisdom" in body(app) and app.name_lbl.cget("text") == "Sapphire Ring"
+    assert len(app.prompts) == asked and app.craft is None
+
+
 def test_normal_check_and_views(app):
     app.start_check(RING, mode="check")
     mode, prompt = app.prompts[-1]
