@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Build notes for the quarterstaff Martial Artist** (Whirling Assault, Falling Thunder), so item checks and What next? know what this build wants from gear. It arrives as new game data, without an update of VISR.
+
 ## 1.9.0 (2026-12-26)
 - **F2 on currency answers at once.** Currency, omens, runes, Tablets and Relics were judged like gear, with verdicts such as SIDEGRADE for an Exalted Orb. VISR now shows their market value (if prices are on) without asking Claude.
 - **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.

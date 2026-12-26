@@ -71,6 +71,16 @@ As of: 2026-12-17
 - It can carry the whole campaign. Players going to slams change over only after two slam clusters on the tree, about level 35 to 40.
 Source: mgn.gg/poe2/warrior-builds-for-1-0 (Dec 12 to 17, 2026).
 
+## Quarterstaff Martial Artist
+Applies: Martial Artist | Whirling Assault, Falling Thunder
+As of: 2026-12-14
+- On the quarterstaff, damage comes first; attack speed is only a bonus.
+- Whirling Assault: as much flat damage as possible on rings, + to Level of all Melee Skills on the amulet (up to 3). One top hardcore player wears Lochtonial Caress gloves with Chaos Inoculation; about 10,000 energy shield is a late target.
+- Falling Thunder: one player took it into endgame maps with the Duality staff.
+- With Way of the Stonefist, worn gloves become Fists of Stone: their explicit mods turn into stronger related ones and their attribute requirements are ignored. Judge gloves by that.
+- With Embrace the Night you have no Spirit, so Spirit on gear does nothing.
+Source: mgn.gg/poe2/martial-artist (Sarge2, TovaDough, Dec 14, 2026); poebuilds.cc/poe2/build/KpvT8u-9YDg (Sarge2); PoB 2 tree data; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
+
 ## Ice Shot Deadeye
 Applies: Deadeye | Ice Shot, Snipe
 As of: 2026-12-10
