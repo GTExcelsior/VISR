@@ -405,6 +405,19 @@ def test_normal_check_and_views(app):
     app.root.update()
 
 
+def test_a_waystone_is_judged_without_path_of_building(app, monkeypatch):
+    def no_calc(*_a):
+        raise AssertionError("Path of Building can't read a Waystone")
+    monkeypatch.setattr(app, "_pob_calc", no_calc)
+    app.start_check("Item Class: Waystones\nRarity: Rare\nGrim Haven\nWaystone (Tier 15)\n--------\n"
+                    "Players have -15% to all maximum Resistances\n")
+    mode, prompt = app.prompts[-1]
+    assert mode == "check" and "Grim Haven" in prompt
+    app._finish("VERDICT: SKIP IT\nYour caps drop.\n> Run another.", {})
+    app.root.update()
+    assert app.verdict_lbl.cget("text") == "SKIP IT" and "I equipped" not in body(app)
+
+
 def test_the_build_notes_reach_checks_and_plans(app, monkeypatch):
     pob = {"name": "b", "path": "b.xml", "mtime": 0, "class": "Ranger", "ascendancy": "Deadeye", "level": "70",
            "stats": {}, "slots": [], "res_penalty": -60, "quests": {}, "tree": None, "main_group": 1,

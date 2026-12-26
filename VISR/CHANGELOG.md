@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **F2 on a Waystone says whether to run it:** RUN IT, RISKY or SKIP IT, with the mods that hurt your build. It was judged as gear before, with answers such as DOWNGRADE.
 - **Build notes for the quarterstaff Martial Artist** (Whirling Assault, Falling Thunder), so item checks and What next? know what this build wants from gear. It arrives as new game data, without an update of VISR.
 
 ## 1.9.0 (2026-12-26)
