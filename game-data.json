@@ -1,0 +1,44 @@
+{
+ "format": 1,
+ "built": 1798169026,
+ "digest": "c571548407a9fa90053de11203ae9d3f96aba921f683d4249c7edfb4b02ac595",
+ "file": "game-data-4de533d676a1.json.gz",
+ "size": 312221,
+ "sha256": "4de533d676a104a5c3cd81a8ca86921290c2672e2bebb3ff5b7505aa8fd4d1e4",
+ "changes": [
+  {
+   "built": 1798169026,
+   "lines": [
+    "VISR's game notes were updated.",
+    "New or changed in the item and gem data: 90 runes."
+   ]
+  },
+  {
+   "built": 1798133390,
+   "lines": [
+    "New or changed in the item and gem data: 58 bases, 49 desecrated mods, 26 gems."
+   ]
+  },
+  {
+   "built": 1798081184,
+   "lines": [
+    "The passive tree data was updated."
+   ]
+  },
+  {
+   "built": 1798064604,
+   "lines": [
+    "Build notes updated: Dagger Acolyte of Chayula."
+   ]
+  },
+  {
+   "built": 1798058773,
+   "lines": [
+    "1.0.1: increased fire, cold, lightning and chaos damage on rings rolls higher (tiers up to 28%) and about 50% more often. Increased spell damage on amulets rolls higher in every tier. A Divine Orb updates an older item.",
+    "Build notes updated: Cyclone Master at Arms, Squire Knight, Slam Titan, Poison bow, Trap Infiltrator or Acolyte, Lightning crossbow Witchhunter, Minion Infernalist, Firestorm or Orb of Storms Stormweaver.",
+    "New or changed in the item and gem data: 22 mods, 1 bases.",
+    "The measured roll weights were updated."
+   ]
+  }
+ ]
+}
