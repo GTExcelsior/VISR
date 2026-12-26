@@ -355,6 +355,11 @@ def test_nothing_to_judge(app, monkeypatch):
     monkeypatch.setattr(core, "load_price_feed", lambda: feed)
     app._after_copy("check")
     assert "+ Exalted Orb: about 1 Exalted Orbs (Test)" in body(app)
+    # A fragment's rarity is Normal, and it still has a price.
+    orb = "Item Class: Map Fragments\nRarity: Normal\nAn Audience with the King\n--------\nOn the edge of existence.\n"
+    feed["prices"]["An Audience with the King"] = {"v": 70}
+    app._after_copy("check")
+    assert "+ An Audience with the King: about 70 Exalted Orbs (Test)" in body(app)
     feed["prices"] = {}
     app._after_copy("check")
     assert "- No market price found for it." in body(app) and len(app.prompts) == asked

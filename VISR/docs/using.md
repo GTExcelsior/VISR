@@ -40,7 +40,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 - **Your build profile** (`character.md`): what your guide says matters.
 - **Market value** for uniques, if you turned on [market prices](#prices-optional).
 
-Currency, omens, runes and soul cores, Tablets and Relics get no verdict: VISR says so at once, without asking Claude, and shows the market value if prices are on.
+Things you can't wear (currency, omens, runes, soul cores, Tablets, Relics, map fragments, keys, Djinn Baryas, Ultimatums and Logbooks) get no verdict: VISR says so at once, without asking Claude, and shows the market value if prices are on.
 
 ## Reading an answer
 
