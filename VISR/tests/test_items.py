@@ -45,6 +45,9 @@ def test_find_base():
     assert vi.find_base({"name": "Sanguine Stocky Mitts of the Brute", "base": ""}, IT) == "Stocky Mitts"
     assert vi.find_base({"name": "Superior Stocky Mitts", "base": ""}, IT) == "Stocky Mitts"
     assert vi.find_base({"name": "Nothing Real", "base": "Nope"}, IT) is None
+    # the "Heavy" prefix and the start of the base name spell a helmet
+    assert vi.find_base({"name": "Heavy Crown Mace of the Brute", "base": ""}, IT) == "Crown Mace"
+    assert vi.find_base({"name": "Heavy Crown of the Brute", "base": ""}, IT) == "Heavy Crown"
 
 
 def test_spawn_rule():
