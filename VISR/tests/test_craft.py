@@ -369,6 +369,28 @@ def test_if_it_lands_line():
     assert done.done and cp.try_finished(done, BOOTS, engine([_vitals(150)]), DATA) is None
 
 
+def test_a_late_answer_is_kept_and_half_an_answer_is_not(monkeypatch):
+    """On a slow PC the last try may end after the time limit: it's finished, so it counts."""
+    now = [0.0]
+    monkeypatch.setattr(cp.time, "time", lambda: now[0])
+    plan = cp.make_plan(BOOTS, DATA, POB, FEED)
+    assert len(cp.finished_items(plan, BOOTS, DATA)) == 2
+
+    def slow(seconds):
+        def compare(_text):
+            now[0] += seconds
+            return {"vitals": _vitals(), "results": [{"slot": "Boots", "vitals": _vitals(150)}]}
+        return compare
+    assert cp.try_finished(plan, BOOTS, slow(cp.TRY_S * 0.6), DATA)[1].startswith("+50% damage")  # the second ran over
+    assert cp.try_finished(plan, BOOTS, slow(cp.TRY_S * 1.1), DATA) is None  # no time for the second
+
+
+def test_a_base_inside_a_magic_name():
+    it = DATA["items"]
+    assert items.find_base({"name": "Sanguine Stocky Mitts of the Brute"}, it) == "Stocky Mitts"
+    assert items.find_base({"name": "Sanguine Stocky Mittsy"}, it) is None  # whole words only
+
+
 def test_choices_and_money():
     plan = cp.make_plan(BOOTS, DATA, POB, FEED, 25, 24.5)
     assert plan.money_left == 0.5 and all(r.most <= 0.5 for r in plan.routes)

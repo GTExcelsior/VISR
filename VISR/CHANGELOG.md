@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **F3 asks Claude a little sooner:** crafting routes are worked out 15 to 25% faster, and looking up the base of a Magic or Normal item is now instant. On a slow PC the **IF IT LANDS** line is no longer dropped when Path of Building answered a moment late.
 - **Fix: crafting knows about your desecrated mod.** On an item that already had one, VISR still listed the desecrated mods it could get, as if you could use a bone again. A mod you haven't revealed yet is now named as that, with what it can turn out to be.
 - **Fix:** crafting on an **Exceptional** base lost track of the item after the first orb, so the next F3 started over.
 - **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.

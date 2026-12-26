@@ -291,6 +291,8 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
         return None
     stop_at, worst = time.time() + TRY_S, None
     for text in finished_items(plan, item_text, data):
+        if worst and time.time() > stop_at:
+            return None  # half an answer could be the wrong one
         res = compare(text) or {}
         now = res.get("vitals")
         tried = [(_worth(now, r["vitals"]), r["vitals"]) for r in res.get("results") or [] if r.get("vitals")] if now else []
@@ -299,8 +301,6 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
         best = max(tried, key=lambda x: x[0])
         if worst is None or best[0] < worst[0]:
             worst = (*best, now)
-        if time.time() > stop_at:
-            return None  # half an answer could be the wrong one
     if worst is None:
         return None
     worth, new, now = worst
