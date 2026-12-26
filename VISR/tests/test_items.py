@@ -491,3 +491,19 @@ def test_a_socket_bound_rune_means_no_free_socket():
     section = vi.bound_section(pob, DATA)
     assert len(section) == 2 and section[1].startswith("- Gloves holds Kolr's Hunt") and section[1].endswith("Sockets left for other runes: 1.")
     assert vi.bound_section({"slots": pob["slots"][1:]}, DATA) == [] == vi.bound_section(None, DATA)
+
+
+def test_an_item_holds_one_desecrated_mod():
+    def craft(mods):
+        item = f"Item Class: Rings\nRarity: Rare\nDoom Eye\nSapphire Ring\n--------\nItem Level: 80\n--------\n{mods}\n"
+        return "\n".join(vi.item_sections(item, DATA, "craft"))
+
+    offer = "## Desecrated mods this base can get"
+    assert offer in craft('{ Suffix Modifier "of the Lynx" }\n+20(17-21) to Dexterity')
+    # not revealed yet: the game shows only this line, under a nameless header
+    hidden = craft('{ Prefix Modifier "Veiled" }\nDesecrated Prefix')
+    assert "Prefix: a desecrated mod that isn't revealed yet" in hidden and offer not in hidden
+    could = hidden.split("## What its hidden desecrated mod can turn out to be")[1].split("##")[0]
+    assert "- Prefixes (" in could and "Suffixes" not in could
+    shown = craft('{ Desecrated Suffix Modifier "of Amanamu" (Tier: 1) }\n+15% to Fire and Chaos Resistances')
+    assert offer not in shown and "It has its one desecrated mod already" in shown

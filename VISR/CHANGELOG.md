@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: crafting knows about your desecrated mod.** On an item that already had one, VISR still listed the desecrated mods it could get, as if you could use a bone again. A mod you haven't revealed yet is now named as that, with what it can turn out to be.
 - **Fix:** crafting on an **Exceptional** base lost track of the item after the first orb, so the next F3 started over.
 - **Unidentified items answer at once.** Their mods are hidden, so VISR now says to identify them instead of asking Claude, which could only guess a verdict.
 - **Fix: items you can't use yet were not recognised.** For an item above your level or attributes, the game writes "You cannot use this item" above its name, and VISR read that as the name: no item facts, roll odds, Path of Building numbers for uniques, price or gem advice.

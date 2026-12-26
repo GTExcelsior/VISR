@@ -226,6 +226,9 @@ def _txt(m: dict) -> str:
     return " / ".join(m["text"])
 
 
+_UNREVEALED = ("Desecrated Prefix", "Desecrated Suffix")  # a hidden desecrated mod's only line in the copy
+
+
 def mod_lines(text: str, tags: set[str], it: dict, ilvl: int | None,
               pool: dict | None = None) -> tuple[list[str], set[str]]:
     pool = it["mods"] if pool is None else pool
@@ -239,6 +242,9 @@ def mod_lines(text: str, tags: set[str], it: dict, ilvl: int | None,
             got = match_mod(aff, tags, src)
         shown = " / ".join(aff["lines"]) or "(no value lines)"
         label = f"{aff['special'] + ' ' if aff['special'] else ''}{aff['side']}"  # affix names stay hidden
+        if shown in _UNREVEALED:
+            out.append(f"- {label}: a desecrated mod that isn't revealed yet (a Well of Souls offers 3, pick 1).")
+            continue
         if not got:
             out.append(f"- {label}: {shown} (not in the random mod pool for this base: crafted, essence, "
                        "desecrated or league mod)")
@@ -597,9 +603,9 @@ def corruption_lines(tags: set[str], it: dict) -> list[str]:
     return out
 
 
-def desecration_lines(tags: set[str], it: dict, taken: set[str]) -> list[str]:
+def desecration_lines(tags: set[str], it: dict, taken: set[str], sides: tuple = ("Prefix", "Suffix")) -> list[str]:
     out = []
-    for side in ("Prefix", "Suffix"):
+    for side in sides:
         pool = open_pool(side, tags, it.get("desecrated_mods") or {}, None, taken)
         if pool:
             out.append(f"- {side}es ({len(pool)}): " + "; ".join(_txt(e["best"]) for e in pool))
@@ -661,9 +667,21 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
         if corr:
             lines += ["", "## Vaal Orb enchantments that can appear on this base (one of the outcomes; "
                       "corrupting ends crafting)"] + corr
-        des = desecration_lines(tags, it, groups)
-        if des and h["rarity"] == "Rare":
-            lines += ["", "## Desecrated mods this base can get (Abyssal bones; reveal at a Well of Souls, pick 1 of 3)"] + des
+        if h["rarity"] == "Rare":  # an item holds one desecrated mod, revealed or not
+            affixes = parse_affixes(item_text)
+            hidden = tuple(a["side"] for a in affixes if a["lines"] and a["lines"][0] in _UNREVEALED)
+            if hidden:
+                des = desecration_lines(tags, it, groups, hidden)
+                title = "## What its hidden desecrated mod can turn out to be"
+            elif any("Desecrated" in a["special"] for a in affixes):
+                des = ["- It has its one desecrated mod already, so no bone works on it (an Orb of Annulment with "
+                       "the Omen of Light removes that mod first)."]
+                title = "## Desecration"
+            else:
+                des = desecration_lines(tags, it, groups)
+                title = "## Desecrated mods this base can get (Abyssal bones; reveal at a Well of Souls, pick 1 of 3)"
+            if des:
+                lines += ["", title] + des
         ess = essence_lines(name, base, it)
         if ess:
             lines += ["", f"## Essences for this item type ({essence_key(name, base)})"] + ess
