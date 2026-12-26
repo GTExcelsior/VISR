@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix:** a Magic **Crown Mace** whose first mod is "Heavy" (more physical damage) was read as a **Heavy Crown** helmet, so its advice was about the wrong item.
 - **F3 asks Claude a little sooner:** crafting routes are worked out 15 to 25% faster, and looking up the base of a Magic or Normal item is now instant. On a slow PC the **IF IT LANDS** line is no longer dropped when Path of Building answered a moment late.
 - **Fix: crafting knows about your desecrated mod.** On an item that already had one, VISR still listed the desecrated mods it could get, as if you could use a bone again. A mod you haven't revealed yet is now named as that, with what it can turn out to be.
 - **Fix:** crafting on an **Exceptional** base lost track of the item after the first orb, so the next F3 started over.

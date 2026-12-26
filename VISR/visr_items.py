@@ -49,11 +49,14 @@ def find_base(header: dict, it: dict) -> str | None:
         if c in bases:
             return c
     name = header.get("name") or ""
-    best = None
+    best, rank = None, (0, 0)
     for b in bases:
         # "b in name" first: building a pattern for each of 1,100 base names costs far more than the search
-        if b in name and len(b) > len(best or "") and re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", name):
-            best = b
+        if b in name:
+            m = re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", name)
+            # the one that ends last, then the longest: "Heavy Crown Mace" is a Crown Mace, not a Heavy Crown
+            if m and (m.end(), len(b)) > rank:
+                best, rank = b, (m.end(), len(b))
     return best
 
 
