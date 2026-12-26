@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 115)
+- Last round: 2026-12-26 (pull request 116)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-115. 112 fixes a serious bug (items you can't use yet weren't
+- Latest release: 1.8.0 (5488ecf). Merged since and waiting for a release: 101-116. 112 fixes a serious bug (items you can't use yet weren't
   recognised at all): a release is worth it now.
 
 ## Areas to look at
@@ -17,12 +17,12 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-25 | All fine. Ready after start: Linux 0.2 s from source, Windows exe 1.3-1.9 s (CI). Engine: Windows 3 s. Idle 1% CPU, 68 MB from source. Download: Linux 17.6 MB, Windows 13.6 MB (no easy cut). PoB's engine +220 MB while you play |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-26 | Base lookup for Magic/Normal items 50 ms -> 3, crafting routes 15-25% faster (116). Routes still take 0.4-1.2 s, all simulation: more needs a different method. Start-up, memory, download fine on 12-25 |
 | Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). "Unidentified (Tier N)" and Exceptional bases when crafting (114). Hand-edited history.json still breaks History (left) |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-25 | Empty verdict band removed (104). Setup on 1366x768 scrolls with a visible bar: left. Gem and update pages not judged |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
-| Tests: behaviour without a test, slow or fragile tests | 2026-12-24 | 83% covered; the rest is mostly OS code the end-to-end tests run. Windows test log fixed (99). Slowest: app smoke crafting tests, 9-13 s each: left |
+| Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-24 | Decay Chayula daggers: only guides found, no build note |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-26 | Their parsers' copy strings compared: desecrated mods (115). Ideas: map-mod warnings (proposal below) |
@@ -66,6 +66,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Cutting text or a list to a length hides facts, and the rules tell Claude to name only what's listed: count what each
   cap removes against the game data (found three rounds' worth: 107, 109, 110). `claude -p` on old and new input,
   5 runs each, shows it: a hidden option became the answer every time (109).
+- Run the whole suite once under coverage (`--cov=.`): the slowdown exposes time limits and slow code, and
+  profiling what timed out found the pattern-per-name cost (116).
 - Cheap ways to find real things: start the real window with damaged settings files; list what the built program
   carries (PyInstaller's CArchiveReader) and leave out what isn't used.
 - Screens: start visr.App in a script under Xvfb (config with pob_build_file = tests/e2e/pob_checkup_build.xml,
@@ -91,6 +93,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. Crafting routes and base lookup faster, a late IF IT LANDS answer kept (116).
 - 2026-12-26: upkeep clean. Crafting facts list desecrated mods only while the item can still get or reveal one (115); `claude -p` already coped, so a small gain.
 - 2026-12-25: upkeep clean. Tiered unidentified items answer at once; a craft from an Exceptional base is kept (114).
 - 2026-12-25: upkeep clean. Items you can't use yet are recognised again (112); unidentified items answer at once (113).
