@@ -306,14 +306,16 @@ def test_prices(tmp_path):
         text = f"Item Class: Stackable Currency\nRarity: Currency\n{name}\n--------\nStack Size: {price.pop('stack', '1')}/5,000\n"
         return core.price_notes(core.lookup_price(dict(div, prices={name: price}), text))
     assert notes("Fracturing Orb", v=2.58, t=76, stack="4") == [
-        "Your stack of 4: about 10.3 Divine Orbs (~1238 Exalted Orbs)", "Trend: up 76% this week, counted in Divine Orbs"]
-    assert notes("Regal Orb", v=0.002, t=-31, stack="1,200")[0] == "Your stack of 1200: about 2.4 Divine Orbs (~288 Exalted Orbs)"
-    assert notes("Regal Orb", v=0.002, t=-31) == ["Trend: down 31% this week, counted in Divine Orbs"]
-    assert notes("Divine Orb", v=1, t=12) == ["Trend: up 12% this week, counted in Chaos Orbs"]
-    assert notes("Exalted Orb", v=1 / 120, t=-3) == ["1 Divine Orb is worth about 120 Exalted Orbs", "Trend: steady this week, counted in Divine Orbs"]
-    assert notes("Primate Idol", v=2, t=250) == ["Trend: now 3.5 times last week's price, counted in Divine Orbs"]
-    assert notes("Regal Shard", v=2, r=1) == ["A rough price: few are for sale, or it jumps around a lot"]
+        "+ Your stack of 4: about 10.3 Divine Orbs (~1238 Exalted Orbs)", "+ Trend: up 76% this week, counted in Divine Orbs"]
+    assert notes("Regal Orb", v=0.002, t=-31, stack="1,200")[0] == "+ Your stack of 1200: about 2.4 Divine Orbs (~288 Exalted Orbs)"
+    assert notes("Regal Orb", v=0.002, t=-31) == ["- Trend: down 31% this week, counted in Divine Orbs"]
+    assert notes("Divine Orb", v=1, t=12) == ["+ Trend: up 12% this week, counted in Chaos Orbs"]
+    assert notes("Exalted Orb", v=1 / 120, t=-3) == ["+ 1 Divine Orb is worth about 120 Exalted Orbs", "+ Trend: steady this week, counted in Divine Orbs"]
+    assert notes("Primate Idol", v=2, t=250) == ["+ Trend: now 3.5 times last week's price, counted in Divine Orbs"]
+    assert notes("Regal Shard", v=2, r=1) == ["> A rough price: few are for sale, or it jumps around a lot"]
     assert notes("Regal Shard", v=2) == notes("Regal Shard", v=2, t="soon") == []  # your own feed, or an older one
+    said = core.price_section(core.lookup_price(dict(div, prices={"Valako's Roar": {"v": 2, "t": 40}}), UNIQUE), UNIQUE, div)
+    assert said[2] == "- Trend: up 40% this week, counted in Divine Orbs"
     # each base of a unique has its own price
     feed["prices"] = {"Mjölner": {"v": 0.16}, "Mjölner (Torment Club)": {"v": 0.16}, "Mjölner (Runemastered Torment Club)": {"v": 3}}
     club = "Item Class: One Hand Maces\nRarity: Unique\nMjölner\n{}\n--------\n"

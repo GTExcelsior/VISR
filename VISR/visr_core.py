@@ -1631,20 +1631,21 @@ def _amount(price: dict, count: int = 1) -> str:
 
 
 def price_notes(price: dict) -> list[str]:
-    """What else to know about a price: the whole stack, this week's trend, and whether it's only rough."""
+    """What else to know about a price, marked like an answer's lines (a falling price is the red "-"):
+    the whole stack, this week's trend, and whether it's only rough."""
     out = []
     if price.get("stack", 1) > 1:
-        out.append(f"Your stack of {price['stack']}: {_amount(price, price['stack'])}")
+        out.append(f"+ Your stack of {price['stack']}: {_amount(price, price['stack'])}")
     if price["name"] == "Exalted Orb" and price.get("exalted") and price["value"]:
-        out.append(f"1 Divine Orb is worth about {_fmt_num(str(price['exalted'] / price['value']))} Exalted Orbs")
+        out.append(f"+ 1 Divine Orb is worth about {_fmt_num(str(price['exalted'] / price['value']))} Exalted Orbs")
     change = price.get("change")
     if price.get("rough"):
-        out.append("A rough price: few are for sale, or it jumps around a lot")
+        out.append("> A rough price: few are for sale, or it jumps around a lot")
     elif change is not None:
         against = "Chaos" if price["name"] == "Divine Orb" else "Divine"
         moved = (f"now {1 + change / 100:.1f} times last week's price" if change >= 200
                  else f"{'up' if change > 0 else 'down'} {abs(change):.0f}% this week" if abs(change) >= 5 else "steady this week")
-        out.append(f"Trend: {moved}, counted in {against} Orbs")
+        out.append(f"{'-' if change <= -5 else '+'} Trend: {moved}, counted in {against} Orbs")
     return out
 
 
@@ -1652,7 +1653,7 @@ def price_section(price: dict | None, item_text: str, feed: dict | None) -> list
     h = parse_item_header(item_text)
     if price:
         return ["## Market value (poe.ninja via the VISR price feed)",
-                *("- " + t for t in [price_text(price, feed), *price_notes(price)])] + price_age_warning(feed)
+                "- " + price_text(price, feed), *("-" + t[1:] for t in price_notes(price))] + price_age_warning(feed)
     if feed and h["rarity"] == "Unique":
         return ["## Market value", f"- No poe.ninja price found for {h['name']} (rare or low volume)."]
     return []
