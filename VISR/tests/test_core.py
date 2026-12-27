@@ -59,6 +59,18 @@ def test_prompt_and_args():
     assert core.CRAFT_RULES_PATH.exists() and core.RULES_PATH.exists()
 
 
+def test_item_checks_think_less_than_the_rest():
+    """The player waits on F2, and its facts are worked out already: it has its own effort, which
+    a config.json written by an older VISR (with "effort": "medium" in it) doesn't have."""
+    effort = lambda cfg, mode: (lambda a: a[a.index("--effort") + 1] if "--effort" in a else None)(
+        core.build_args("claude", cfg, mode))
+    old = dict(core.DEFAULT_CONFIG, effort="medium")
+    assert effort(old, "check") == "low"
+    assert [effort(old, m) for m in ("craft", "craft_next", "gem", "plan", "checkup")] == ["medium"] * 5
+    assert effort(dict(old, check_effort="high"), "check") == "high"
+    assert effort(dict(old, check_effort=""), "check") is None
+
+
 def test_stream_parsing():
     delta = {"type": "stream_event", "event": {"type": "content_block_delta", "index": 0,
              "delta": {"type": "text_delta", "text": "VERDICT: UP"}}}

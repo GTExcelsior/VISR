@@ -79,6 +79,7 @@ DEFAULT_CONFIG: dict = {
     "hide_when_game_unfocused": True,
     "model": "sonnet",
     "effort": "medium",
+    "check_effort": "low",  # F2 on an item: its facts are worked out already, and you're waiting
     "claude_path": "",
     "extra_args": [],
     "timeout_s": 90,
@@ -2012,8 +2013,9 @@ def build_args(exe: str, cfg: dict, mode: str = "check", instruction: str | None
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--tools", "",  # no tools at all: the answer comes from the input only
     ] + isolation_args(cfg)
-    if cfg.get("effort"):
-        args += ["--effort", str(cfg["effort"])]
+    effort = cfg.get("check_effort" if mode == "check" else "effort")
+    if effort:
+        args += ["--effort", str(effort)]
     args += [str(a) for a in cfg.get("extra_args", [])]
     # Variadic flag last so it can't swallow anything: remove every tool.
     args += ["--disallowedTools", "*"]
