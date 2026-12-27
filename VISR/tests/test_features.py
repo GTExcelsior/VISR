@@ -215,6 +215,26 @@ def test_a_support_with_two_families_clashes_with_both():
     assert got == {"Expand": "Wide I", "Plain": None}
 
 
+def test_the_best_tier_of_a_family_is_worked_out_for_each_skill():
+    """Only one support of a family was listed for all skills: Claude never heard of Lightning Mastery next to
+    Fire Mastery, or of Multishot for a bow skill when a spell could cut Wildshards."""
+    def sup(family, tier, req):
+        return {"support": True, "family": family, "tier": tier, "colour": "int", "desc": "", "req": [req],
+                "excl": [], "add": []}
+    data = {"gems": {"Fire Mastery": sup("Mastery", 5, "Fire"), "Lightning Mastery": sup("Mastery", 5, "Lightning"),
+                     "Multishot II": sup("Shots", 2, "Projectile"), "Wildshards II": sup("Shots", 5, "Spell")}}
+    views = [{"name": n, "info": {}, "supports": [], "types": t, "minion_types": set()}
+             for n, t in (("Spark", {"Spell", "Projectile", "Lightning"}), ("Flame Shot", {"Projectile", "Fire"}))]
+    under, heading = {}, ""
+    for line in gems.candidate_lines(views, data, 5):
+        if line.startswith("For "):
+            heading = line
+        else:
+            under[line[2:].split(" [")[0]] = heading
+    assert under == {"Fire Mastery": "For Flame Shot:", "Lightning Mastery": "For Spark:",
+                     "Multishot II": "For Flame Shot:", "Wildshards II": "For Spark:"}
+
+
 def test_a_support_you_have_can_go_on_other_skills():
     """GGG, 0.3.0: "We've removed the restriction of having one of each support gem per character." """
     gem = {"kind": "support", "name": "Lightning Attunement", "data": DATA["gems"]["Lightning Attunement"]}

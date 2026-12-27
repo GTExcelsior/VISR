@@ -202,16 +202,18 @@ def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
     for v in views:
         if v["info"].get("unsupportable"):
             continue
-        for c in cuttable_supports(v, data, lvl):
-            m = merged.setdefault(c["name"], dict(c, skills=[]))
-            m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
-    # keep the highest tier of each family
-    best: dict[str, dict] = {}
-    for c in merged.values():
-        fam = gems[c["name"]].get("family") or c["name"]
-        if fam not in best or c["tier"] > best[fam]["tier"]:
-            best[fam] = c
-    cands = sorted(best.values(), key=lambda c: (-any("replaces" in s for s in c["skills"]),
+        cands = cuttable_supports(v, data, lvl)
+        fam = {c["name"]: gems[c["name"]].get("family") or c["name"] for c in cands}
+        top: dict[str, int] = {}
+        for c in cands:
+            top[fam[c["name"]]] = max(top.get(fam[c["name"]], 0), c["tier"])
+        for c in cands:
+            # The best tier of each family that fits this skill. Supports of that tier are different choices
+            # (Fire and Lightning Mastery), and another skill's better one (spells only) doesn't count here.
+            if c["tier"] == top[fam[c["name"]]]:
+                m = merged.setdefault(c["name"], dict(c, skills=[]))
+                m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
+    cands = sorted(merged.values(), key=lambda c: (-any("replaces" in s for s in c["skills"]),
                                                   -len(c["skills"]), -c["tier"], c["name"]))
     if not cands:
         return ["- Nothing new fits your skills."]
@@ -367,7 +369,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
     if kind == "uncut_support":
         lines += ["", f"## What this Uncut Support Gem (level {lvl}) can cut for your skills",
                   f"(computed from game data: tier {lvl} or lower, not lineage, not on that skill yet, fits the "
-                  "skill's type; only the best tier of each family; \"replaces X\" = same family already on "
+                  "skill's type; for each skill only the best tier of each family; \"replaces X\" = same family already on "
                   "that skill. Each \"For ...:\" line names the skills that the supports below it fit, "
                   "as name [colour, tier]: what it does)"]
         lines += candidate_lines(views, data, lvl)
