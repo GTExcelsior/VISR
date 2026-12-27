@@ -38,7 +38,7 @@ Key names: `f1`–`f12`, letters, digits, and combinations like `ctrl+shift+d`.
 | `model` | `"sonnet"` | Model for checks: `sonnet`, `opus`, `haiku`, or a full model name. Sonnet is the best balance of speed and quality. |
 | `profile_model` | (uses `model`) | Model for **Create build profile** only |
 | `check_effort` | `"low"` | Reasoning effort for F2 on an item. `"medium"` thinks longer and answers more slowly |
-| `effort` | `"medium"` | Reasoning effort for everything else: crafting, gem advice, What next? and the Check-up |
+| `effort` | `"medium"` | Reasoning effort for everything else: follow-up questions, crafting, gem advice, What next? and the Check-up |
 | `timeout_s` | `90` | Give up on an answer after this many seconds |
 | `isolate_claude` | `true` | Run Claude without your personal Claude Code skills, slash commands or settings, so they can't change VISR's answers. See [Privacy and security](privacy-and-security.md). |
 | `extra_args` | `[]` | Extra command-line arguments passed to `claude` (advanced) |
