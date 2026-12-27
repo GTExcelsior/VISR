@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix:** Setup said a file or folder wasn't found when its path was pasted with quotes around it, as Windows' **Copy as path** gives it.
 - **Fix:** follow-up questions about an item were answered with the quick, low effort meant for the first F2 answer. They now think as long as the rest (`effort` in config.json).
 - **Faster item checks:** F2 on an item answers about a third sooner, some clear downgrades in half the time, with the same verdicts in our tests. The facts and Path of Building numbers are already worked out, so Claude is told not to work them out again and thinks less first. The trade: the lines under the verdict now and then miss a detail, such as a note on the resistance penalty. `check_effort` in config.json set to `"medium"` gives back some of that care.
 - **Fix:** the Check-up showed a skill as **0 DPS** without saying why when what you wear can't use it, such as a bow skill with no bow. It now gives Path of Building's reason, and says so too when your main skill is the one left out and another is shown.
