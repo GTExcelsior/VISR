@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: crafting routes only name what you can use.** A route could tell you to use a corrupted essence (Essence of Hysteria and the like) on a Magic item, which the game only allows on Rares. It could also end in orbs or omens that no try would ever reach, such as Exalted Orbs after an essence that already finishes the item.
+- **Fix:** crafting suggested maximum Life for a **Chaos Inoculation** character, who gets nothing from it.
 - **Price trends:** with market prices on, F2 on currency and uniques also says how the price moved this week. Prices that are only rough, because few are for sale or they jump around, are marked.
 - **What your stack is worth:** F2 on a stack of currency shows the value of the whole stack.
 - **Fix: Runeforged and Runemastered uniques have their own price.** They were shown at the plain version's price, which can be many times too low.

@@ -12,7 +12,7 @@ from __future__ import annotations
 import random
 import re
 from bisect import bisect
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import accumulate
 
 import visr_core as core
@@ -29,6 +29,7 @@ FLOORS = {"early": {"": 0, "Greater ": 44, "Perfect ": 70}, "late": {"": 0, "Gre
 SIDES = ("Prefix", "Suffix")
 OMEN = {"Prefix": "Omen of Sinistral Exaltation", "Suffix": "Omen of Dextral Exaltation"}
 PAIR_OMEN = "Omen of Greater Exaltation"  # one Exalted Orb adds two mods
+USED_ORB, USED_SIDE, USED_PAIR = 1, 2, 4
 
 
 @dataclass(frozen=True, eq=False)  # compared by identity, which keeps thousands of tries fast
@@ -185,9 +186,10 @@ class Goal:
 
 
 def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, prices: dict[str, float],
-         budget: float, essences: dict[str, Mod], rng: random.Random) -> tuple[bool, float]:
-    """One try at this route: (did the item reach the goal, what was spent)."""
-    mods, spent = list(start), 0.0
+         budget: float, essences: dict[str, Mod], rng: random.Random) -> tuple[bool, float, int]:
+    """One try at this route: (did the item reach the goal, what was spent, which of the finishing orbs, side
+    omens and the pair omen were used: USED_ORB | USED_SIDE | USED_PAIR)."""
+    mods, spent, used = list(start), 0.0, 0
     magic = {"Prefix": 1, "Suffix": 1}
 
     def pay(*names: str) -> bool:
@@ -204,7 +206,7 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
             if len(mods) >= 2:
                 break
             if not pay(route.fill + orb):
-                return False, spent
+                return False, spent, 0
             got = odds.draw(mods, magic, rng, floor=floor)
             if got:
                 mods.append(got)
@@ -216,13 +218,13 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
         else:
             name = route.rare
         if name not in prices or not pay(name):
-            return False, spent
+            return False, spent, 0
         got = ess or odds.draw(mods, odds.limits, rng, floor=_floor(name))
         if got:
             mods.append(got)
     met, possible, only = goal.judge(mods)
     if not route.finish:
-        return met, spent
+        return met, spent, 0
     chaos, floor = route.finish.endswith("Chaos Orb"), _floor(route.finish)
     while not met and (chaos or possible):
         side = only if route.omen else None
@@ -230,6 +232,7 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
         pair = route.pair and (prefix if side == "Prefix" else suffix if side == "Suffix" else prefix + suffix) >= 2
         if not pay(route.finish, *([OMEN[side]] if side else []), *([PAIR_OMEN] if pair else [])):
             break
+        used |= USED_ORB | (USED_SIDE if side else 0) | (USED_PAIR if pair else 0)
         if chaos:
             loose = [m for m in mods if not m.fixed]
             if not loose:
@@ -243,7 +246,7 @@ def play(route: Route, start: list[Mod], rarity: str, goal: Goal, odds: Odds, pr
         if len(mods) == before:
             break
         met, possible, only = goal.judge(mods)
-    return met, spent
+    return met, spent, used
 
 
 def _floor(orb: str) -> int:
@@ -285,8 +288,15 @@ def candidates(start: list[Mod], rarity: str, wants: list[Want], odds: Odds, pri
 
 def simulate(route: Route, start, rarity, goal: Goal, odds, prices, budget, essences, runs: int, rng: random.Random) -> Result:
     tries = [play(route, start, rarity, goal, odds, prices, budget, essences, rng) for _ in range(runs)]
-    costs = sorted(c for _ok, c in tries)
-    return Result(route, route.steps(rarity, len(start) >= 2), sum(ok for ok, _c in tries) / runs, sum(costs) / runs,
+    costs = sorted(c for _ok, c, _used in tries)
+    used = 0
+    for _ok, _c, u in tries:
+        used |= u
+    # Never tell the player to get an orb or omen that no try could use: an essence that already finishes the
+    # item, an omen the budget can't pay once it's needed, two mods at once with one slot open.
+    route = replace(route, finish=route.finish if used & USED_ORB else None,
+                    omen=bool(used & USED_SIDE), pair=bool(used & USED_PAIR))
+    return Result(route, route.steps(rarity, len(start) >= 2), sum(ok for ok, _c, _u in tries) / runs, sum(costs) / runs,
                   costs[-1], runs)
 
 
@@ -307,6 +317,7 @@ def best_routes(start: list[Mod], rarity: str, wants: list[Want], odds: Odds, pr
     essences, rng = essences or {}, random.Random(seed)
     args = (start, rarity, Goal(wants, odds.limits), odds, prices, budget, essences)
     rough = [simulate(r, *args, ROUGH_RUNS, rng) for r in candidates(start, rarity, wants, odds, prices, essences, budget)]
+    rough = list({r.route: r for r in rough}.values())  # routes that play the same are one route
     # Compare the promising ones properly: the best chances, the best value, and what looks worthwhile so far.
     by_chance = sorted(rough, key=lambda r: (-r.chance, r.average))
     by_value = sorted(rough, key=lambda r: -r.chance / (r.average + 0.1))
@@ -382,7 +393,7 @@ def read_item(item_text: str, data: dict | None) -> tuple[Item | None, str]:
     slot = items.essence_key(name, base)
     for e in it.get("essences", []):
         s = e["slots"].get(slot)
-        if not s or e["name"].startswith("Perfect ") or not items.TIER_PREFIX_RE.match(e["name"]) and not e["name"].startswith("Essence of "):
+        if not s or e["name"].startswith("Perfect ") or items.corrupted_essence(e):
             continue  # Perfect and corrupted essences work on Rares, by replacing a mod
         m = next((m for m in pool.values() if m["type"] == s["type"] and m["level"] == s["level"] and m["text"] == s["text"]), None)
         if m and items.TIER_PREFIX_RE.sub("", e["name"]).startswith("Essence of "):
