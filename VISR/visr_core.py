@@ -1583,7 +1583,9 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
         return None
     prices = feed.get("prices") or {}
     keys = [h["name"], h["base"], OLD_NAMES.get(h["name"], "")]
-    if h["rarity"] == "Unique" and any(k.startswith(h["name"] + " (") for k in prices):
+    # A Runeforged or Runemastered one that nobody lists has no price at all: the plain one's isn't it.
+    if h["rarity"] == "Unique" and (h["base"].startswith(("Runeforged ", "Runemastered "))
+                                    or any(k.startswith(h["name"] + " (") for k in prices)):
         keys = [f"{h['name']} ({h['base']})"]  # each base has its own price: never quote another one's
     lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
     if h["name"].startswith("Uncut ") and "(Level" not in h["name"] and lm:

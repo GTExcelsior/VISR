@@ -322,6 +322,9 @@ def test_prices(tmp_path):
     assert core.lookup_price(feed, club.format("Runemastered Torment Club"))["value"] == 3
     assert core.lookup_price(feed, club.format("Torment Club"))["value"] == 0.16
     assert core.lookup_price(feed, club.format("Runeforged Torment Club")) is None  # none for sale: not the plain one's price
+    feed["prices"] = {"Mjölner": {"v": 0.16}}  # only the plain one is for sale: no version of it has a key of its own
+    assert core.lookup_price(feed, club.format("Runeforged Torment Club")) is None
+    assert core.lookup_price(feed, club.format("Torment Club"))["value"] == 0.16
     missing = core.price_section(None, UNIQUE.replace("Valako's Roar", "Nobody's Charm"), loaded)
     assert "No poe.ninja price" in missing[1]
     assert not core.price_feed_stale(dict(core.DEFAULT_CONFIG))  # no URL -> never stale
