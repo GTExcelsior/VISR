@@ -850,7 +850,8 @@ class App:
         if core.price_feed_url(self.cfg):
             feed = self._price_feed()
             price = core.lookup_price(feed, text)
-            lines = (["+ " + core.price_text(price, feed)] + core.price_age_warning(feed) if price
+            lines = (["+ " + core.price_text(price, feed), *core.price_notes(price)]
+                     + core.price_age_warning(feed) if price
                      else ["- No market price found for it."])
         self.set_body("\n".join(lines + ["> No verdict: VISR judges gear, flasks, charms, jewels and gems."]))
 

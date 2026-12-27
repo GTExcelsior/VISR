@@ -511,6 +511,43 @@ def test_fetch_prices_builder(tmp_path, monkeypatch):
     assert p["unit"] == "Divine Orbs" and round(p["exalted"], 3) == round(0.002 * 117.2, 3)
 
 
+def test_price_trends_in_the_feed(tmp_path, monkeypatch):
+    """What the feed says about a week: a trend, "rough", or nothing."""
+    import fetch_prices as fp
+    calm, jumpy = [2, 4, 3, 8, 9, 10, 12.4], [0, 90, 10, 120, 5, 80, 12.4]
+
+    def line(days, **more):
+        return {"primaryValue": 2, "sparkline": {"totalChange": days[-1], "data": days}, **more}
+
+    def uniq(base, value, listed, days=calm, **more):
+        return {"name": "Mjölner", "baseType": base, "primaryValue": value, "listingCount": listed,
+                "sparkLine": {"totalChange": days[-1], "data": days}, **more}
+    pages = {"Currency": [line(calm, id="Traded", volumePrimaryValue=900), line(calm, id="Hardly", volumePrimaryValue=3),
+                          line(calm, id="Costly", volumePrimaryValue=30), line(jumpy, id="Jumpy", volumePrimaryValue=900),
+                          line([None, *calm[1:]], id="New", volumePrimaryValue=900),
+                          line(calm, id="Cheap", volumePrimaryValue=900) | {"primaryValue": 0.000097941}],
+             "UniqueWeapons": [uniq("Torment Club", 0.16, 2000), uniq("Runemastered Torment Club", 2.96, 171),
+                               uniq("Runeforged Torment Club", 9, 3), uniq("Runeforged Torment Club", 1, 900, corrupted=True)]}
+    monkeypatch.setattr(fp, "get", lambda path, **p: [{"id": "L", "name": "L"}] if path == "leagues"
+                        else {"core": {"primary": unit}, "lines": pages.get(p["type"], [])})
+    monkeypatch.setattr(fp.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["fetch_prices.py", str(tmp_path / "p.json")])
+
+    def build():
+        assert fp.main() == 0
+        return json.loads((tmp_path / "p.json").read_text(encoding="utf-8"))["prices"]
+    unit = "divine"
+    got = build()
+    assert {n: {k: v for k, v in p.items() if k in "tr"} for n, p in got.items() if p["c"] == "Currency"} == {
+        "Traded": {"t": 12}, "Hardly": {"r": 1}, "Costly": {"t": 12}, "Jumpy": {"r": 1}, "New": {}, "Cheap": {"t": 12}}
+    assert got["Cheap"]["v"] == 0.00009794
+    assert got["Mjölner"] == got["Mjölner (Torment Club)"] == {"v": 0.16, "c": "UniqueWeapons", "n": 2000, "t": 12}
+    assert got["Mjölner (Runemastered Torment Club)"]["v"] == 2.96
+    assert got["Mjölner (Runeforged Torment Club)"] == {"v": 9, "c": "UniqueWeapons", "n": 3, "r": 1}
+    unit = "exalted"  # early in a league: the trend would count in something else
+    assert "t" not in build()["Traded"]
+
+
 # --------------------------------------------------------------------------- PoB data builder
 def test_quest_rewards_are_where_the_game_has_them():
     """Two rewards kept their Early Access places after 1.0 moved them. An area counts as visited with or
