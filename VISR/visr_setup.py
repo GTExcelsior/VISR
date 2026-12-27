@@ -70,6 +70,14 @@ def needs_restart(cfg: dict, engine) -> bool:
     return engine.state == "failed" or str(running) != str(install)
 
 
+def _path(text: str) -> str:
+    """A path as typed or pasted: Windows' "Copy as path" puts quotes around it."""
+    text = text.strip()
+    if len(text) > 1 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    return text
+
+
 class SetupWindow:
     def __init__(self, app) -> None:
         self.app = app
@@ -269,11 +277,13 @@ class SetupWindow:
 
     def _current_cfg(self) -> dict:
         cfg = dict(self.cfg)
-        cfg["claude_path"] = self.claude_var.get().strip()
-        cfg["pob_build_dir"] = self.pob_var.get().strip()
-        cfg["client_log_path"] = self.log_var.get().strip()
-        cfg["pob_install_dir"] = self.engine_var.get().strip()
+        cfg.update(self._paths())
         return cfg
+
+    def _paths(self) -> dict:
+        return {key: _path(var.get()) for key, var in (
+            ("claude_path", self.claude_var), ("pob_build_dir", self.pob_var),
+            ("client_log_path", self.log_var), ("pob_install_dir", self.engine_var))}
 
     # ------------------------------------------------------------------ status
     def _refresh_engine(self):
@@ -567,9 +577,7 @@ class SetupWindow:
             self._fit()
 
     def save_and_close(self):
-        for key, var in (("claude_path", self.claude_var), ("pob_build_dir", self.pob_var),
-                         ("client_log_path", self.log_var), ("pob_install_dir", self.engine_var)):
-            self.cfg[key] = var.get().strip()
+        self.cfg.update(self._paths())
         if needs_restart(self.cfg, getattr(self.app, "engine", None)) and hasattr(self.app, "restart_engine"):
             self.app.restart_engine()
         text = self.notes.get("1.0", "end").strip()

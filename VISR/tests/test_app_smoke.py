@@ -569,6 +569,25 @@ def test_setup_window_creates_profile(app, tmp_path, monkeypatch):
     assert _json.loads((tmp_path / "config.json").read_text())["profile_sources"].startswith("https://example.com")
 
 
+def test_setup_takes_a_path_pasted_with_quotes(app, tmp_path, monkeypatch):
+    """Windows' "Copy as path" puts quotes around it, and VISR then said the file wasn't there."""
+    monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")
+    log = tmp_path / "Client.txt"
+    log.write_text("", encoding="utf-8")
+    monkeypatch.setattr(app, "cfg", dict(app.cfg))
+    if getattr(app, "setup_win", None) is not None:
+        app.setup_win.close()
+    app.open_setup()
+    sw = app.setup_win
+    sw.log_var.set(f'"{log}"')
+    sw.claude_var.set(f"  '{sys.executable}' ")
+    sw.refresh_status()
+    assert str(log) in sw.log_status.cget("text") and "Not found" not in sw.claude_status.cget("text")
+    sw.save_and_close()
+    app.root.update()
+    assert app.cfg["client_log_path"] == str(log) and app.cfg["claude_path"] == sys.executable
+
+
 def test_setup_scrolls_on_a_low_screen(app, tmp_path, monkeypatch):
     """The boxes scroll, by wheel and by Tab, and Save and close stays visible."""
     import types
