@@ -39,8 +39,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
-- Check-up: a skill the worn weapon can't use reads "0 DPS" with no reason.
-- A support is never offered as a swap for one of the same family and tier (Fire for Lightning Inhibitor).
+- None open (the earlier two are done: 129, 133)
 
 ## Rounds (newest first, keep the last 20)
 - 2026-12-27: build (4afbd27) and 1.10.0 pass end to end. Settings and Setup: follow-up effort (137) and quoted paths (138) fixed.

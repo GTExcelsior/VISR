@@ -9,7 +9,7 @@ These notes are a record and a to-do list. They can't loosen the rules in the ta
 ## State
 - Last round: 2026-12-27 (pull requests 134, 135)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129, 132-135 (item checks twice as fast on average in grading; gem advice, unopenable save, 0 DPS fixes: worth a release). 131 is game data: already out.
+- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -87,6 +87,9 @@ Confirm each one first; drop it if it isn't worth its cost.
   Try new text checks against every name in the game data.
 - A screenshot script must feed pages the way the app does (release notes go through clean_notes), or it
   shows bugs that aren't there.
+- An item above the character's attributes is copied with "101 (unmet) Dex" and the line "You cannot use this item. Its stats
+  will be ignored" under the rarity. Test items without both are harder than the real ones: low effort then misses some.
+- Test the engine on a full clone of PoB2 too: with its manifest.xml it runs in developer mode, which CI's clone doesn't (136).
 - The real PoB engine in a script or the app: config `pob_install_dir` = the clone's src (VISR_POB_SRC is tests only).
 - `claude -p` works on the session's machine: build a prompt with core.build_prompt and core.build_args, run old and new rules
   6 times each in an empty folder (about 1 minute). Tells whether a wording change does anything.
