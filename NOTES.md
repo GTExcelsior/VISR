@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 127)
-- Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127 (two wording fixes, no hurry).
+- Last round: 2026-12-26 (pull requests 129, 130)
+- Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
+- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129 (two gem advice fixes: worth a release).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -23,7 +23,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-26 | Rules read through: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
-| Documentation: README, docs, pictures against what the app does today | 2026-12-25 | Docs read against the app: right. The check-up picture has slightly older wording: left |
+| Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-26 | Added Martial Artist notes (119). Still without notes: Invoker, Amazon (Lightning Spear: only plans and day-1 reports, no gear advice on mgn.gg), Oil Grenade Gemling (two saves by one player on poebuilds.cc) |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-26 | Their parsers' copy strings compared: desecrated mods (115). Ideas: map-mod warnings (proposal below) |
 
@@ -98,6 +98,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. Gem advice offers same-family, same-tier supports, Fire for Lightning Mastery (129, from the bug hunt's idea); privacy doc (130).
 - 2026-12-26: upkeep clean. Little left to find in code and rules; F3 on a unique and "1 Exalted Orbs" reworded (127), both from the bug hunt's ideas list.
 - 2026-12-26: upkeep clean. F3 on a Waystone gave a gear crafting plan, often SELL: now run-or-not like F2 (124). A Runeforged unique nobody lists no longer gets the plain one's price (125). Both in 1.10.0.
 - 2026-12-26: upkeep clean. F2 on a Waystone says RUN IT, RISKY or SKIP IT instead of a gear verdict (121).
