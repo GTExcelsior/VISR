@@ -2,16 +2,15 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
-## Unreleased
-- **Fix:** Setup said a file or folder wasn't found when its path was pasted with quotes around it, as Windows' **Copy as path** gives it.
-- **Fix:** follow-up questions about an item were answered with the quick, low effort meant for the first F2 answer. They now think as long as the rest (`effort` in config.json).
-- **Faster item checks:** F2 on an item answers about a third sooner, some clear downgrades in half the time, with the same verdicts in our tests. The facts and Path of Building numbers are already worked out, so Claude is told not to work them out again and thinks less first. The trade: the lines under the verdict now and then miss a detail, such as a note on the resistance penalty. `check_effort` in config.json set to `"medium"` gives back some of that care.
-- **Fix:** the Check-up showed a skill as **0 DPS** without saying why when what you wear can't use it, such as a bow skill with no bow. It now gives Path of Building's reason, and says so too when your main skill is the one left out and another is shown.
+## 1.11.0 (2026-12-27)
+- **Faster item checks:** F2 on an item answers about a third sooner, some clear downgrades in half the time. The facts and Path of Building numbers are already worked out, so Claude thinks less before it answers. In our tests the verdicts held up, but the lines under them now and then leave out a detail. Set `check_effort` to `"medium"` in config.json to get the longer thinking back. Follow-up questions, crafting and gem advice think as long as before.
 - **Build notes for the Gas Arrow Infiltrator**, so item checks and What next? know that The Flame of Hope is the build and what it asks of the rest of the gear. Versions from 1.5.0 on get them as new game data too.
-- **Fix: a save Path of Building can't open showed another build's numbers.** After VISR had measured one build, a save from a newer PoB2 (or a damaged one) got that build's figures on item checks and the Check-up, as if they were its own. An unknown passive tree also stopped PoB's numbers for every save until a restart. VISR now says it couldn't open the save. With Path of Building run from its source code, a damaged save still blocked every save after it; that's fixed too.
-- **Fix:** **Gear** said no Path of Building save was found when your save had nothing equipped.
+- **Fix: a save Path of Building can't open showed another build's numbers.** After VISR had measured one build, a save from a newer PoB2 (or a damaged one) got that build's figures on item checks and the Check-up, as if they were its own. Such a save could also stop PoB's numbers for every save until a restart. VISR now says it couldn't open the save.
 - **Fix:** gem advice on an Uncut Support Gem left out supports you could cut. Only one support of a family was offered for all your skills together, so it could miss Lightning Mastery next to Fire Mastery, or Multishot for a bow skill. Each skill now gets every choice that fits it.
 - **Fix:** gem advice and **Better supports** never offered to trade a support for another of the same family and tier, such as Lightning Mastery for Fire Mastery, or one Inhibitor for another.
+- **Fix:** the Check-up showed a skill as **0 DPS** without saying why when what you wear can't use it, such as a bow skill with no bow. It now gives Path of Building's reason, and says so too when your main skill is the one left out and another is shown.
+- **Fix:** **Gear** said no Path of Building save was found when your save had nothing equipped.
+- **Fix:** Setup said a file or folder wasn't found when its path was pasted with quotes around it, as Windows' **Copy as path** gives it.
 - **Fix:** F3 on a unique said "VISR doesn't know this item's mods". It now says that a unique's mods are fixed.
 - **Fix:** a price of one orb read "1 Exalted Orbs".
 
