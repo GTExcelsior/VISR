@@ -10,7 +10,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 |---|---|---|
 | F2 on every kind of item | 2026-12-26 | The improvement loop's finds: 108, 111-115, 117, 121 |
 | F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
-| Gems | - | |
+| Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
 | Check-up and What next? | - | |
 | Follow-ups and history | - | |
 | Setup, settings, damaged or old settings files | - | |
@@ -31,8 +31,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
-- F2 on one Exalted or Divine Orb says "about 1 Exalted Orbs" (small wording).
-- F3 on a unique says "VISR doesn't know this item's mods"; "a unique's mods are fixed" would be clearer.
+- A support is never offered as a swap for one of the same family and tier (Fire for Lightning Inhibitor).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-26: build and 1.10.0 pass end to end. Gems: one bug fixed (128).
 - 2026-12-26: build and 1.9.0 pass end to end. F3 over several steps: three route and suggestion bugs fixed (123). Price trends (122) checked against the live price list: fine.
