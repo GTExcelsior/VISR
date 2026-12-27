@@ -81,6 +81,8 @@ def parse_skills(skills_dir: Path) -> dict[str, dict]:
                 "lineage": _bool(block, "isLineage"),
                 "hidden": _bool(block, "hidden"),
                 "unsupportable": _bool(block, "cannotBeSupported"),
+                # per gem level, from level 1; minions cost more as they level
+                "spirit": [int(n) for n in re.findall(r"^\t\t\[\d+\] = \{[^\n]*?spiritReservationFlat = (\d+)", block, re.M)],
             }
     return out
 
@@ -110,6 +112,10 @@ def parse_gems(gems_lua: Path, skills: dict[str, dict]) -> dict[str, dict]:
         }
         if effect.get("lineage") or "lineage" in (entry["tags"].lower()):
             entry["lineage"] = True
+        spirit = effect.get("spirit")
+        # Minions reserve per minion, the first few free, and a Spectre by its kind: one figure would mislead.
+        if spirit and "MultipleReservation" not in effect.get("types", []) and "{0}" not in name:
+            entry["spirit"] = spirit[0] if len(set(spirit)) == 1 else spirit
         if support:
             entry["desc"] = effect.get("desc") or ""
             entry["req"] = effect.get("req", [])

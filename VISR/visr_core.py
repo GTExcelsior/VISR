@@ -1084,13 +1084,25 @@ def pob_short(pob: dict) -> str:
     return f"PoB Lv {pob['level']} \u00b7 saved {pob_age_text(pob)}"
 
 
+def free_spirit(stats: dict) -> str:
+    """How much of the Spirit in the save is still free: the total alone says nothing about room for a skill."""
+    try:
+        free = float(stats["SpiritUnreserved"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if free < 0:
+        return f" (none free: {_fmt_num(-free)} more is reserved than the character has)"
+    return f" ({_fmt_num(free)} free, the rest is reserved)"
+
+
 def pob_stats_section(pob: dict) -> list[str]:
     asc = pob["ascendancy"] if pob["ascendancy"] not in ("", "None") else ""
     lines = [f"## Character stats (Path of Building 2 import, build \"{pob['name']}\", saved {pob_age_text(pob)})",
              f"- Level {pob['level']} {pob['class']}" + (f" / {asc}" if asc else "")]
     for key, label, suffix in POB_STATS:
         if key in pob["stats"]:
-            lines.append(f"- {label}: {_fmt_num(pob['stats'][key])}{suffix}")
+            lines.append(f"- {label}: {_fmt_num(pob['stats'][key])}{suffix}"
+                         + (free_spirit(pob["stats"]) if key == "Spirit" else ""))
     pen = pob["res_penalty"]
     lines.append(f"- PoB elemental resistance penalty setting: {RES_PENALTY_LABELS.get(pen, f'{pen}%')}"
                  " (the resistances above already include it)")
