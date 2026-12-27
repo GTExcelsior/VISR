@@ -69,6 +69,8 @@ def test_item_checks_think_less_than_the_rest():
     assert [effort(old, m) for m in ("craft", "craft_next", "gem", "plan", "checkup")] == ["medium"] * 5
     assert effort(dict(old, check_effort="high"), "check") == "high"
     assert effort(dict(old, check_effort=""), "check") is None
+    follow_up = core.build_args("claude", old, "check", core.FOLLOWUP_INSTRUCTION)
+    assert follow_up[follow_up.index("--effort") + 1] == "medium"
 
 
 def test_stream_parsing():

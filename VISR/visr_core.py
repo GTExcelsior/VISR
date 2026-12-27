@@ -2003,6 +2003,7 @@ def playbook_section(path: Path | None = None) -> list[str]:
 def build_args(exe: str, cfg: dict, mode: str = "check", instruction: str | None = None) -> list[str]:
     """Arguments for a headless, tool-less Claude Code run that streams text."""
     rules_path, default_instruction, _ = MODES[mode]
+    followup = instruction is not None
     instruction = instruction or default_instruction
     args = [
         exe, "-p", instruction,
@@ -2013,7 +2014,8 @@ def build_args(exe: str, cfg: dict, mode: str = "check", instruction: str | None
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--tools", "",  # no tools at all: the answer comes from the input only
     ] + isolation_args(cfg)
-    effort = cfg.get("check_effort" if mode == "check" else "effort")
+    # A follow-up is a new question about the item ("what if I swap the other ring?"): it thinks as long as the rest.
+    effort = cfg.get("check_effort" if mode == "check" and not followup else "effort")
     if effort:
         args += ["--effort", str(effort)]
     args += [str(a) for a in cfg.get("extra_args", [])]
