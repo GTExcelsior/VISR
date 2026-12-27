@@ -239,6 +239,22 @@ def test_engine_same_item_changes_nothing(engine):
     assert gloves["changes"] == []
 
 
+def test_a_save_pob_cant_open_is_refused(engine):
+    """PoB gives up on a save from a newer version but keeps the last build's numbers, which VISR then showed
+    as this save's. An unknown passive tree also stopped every save after it until a restart."""
+    def load(xml):
+        return engine._call(engine._load, xml, timeout=30)["ok"]
+    good = BUILD.read_text(encoding="utf-8")
+    broken = {"newer passive tree": good.replace('treeVersion="1_0"', 'treeVersion="99_9"'),
+              "newer format": good.replace('targetVersion="0_1"', 'targetVersion="99_9"'),
+              "damaged file": good[:len(good) // 2]}
+    for what, xml in broken.items():
+        assert xml != good and load(good), what
+        assert not load(xml), what
+        assert load(good), f"after a {what}"
+    engine.loaded_key = None
+
+
 def test_engine_unreadable_item(engine):
     pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
     assert "error" in engine.compare(pob, "Rarity: Rare\nNothing\nMade Up Base\n", timeout=30)
