@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-27 (pull request 133)
+- Last round: 2026-12-27 (pull requests 134, 135)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129, 132, 133 (gem advice, unopenable save, 0 DPS fixes: worth a release). 131 is game data: already out.
+- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129, 132-135 (item checks twice as fast on average in grading; gem advice, unopenable save, 0 DPS fixes: worth a release). 131 is game data: already out.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -17,7 +17,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nothing worth changing: import 72 ms, gem sections 2-17 ms, exe 13.6 MB, Linux 17.8 MB. L5 support gem prompt is 19k characters since 128/129, needed (Claude names only what's listed). Routes still 0.4-1.2 s, all simulation |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
@@ -29,6 +29,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- Gem advice: `check_effort`-style low effort plus a "decide at once" sentence took 9 s to 6 s with the same picks, not
+  graded for errors yet. Ship only if grading (below) comes out even.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
@@ -43,6 +45,9 @@ Confirm each one first; drop it if it isn't worth its cost.
 - None open
 
 ## Tried and dropped (don't propose again)
+- F3 crafting with low effort and "don't re-derive": 25 s to 14 s, but a blind grader preferred the old plans 14 to 4 (2026-12-27)
+- Turning thinking off for Claude: `--thinking disabled`, MAX_THINKING_TOKENS=0 and the settings switch do nothing on Sonnet (2026-12-27)
+- A sentence asking to recheck every rule, to win back F2 quality: slower and worse, 31 errors against 22 (2026-12-27)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
 - A line naming the matched build note (just more text), a download counter badge, a smaller Setup for low screens (it scrolls) (2026-12-25)
 - Decay Chayula dagger note from guide pages only (2026-12-24); try again when builds played on 1.0 are easy to find
@@ -99,7 +104,13 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
+- Grade prompt changes, don't only count verdicts: same verdicts hid more small errors (19 to 27 on F2). Method: old and
+  new answer to the same input, `claude -p --model opus` gets rules, input and both in random order, counts hard errors
+  and picks one; 25+ pairs, and an old-against-old control (came out 20 to 20). Takes 5 minutes.
+- Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
+
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27: upkeep clean. F2 on an item answers much sooner (134); graded afterwards, explanations slightly less complete, said so in the changelog (135).
 - 2026-12-27: upkeep clean. Check-up gives PoB's reason when a skill reads 0 DPS, e.g. no bow (133, from the bug hunt's idea). Speed measured: fine.
 - 2026-12-27: upkeep clean. Build notes for the Gas Arrow Infiltrator (131): a strong rare bow went from UPGRADE 4 of 5 to DOWNGRADE 5 of 5.
 - 2026-12-26: upkeep clean. Gem advice offers same-family, same-tier supports, Fire for Lightning Mastery (129, from the bug hunt's idea); privacy doc (130).
