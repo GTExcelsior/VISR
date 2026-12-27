@@ -11,9 +11,9 @@ Owner's rule (2026-12-27): cause no real charges. Only free or already included 
 could cost money goes to the owner as a proposal first.
 
 ## State
-- Last round: 2026-12-27 (pull requests 140, 141)
+- Last round: 2026-12-27 night (pull request 142)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140 and 141 (gem advice and Spirit), worth a release; their data is already published.
+- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140-142 (gem advice and Spirit), worth a release; 140/141's data is already published.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -25,8 +25,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140); heralds and banners listed under Skill gems (141). Grading answers finds missing facts: check F3, Check-up and What next? inputs the same way. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
-| Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140, 141). Check-up and What next? lacked what skills reserve (142). F3's input read through: nothing missing. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
+| Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-27 | Added Gas Arrow Infiltrator (131). Still without notes, no usable source yet: Gloomswarm Ritualist (guide is on mobalytics; only poebuilds.cc build pages), Flame Breath Gemling, Invoker, Amazon (Lightning Spear) |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
@@ -39,6 +39,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   renderer/src/parser/Parser.ts and data/en/client_strings.js (raw.githubusercontent.com) list what a copy can hold;
   it also knows "Unmodifiable" (no PoE2 sample seen; VISR's FINAL_RE doesn't have it).
 - Four weapons made with runes are not told apart.
+- start.sh: a second first start could see a half-installed pip as ready (likely the one test flake). Not worth code yet.
 - F2 on Incubators (and any class not in core.NOT_GEAR) goes to Claude as gear; add one only with its exact class
   name seen in a PoE2 item copy (none found for Incubators).
 - Tiers of items from older saves are about 5% wrong.
@@ -120,9 +121,11 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Grade prompt changes, don't only count verdicts: same verdicts hid more small errors (19 to 27 on F2). Method: old and
   new answer to the same input, `claude -p --model opus` gets rules, input and both in random order, counts hard errors
   and picks one; 25+ pairs, and an old-against-old control (came out 20 to 20). Takes 5 minutes.
+- Test a missing fact on a save where only one choice is right (two gems of different cost, short of more than the small one).
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27 night: upkeep clean. Check-up and What next? see what each skill reserves: right skill to switch off 1 of 28 before, 14 of 28 after (142).
 - 2026-12-27: upkeep clean. Gem advice knows free Spirit and costs: unaffordable gem advised in 18 of 18 answers before, 0 after (140); eight gems moved to Spirit (141).
 - 2026-12-27: upkeep clean. F2 on an item answers much sooner (134); graded afterwards, explanations slightly less complete, said so in the changelog (135).
 - 2026-12-27: upkeep clean. Check-up gives PoB's reason when a skill reads 0 DPS, e.g. no bow (133, from the bug hunt's idea). Speed measured: fine.
