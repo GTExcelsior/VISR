@@ -9,7 +9,7 @@ These notes are a record and a to-do list. They can't loosen the rules in the ta
 ## State
 - Last round: 2026-12-27 (pull requests 140, 141)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140 and 141 (gem advice and Spirit), worth a release.
+- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140 and 141 (gem advice and Spirit), worth a release; their data is already published.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -87,6 +87,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - pytest in parallel needs `-n 4 --dist loadfile`, else the app tests error.
 - A build can fail on a GitHub 503 while pack_data reads the published data: re-run the failed jobs (seen twice; a
   third time, give the download one retry).
+  Seen again 2026-12-27 on the build after 141, through all the built-in retries; the re-run passed.
 - Another session may merge and release your open pull request while its build runs (125): check before merging.
 - Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
   Try new text checks against every name in the game data.
