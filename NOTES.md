@@ -6,6 +6,10 @@ The repository is public: nothing about the owner, their character, accounts or 
 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
+Owner's rule (2026-12-27): cause no real charges. Only free or already included things: standard GitHub build machines
+(`ubuntu-*`, `windows-*`; larger ones cost money even here), no paid services, no API billed by use. Anything that
+could cost money goes to the owner as a proposal first.
+
 ## State
 - Last round: 2026-12-27 (pull requests 140, 141)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
