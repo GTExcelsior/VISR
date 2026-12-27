@@ -31,7 +31,6 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
-- F3 on a Waystone goes to the gear crafting rules with no facts about Waystone crafting.
 - F2 on one Exalted or Divine Orb says "about 1 Exalted Orbs" (small wording).
 - F3 on a unique says "VISR doesn't know this item's mods"; "a unique's mods are fixed" would be clearer.
 
