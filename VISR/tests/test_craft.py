@@ -66,6 +66,20 @@ def test_several_orbs_draw_without_repeats():
     near(chance(Route(None, None, "Exalted Orb"), [], "Rare", [FIRE], budget=2).chance, p)
 
 
+def test_a_route_lists_no_orb_or_omen_that_no_try_can_use():
+    """A player buys what the steps name: not for an essence that already finishes the item, not an omen the
+    budget can't pay, not two mods at once with one slot open."""
+    ess = {"Essence of the Body": Mod("Prefix", "Life", 60, crafted=True)}
+    r = chance(Route(None, "Essence of the Body", "Exalted Orb", True, True), [Mod("Prefix", "Mana", 10)], "Magic",
+               [LIFE], essences=ess)
+    assert r.chance == 1 and r.steps == ["Essence of the Body"]
+    r = chance(Route(None, "Regal Orb", "Exalted Orb", True), [Mod("Prefix", "Mana", 10)], "Magic", [FIRE], budget=2)
+    assert r.steps == ["Regal Orb"]  # after it only a suffix helps, and that omen is 14 Ex
+    full = [Mod("Prefix", "Mana", 10), Mod("Suffix", "x"), Mod("Suffix", "y"), Mod("Suffix", "z")]
+    r = chance(Route(None, None, "Exalted Orb", pair=True), full, "Rare", [LIFE], limits=dict(LIMITS, Prefix=2))
+    assert r.steps == ["Exalted Orbs one at a time"]
+
+
 def test_essence_regal_and_magic_slots():
     ess = {"Essence of the Body": Mod("Prefix", "Life", 60, crafted=True)}
     start = [Mod("Prefix", "Mana", 10)]
@@ -305,6 +319,23 @@ def test_an_unlikely_suggestion_asks_for_less_but_a_picked_goal_stays():
     assert all(r.chance > 0 for r in plan.routes)               # a long shot is shown, not hidden
     kept = cp.make_plan(_dagger(), DATA, POB, FEED, 5, 0.0, mine, None, False)
     assert not kept.picked and kept.aims == mine                # the session's suggestion doesn't move either
+
+
+def test_no_life_is_suggested_with_chaos_inoculation():
+    """Path of Building shows 1 life then: the mod would do nothing for the character."""
+    item, _ = craft.read_item(_boots("Normal"), DATA)
+    wanted = [a.keys[0][1] for a in cp.suggest_aims(item, {"stats": {"Life": "1"}}, DATA)]
+    assert wanted == ["MovementVelocity", "FireResistance"]
+    assert "IncreasedLife" in [a.keys[0][1] for a in cp.suggest_aims(item, {"stats": {"Life": "2400"}}, DATA)]
+
+
+def test_a_corrupted_essence_is_never_a_step_on_a_magic_item():
+    """Essence of Hysteria and the like work on Rares only, like Perfect essences."""
+    item, _ = craft.read_item(_item("Rings", "Sapphire Ring", "Normal", 82), DATA)
+    assert "Essence of the Body" in item.essences
+    assert not {"Essence of Hysteria", "Essence of the Breach"} & set(item.essences)
+    facts = items.essence_lines("Sapphire Ring", DATA["items"]["bases"]["Sapphire Ring"], DATA["items"])
+    assert any(l.startswith("- Essence of Hysteria: Corrupted:") for l in facts)
 
 
 def _vitals(dps=100.0, ehp=1000.0, hit=500.0, speed=1.0, **hits):
