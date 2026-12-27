@@ -163,9 +163,10 @@ def examine(engine, pob: dict, area: dict | None = None, group: int | None = Non
     area = area or {}
     ask = {"penalty": area.get("expected_penalty"), "level": area.get("area_level")}
     raw = engine.checkup(pob, pob.get("swaps"), group=group, **ask)
+    off = [f"Path of Building counts no damage for {raw['skill']}: {raw['off']}"] if raw.get("off") else []  # even if another is shown
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
         raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: (not k.get("basic"), k["dps"]))["group"], **ask)
-    return Check(raw, causes_of_death(raw, pob), damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
+    return Check(raw, causes_of_death(raw, pob), off + damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
 # --------------------------------------------------------------------------- what helps

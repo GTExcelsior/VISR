@@ -136,6 +136,28 @@ def test_examine_a_real_character(character):
     assert adds["Rapid Attacks II"] > 0.05 and adds["Pierce II"] == pytest.approx(0)
 
 
+def test_a_skill_the_weapon_cant_use_says_why(engine, character, tmp_path):
+    bare = tmp_path / "bare.xml"
+    bare.write_text(CHARACTER.read_text(encoding="utf-8").replace('itemId="9" itemPbURL="" name="Weapon 1"', 'itemId="0" itemPbURL="" name="Weapon 1"'), encoding="utf-8")
+    c = cu.examine(engine, core.load_pob_build(bare), AREA)
+    assert c.raw["dps"] == 0
+    assert c.damage[0] == "Path of Building counts no damage for Lightning Arrow: Main Hand weapon is not usable with this skill"
+    assert not any("counts no damage for" in line for line in character[1].damage)
+
+
+def test_a_main_skill_left_out_is_named_though_another_is_shown():
+    got = [dict(raw(), off="This skill requires a Shield", skill="Shield Wall", dps=0, skills=[{"group": 2, "name": "Lightning Rod", "dps": 9.0}]),
+           dict(raw(), skill="Lightning Rod", skills=[])]
+
+    class Engine:
+        def checkup(self, *a, **k):
+            return got.pop(0)
+
+    c = cu.examine(Engine(), {})
+    assert c.raw["skill"] == "Lightning Rod"
+    assert c.damage[0] == "Path of Building counts no damage for Shield Wall: This skill requires a Shield"
+
+
 def test_the_check_up_leaves_the_build_as_it_was(engine, character):
     pob, c = character
     cu.find_fixes(engine, pob, gems.load_pob_data(), c, AREA)
