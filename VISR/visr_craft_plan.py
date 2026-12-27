@@ -132,7 +132,9 @@ def suggest_aims(item: Item, pob: dict | None, data: dict | None = None,
     stats, out = (pob or {}).get("stats") or {}, []
     if item.base["type"] == "Boots":
         out.append(("Prefix", "MovementVelocity"))
-    out = [(k,) for k in out + [("Prefix", "IncreasedLife")] if k in item.groups]
+    if core._int(stats.get("Life"), 0) != 1:  # Chaos Inoculation: life mods give nothing
+        out.append(("Prefix", "IncreasedLife"))
+    out = [(k,) for k in out if k in item.groups]
     short = tuple(("Suffix", g) for g, stat in ELEMENTS.items()
                   if core._int(stats.get(stat), 0) < RES_CAP and ("Suffix", g) in item.groups)
     return [Aim(k) for k in out + ([short] if short else [])]

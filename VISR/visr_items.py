@@ -481,12 +481,18 @@ def essence_key(name: str, base: dict) -> str:
 
 
 TIER_PREFIX_RE = re.compile(r"^(Lesser|Greater|Perfect) ")
-TIER_ORDER = {"Lesser": 0, "normal": 1, "Greater": 2, "Perfect": 3}
+TIER_ORDER = {"Lesser": 0, "normal": 1, "Greater": 2, "Perfect": 3, "Corrupted": 4}
 
 
 def _family(name: str) -> tuple[str, str]:
     m = TIER_PREFIX_RE.match(name)
     return (name[m.end():], m.group(1)) if m else (name, "normal")
+
+
+def corrupted_essence(e: dict) -> bool:
+    """Essence of Hysteria, Horror and the like: like a Perfect essence they work on Rares only, not on a Magic
+    item. PoB gives them tier level 1 and no Lesser or Greater form."""
+    return e.get("level") == 1 and not TIER_PREFIX_RE.match(e["name"])
 
 
 def essence_lines(name: str, base: dict, it: dict) -> list[str]:
@@ -497,6 +503,7 @@ def essence_lines(name: str, base: dict, it: dict) -> list[str]:
         s = e["slots"].get(key)
         if s:
             fam, tier = _family(e["name"])
+            tier = "Corrupted" if corrupted_essence(e) else tier
             side = f" ({s['type']})" if s.get("type") else ""
             fams.setdefault(fam, []).append((TIER_ORDER[tier], f"{tier}: {' / '.join(s['text'])}{side}"))
     return [f"- {fam}: " + "; ".join(p for _o, p in sorted(parts)) for fam, parts in fams.items()]

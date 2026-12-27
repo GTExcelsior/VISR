@@ -27,7 +27,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 | **CAN'T USE** | Level, attributes or weapon type don't fit yet |
 | **CRAFT BASE** | Not an upgrade as it is, but a good base with open slots that crafting could turn into one. Click **Plan the craft (F3)** under it. |
 
-**F2 on a Waystone** says whether to run it with your build: **RUN IT**, **RISKY** or **SKIP IT**, with the mods that hurt you (for example lower maximum resistances) and what it pays.
+**F2 or F3 on a Waystone** says whether to run it with your build: **RUN IT**, **RISKY** or **SKIP IT**, with the mods that hurt you (for example lower maximum resistances) and what it pays.
 
 ### What VISR gives Claude for each check
 - **The item** as the game copies it (advanced copy, with mod tiers).
@@ -126,7 +126,7 @@ With market prices on (**Use live market prices** in Setup), a panel above the a
 
 ![A crafting plan with goals, budget and routes](images/hud-craft.png)
 
-- **Aim for:** two or three mods VISR suggests, each with the lowest roll that counts. Click one to change its roll, swap it for another mod or remove it. **+ add a mod** lists everything the base can roll. On armour and jewellery VISR suggests life, the elemental resistances you're short of, and movement speed on boots. On weapons and quivers it suggests the mods that add most damage to your build in Path of Building, or, without Path of Building, your skills' damage type.
+- **Aim for:** two or three mods VISR suggests, each with the lowest roll that counts. Click one to change its roll, swap it for another mod or remove it. **+ add a mod** lists everything the base can roll. On armour and jewellery VISR suggests life (not with Chaos Inoculation), the elemental resistances you're short of, and movement speed on boots. On weapons and quivers it suggests the mods that add most damage to your build in Path of Building, or, without Path of Building, your skills' damage type.
 - **If it lands:** what the finished item would change for your character compared with the one you're wearing, worked out by Path of Building before you spend anything. It shows the two biggest gains and the biggest loss, or says the item would be no better. VISR counts the lowest rolls that meet your goals, so the real item is usually at least that good; for a goal like "fire or cold resistance" it counts the one that helps you less. Mods already on the item count too, unless the goals need their place. Damage, survival and movement speed count; Spirit, attributes and item rarity don't. Without a Path of Building save or its engine, the line isn't there. A weapon or armour below 20% quality counts as raised to 20%, and the line says so.
 - **Budget:** the most this item may cost, in Exalted Orbs. Click it to change it; VISR remembers it.
 - **Routes:** up to three ways to get there, each with its chance, average cost and worst case. A dearer route is only listed if it clearly raises the chance. Claude's pick is marked.

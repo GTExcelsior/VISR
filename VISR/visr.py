@@ -834,7 +834,7 @@ class App:
         if core.UNIDENTIFIED_RE.search(text):
             self.show_unidentified(text)
             return
-        if action == "craft":
+        if action == "craft" and not self._is_waystone(text):  # F3 too: run it or not; there are no crafting facts for maps
             if self._same_craft(text):
                 self.start_check(text, mode="craft_next" if self._steps_before(text) else "craft")
             else:
