@@ -8,7 +8,7 @@ Releases have a version number; builds between releases are named by commit. The
 - **Price trends:** with market prices on, F2 on currency and uniques also says how the price moved this week. Prices that are only rough, because few are for sale or they jump around, are marked.
 - **What your stack is worth:** F2 on a stack of currency shows the value of the whole stack.
 - **Fix: Runeforged and Runemastered uniques have their own price.** They were shown at the plain version's price, which can be many times too low.
-- **F2 on a Waystone says whether to run it:** RUN IT, RISKY or SKIP IT, with the mods that hurt your build. It was judged as gear before, with answers such as DOWNGRADE.
+- **F2 on a Waystone says whether to run it:** RUN IT, RISKY or SKIP IT, with the mods that hurt your build. It was judged as gear before, with answers such as DOWNGRADE. F3 does the same: it gave a gear crafting plan, often telling you to sell the map.
 - **Build notes for the quarterstaff Martial Artist** (Whirling Assault, Falling Thunder), so item checks and What next? know what this build wants from gear. It arrives as new game data, without an update of VISR.
 
 ## 1.9.0 (2026-12-26)
