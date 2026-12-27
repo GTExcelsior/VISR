@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Fix:** F3 on a unique said "VISR doesn't know this item's mods". It now says that a unique's mods are fixed.
+- **Fix:** a price of one orb read "1 Exalted Orbs".
+
 ## 1.10.0 (2026-12-26)
 - **Price trends:** with market prices on, F2 on currency and uniques also says how the price moved this week. Prices that are only rough, because few are for sale or they jump around, are marked.
 - **What your stack is worth:** F2 on a stack of currency shows the value of the whole stack.

@@ -16,7 +16,7 @@ import visr_checkup as checkup
 import visr_core as core
 import visr_craft as craft
 import visr_items as items
-from visr_craft import Item, Mod, Result, Want, missing
+from visr_craft import Item, Result, Want, missing
 
 log = logging.getLogger("visr")
 ELEMENTS = {"FireResistance": "FireResist", "ColdResistance": "ColdResist", "LightningResistance": "LightningResist"}

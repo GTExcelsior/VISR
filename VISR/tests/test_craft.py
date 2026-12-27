@@ -205,6 +205,8 @@ def test_says_why_there_are_no_numbers():
     assert section(BOOTS, None) == ""                          # market prices off: as before
     assert "nobody has measured the odds for jewels" in section(_item("Jewels", "Emerald", "Magic", 70, "IncreasedLife7"))
     assert "corrupted items can't be crafted" in section(BOOTS + "--------\nCorrupted\n")
+    unique = "Item Class: Boots\nRarity: Unique\nBones of Ullr\nLizardscale Boots\n--------\nItem Level: 82\n"
+    assert "a unique's mods are fixed" in section(unique)
     assert "prefixes have no measured odds" in section(_item("Wands", "Attuned Wand", "Normal", 82))
     done = _item("Boots", "Lizardscale Boots", "Rare", 82, "MovementVelocity5", "IncreasedLife8", "FireResist7")
     assert "The item has all of it now" in section(done) and "Route 1" not in section(done)

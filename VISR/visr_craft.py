@@ -10,7 +10,6 @@ Windows and Linux: no UI and no game access."""
 from __future__ import annotations
 
 import random
-import re
 from bisect import bisect
 from dataclasses import dataclass, field, replace
 from itertools import accumulate
@@ -351,10 +350,12 @@ def read_item(item_text: str, data: dict | None) -> tuple[Item | None, str]:
     it, aff = items.items_data(data), core.affix_summary(item_text)
     h = core.parse_item_header(item_text)
     name = items.find_base(h, it) if it else None
+    if aff and aff["final"]:
+        return None, f"{aff['final'].lower()} items can't be crafted"
+    if h["rarity"] == "Unique":
+        return None, "a unique's mods are fixed"
     if not name or not aff or h["rarity"] not in ("Normal", "Magic", "Rare"):
         return None, "VISR doesn't know this item's mods"
-    if aff["final"]:
-        return None, f"{aff['final'].lower()} items can't be crafted"
     base = items.resolve_base(name, item_text, it)
     if base["type"] == "Jewel" or base["type"] in items.MAGIC_ONLY:
         return None, f"nobody has measured the odds for {base['type'].lower()}s"

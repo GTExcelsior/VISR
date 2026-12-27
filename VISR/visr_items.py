@@ -17,7 +17,6 @@ import visr_core as core
 
 HEADER_RE = re.compile(r'^\{\s*((?:[A-Za-z]+\s+)*?)(Prefix|Suffix) Modifier\s*"([^"]*)"(.*)\}\s*$')
 NUM_RE = re.compile(r"[+-]?\d+(?:\.\d+)?")
-RANGE_RE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 
 # Essence keys for shields come from the base's tags; other bases use their type.
 SHIELD_ESSENCE_KEYS = (("buckler", "Buckler"), ("targe", "Targe"), ("crest", "CrestShield"), ("str_shield", "TowerShield"))
