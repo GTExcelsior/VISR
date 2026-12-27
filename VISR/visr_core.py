@@ -1583,6 +1583,8 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
         return None
     prices = feed.get("prices") or {}
     keys = [h["name"], h["base"], OLD_NAMES.get(h["name"], "")]
+    if h["rarity"] == "Unique" and any(k.startswith(h["name"] + " (") for k in prices):
+        keys = [f"{h['name']} ({h['base']})"]  # each base has its own price: never quote another one's
     lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
     if h["name"].startswith("Uncut ") and "(Level" not in h["name"] and lm:
         keys.insert(0, f"{h['name']} (Level {lm.group(1)})")  # poe.ninja lists uncut gems by level
@@ -1594,8 +1596,12 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
             rate = (feed.get("rates") or {}).get("exalted")
             if unit != "exalted" and rate:
                 alt = value * float(rate)  # same price in Exalted Orbs
+            stack = re.search(r"^Stack Size:\s*([\d.,\s]+)/", item_text, re.M)
+            change = prices[key].get("t")
             return {"name": key, "value": value, "unit": UNIT_NAMES.get(unit) or _one_line(unit, 20), "exalted": alt,
-                    "league": _one_line(feed.get("league", "")), "updated": feed.get("updated", 0)}
+                    "league": _one_line(feed.get("league", "")), "updated": feed.get("updated", 0),
+                    "stack": _int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1,
+                    "change": change if isinstance(change, (int, float)) else None, "rough": bool(prices[key].get("r"))}
     return None
 
 
@@ -1611,19 +1617,42 @@ UNIDENTIFIED_RE = re.compile(r"^Unidentified(?: \(Tier \d+\))?\s*$", re.M)  # dr
 
 def price_text(price: dict, feed: dict | None) -> str:
     age = f", {price_age_text(feed)}" if price["updated"] else ""
-    value, unit, exalted = price["value"], price["unit"], price.get("exalted")
+    return f"{price['name']}: {_amount(price)} ({price['league']}{age})"
+
+
+def _amount(price: dict, count: int = 1) -> str:
+    value, unit, exalted = price["value"] * count, price["unit"], price.get("exalted")
+    exalted = exalted * count if exalted is not None else None
     if value < 1 and exalted is not None:  # most things are a small part of a Divine: say it in Exalted
         value, unit, exalted = exalted, UNIT_NAMES["exalted"], None
     amount = _ex_text(value) if value < 1 else _fmt_num(str(value))
     also = f" (~{_fmt_num(str(exalted))} Exalted Orbs)" if exalted else ""
-    return f"{price['name']}: about {amount} {unit}{also} ({price['league']}{age})"
+    return f"about {amount} {unit}{also}"
+
+
+def price_notes(price: dict) -> list[str]:
+    """What else to know about a price: the whole stack, this week's trend, and whether it's only rough."""
+    out = []
+    if price.get("stack", 1) > 1:
+        out.append(f"Your stack of {price['stack']}: {_amount(price, price['stack'])}")
+    if price["name"] == "Exalted Orb" and price.get("exalted") and price["value"]:
+        out.append(f"1 Divine Orb is worth about {_fmt_num(str(price['exalted'] / price['value']))} Exalted Orbs")
+    change = price.get("change")
+    if price.get("rough"):
+        out.append("A rough price: few are for sale, or it jumps around a lot")
+    elif change is not None:
+        against = "Chaos" if price["name"] == "Divine Orb" else "Divine"
+        moved = (f"now {1 + change / 100:.1f} times last week's price" if change >= 200
+                 else f"{'up' if change > 0 else 'down'} {abs(change):.0f}% this week" if abs(change) >= 5 else "steady this week")
+        out.append(f"Trend: {moved}, counted in {against} Orbs")
+    return out
 
 
 def price_section(price: dict | None, item_text: str, feed: dict | None) -> list[str]:
     h = parse_item_header(item_text)
     if price:
         return ["## Market value (poe.ninja via the VISR price feed)",
-                "- " + price_text(price, feed)] + price_age_warning(feed)
+                *("- " + t for t in [price_text(price, feed), *price_notes(price)])] + price_age_warning(feed)
     if feed and h["rarity"] == "Unique":
         return ["## Market value", f"- No poe.ninja price found for {h['name']} (rare or low volume)."]
     return []

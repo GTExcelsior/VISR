@@ -301,6 +301,25 @@ def test_prices(tmp_path):
         assert core.price_text(small, div) == "X: " + said
     bare = {"name": "X", "value": 0.4, "unit": "Divine Orbs", "exalted": None, "league": "L", "updated": 0}
     assert core.price_text(bare, div) == "X: about 0.4 Divine Orbs (L)"
+    # a whole stack, and this week's trend
+    def notes(name, **price):
+        text = f"Item Class: Stackable Currency\nRarity: Currency\n{name}\n--------\nStack Size: {price.pop('stack', '1')}/5,000\n"
+        return core.price_notes(core.lookup_price(dict(div, prices={name: price}), text))
+    assert notes("Fracturing Orb", v=2.58, t=76, stack="4") == [
+        "Your stack of 4: about 10.3 Divine Orbs (~1238 Exalted Orbs)", "Trend: up 76% this week, counted in Divine Orbs"]
+    assert notes("Regal Orb", v=0.002, t=-31, stack="1,200")[0] == "Your stack of 1200: about 2.4 Divine Orbs (~288 Exalted Orbs)"
+    assert notes("Regal Orb", v=0.002, t=-31) == ["Trend: down 31% this week, counted in Divine Orbs"]
+    assert notes("Divine Orb", v=1, t=12) == ["Trend: up 12% this week, counted in Chaos Orbs"]
+    assert notes("Exalted Orb", v=1 / 120, t=-3) == ["1 Divine Orb is worth about 120 Exalted Orbs", "Trend: steady this week, counted in Divine Orbs"]
+    assert notes("Primate Idol", v=2, t=250) == ["Trend: now 3.5 times last week's price, counted in Divine Orbs"]
+    assert notes("Regal Shard", v=2, r=1) == ["A rough price: few are for sale, or it jumps around a lot"]
+    assert notes("Regal Shard", v=2) == notes("Regal Shard", v=2, t="soon") == []  # your own feed, or an older one
+    # each base of a unique has its own price
+    feed["prices"] = {"Mjölner": {"v": 0.16}, "Mjölner (Torment Club)": {"v": 0.16}, "Mjölner (Runemastered Torment Club)": {"v": 3}}
+    club = "Item Class: One Hand Maces\nRarity: Unique\nMjölner\n{}\n--------\n"
+    assert core.lookup_price(feed, club.format("Runemastered Torment Club"))["value"] == 3
+    assert core.lookup_price(feed, club.format("Torment Club"))["value"] == 0.16
+    assert core.lookup_price(feed, club.format("Runeforged Torment Club")) is None  # none for sale: not the plain one's price
     missing = core.price_section(None, UNIQUE.replace("Valako's Roar", "Nobody's Charm"), loaded)
     assert "No poe.ninja price" in missing[1]
     assert not core.price_feed_stale(dict(core.DEFAULT_CONFIG))  # no URL -> never stale

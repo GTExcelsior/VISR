@@ -1,8 +1,11 @@
 """VISR price feed builder (runs in GitHub Actions, never on the player's PC).
 
 poe.ninja asks desktop apps to go through their own backend, so this script is that
-backend: once an hour it fetches PoE2 economy data, compacts it to {name: value} and
-writes prices.json, which the workflow publishes for VISR to read.
+backend: once an hour it fetches PoE2 economy data, compacts it to {name: price} and
+writes prices.json, which the workflow publishes for VISR to read. A price holds v (value),
+c (category), n (listings, uniques only), and one of
+    t       how much it changed this week, in percent, counted in Divine Orbs (a Divine itself: in Chaos Orbs)
+    r: 1    a rough price: hardly traded, or it jumps around too much for a trend
 
 Usage: python fetch_prices.py out.json [league-name-or-id]
        python fetch_prices.py --due <published prices.json address> <minutes>
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import statistics
 import sys
 import time
 import urllib.parse
@@ -24,6 +28,10 @@ EXCHANGE_TYPES = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupport
                   "Verisium", "Forgemarks"]
 UNIQUE_TYPES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks",
                 "UniqueCharms", "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"]
+# Below these, prices jump about twice as much from day to day as others do (measured 2026-12-27).
+FEW_TRADED, FEW_TRADED_VALUE = 50, 20  # traded less than this many times, for less than this many Divines
+FEW_LISTED = 20
+JUMPY = 0.3  # a usual day changes the price by this share: a week's change says nothing
 
 
 def get(path: str, **params) -> object:
@@ -51,6 +59,24 @@ def item_names(core: dict) -> dict[str, str]:
         if isinstance(it, dict) and it.get("id") is not None:
             out[str(it["id"])] = str(it.get("name") or it["id"])
     return out
+
+
+def short(value: float) -> float:
+    """Four digits that count: a stack of a cheap orb must not be off by a rounding error."""
+    return float(f"{value:.4g}")
+
+
+def trend(line: dict, few: bool, unit: str | None) -> dict:
+    """The feed's t or r for one of poe.ninja's lines ({} when there's nothing to tell)."""
+    spark = line.get("sparkline") or line.get("sparkLine") or {}
+    days, change = spark.get("data") or [], spark.get("totalChange")
+    index = [100 + d for d in days if d is not None]  # each day's price, 100 at the start of the week
+    jumps = [abs(b / a - 1) for a, b in zip(index, index[1:]) if a > 0]
+    if few or jumps and statistics.median(jumps) >= JUMPY:
+        return {"r": 1}
+    if unit != "divine" or change is None or len(days) < 7 or None in days:
+        return {}
+    return {"t": round(change)}
 
 
 def due(url: str, minutes: float) -> bool:
@@ -101,7 +127,9 @@ def main() -> int:
         for line in data.get("lines") or []:
             name = names.get(str(line.get("id")), str(line.get("id")))
             if line.get("primaryValue") is not None:
-                prices[name] = {"v": round(float(line["primaryValue"]), 4), "c": t}
+                value, volume = float(line["primaryValue"]), line.get("volumePrimaryValue")
+                few = volume is not None and volume < min(FEW_TRADED * value, FEW_TRADED_VALUE)
+                prices[name] = {"v": short(value), "c": t, **trend(line, few, core.get("primary"))}
         time.sleep(1)
     for t in UNIQUE_TYPES:
         try:
@@ -109,16 +137,24 @@ def main() -> int:
         except Exception as exc:
             print(f"skip {t}: {exc}")
             continue
-        for line in data.get("lines") or []:
-            if line.get("corrupted") or line.get("primaryValue") is None or not line.get("name"):
-                continue
-            key = line["name"]
+        lines = [ln for ln in data.get("lines") or []
+                 if not ln.get("corrupted") and ln.get("primaryValue") is not None and ln.get("name")]
+        bases: dict[str, set] = {}
+        for line in lines:
+            bases.setdefault(line["name"], set()).add(line.get("baseType"))
+        for line in lines:
+            key, base = line["name"], line.get("baseType") or ""
             if line.get("variant"):
                 key = f"{key} ({line['variant']})"
-            prev = prices.get(key)
-            if prev is None or line.get("listingCount", 0) > prev.get("n", 0):
-                prices[key] = {"v": round(float(line["primaryValue"]), 4), "c": t,
-                               "n": int(line.get("listingCount") or 0)}
+            listed = int(line.get("listingCount") or 0)
+            price = {"v": short(float(line["primaryValue"])), "c": t, "n": listed,
+                     **trend(line, listed < FEW_LISTED, (data.get("core") or {}).get("primary"))}
+            # A Runeforged or Runemastered version can cost many times the plain one: each base has its own
+            # price, and the bare name (all that VISR up to 1.9.0 reads) keeps the one with the most listings.
+            if len(bases[line["name"]]) > 1 or base.startswith(("Runeforged ", "Runemastered ")):
+                prices[f"{line['name']} ({base})"] = price
+            if key not in prices or listed > prices[key].get("n", 0):
+                prices[key] = price
         time.sleep(1)
     feed = {"source": "poe.ninja", "league": league.get("name", lid), "league_id": lid,
             "unit": unit or "exalted", "rates": rates, "updated": int(time.time()), "prices": prices}

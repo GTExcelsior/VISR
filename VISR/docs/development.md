@@ -161,7 +161,7 @@ VISR's own repository, `GTExcelsior/VISR`, is public. To do the same with a priv
 7. Turn on release immutability, then tag `visr-v1.0.0` to publish the first release (see [Builds and releases](#builds-and-releases)).
 
 ## Price feed
-The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) reads poe.ninja about once an hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to the `visr-data` branch, which holds one commit and is overwritten each time. VISR downloads it from there (`SHARED_PRICES_URL`) when **Use live market prices** is on, and never calls poe.ninja itself.
+The **VISR price feed** workflow (`.github/workflows/visr-prices.yml`) reads poe.ninja about once an hour (`tools/fetch_prices.py`) and publishes a compact `prices.json` to the `visr-data` branch, which holds one commit and is overwritten each time. VISR downloads it from there (`SHARED_PRICES_URL`) when **Use live market prices** is on, and never calls poe.ninja itself. The top of `fetch_prices.py` lists what a price holds, such as its trend this week.
 
 GitHub starts only a few of the scheduled runs, often 4 to 8 hours apart. So each run on `main` also starts the next one: its `next` job waits in the environment `price-timer` and then starts the workflow again. Waiting uses no machine. The schedule only gets this going again if it ever stops, and poe.ninja is asked only when the published prices are at least 45 minutes old.
 
