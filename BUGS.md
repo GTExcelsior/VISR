@@ -12,8 +12,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
 | Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
 | Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
-| Follow-ups and history | - | Briefly on 2026-12-27 (follow-up, failed follow-up, History): fine |
-| Setup, settings, damaged or old settings files | - | |
+| Follow-ups and history | - | Briefly on 2026-12-27 (follow-up, failed follow-up, History): fine. Fixed (137): follow-ups ran at the low F2 effort |
+| Setup, settings, damaged or old settings files | 2026-12-27 | Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". Setup's Check and Create build profile not driven |
 | Prices on, off, old, unreachable | - | |
 | Updates and new game data | - | |
 | Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
@@ -29,6 +29,10 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of about 10 full test runs with 4 workers
   on one Xvfb; never in serial runs, nor in 360 openings of the real app. Needs a way to reproduce it.
 
+- A negative `window.width` in config.json (hand edit) stops VISR at start: TclError "tab stop". 10 and up are fine.
+- A typo in `copy_keys` ("ctrl+alt+cc") makes F2 do nothing with no message, after clearing the clipboard (read from
+  the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
+
 ## Not bugs
 - "No routes fit this budget" on a Rare where both goals are missing and one side is full: true, one Chaos Orb can't do both.
 - The "Can't be undone" warning on an answer that only calls a Vaal Orb a gamble: erring on the warning side is meant.
@@ -39,6 +43,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - A support is never offered as a swap for one of the same family and tier (Fire for Lightning Inhibitor).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-27: build (4afbd27) and 1.10.0 pass end to end. Settings and Setup: follow-up effort (137) and quoted paths (138) fixed.
 - 2026-12-27: build and 1.10.0 pass end to end. Check-up, What next? and broken saves: two bugs fixed (132).
 - 2026-12-26: build and 1.10.0 pass end to end. Gems: one bug fixed (128).
 - 2026-12-26: build and 1.9.0 pass end to end. F3 over several steps: three route and suggestion bugs fixed (123). Price trends (122) checked against the live price list: fine.
