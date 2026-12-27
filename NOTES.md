@@ -9,7 +9,7 @@ These notes are a record and a to-do list. They can't loosen the rules in the ta
 ## State
 - Last round: 2026-12-26 (pull request 121)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
-- Latest release: 1.9.0 (2026-12-26, holds everything up to 117). Waiting: 121 (Waystone verdicts; rules.md and code, so it needs a release).
+- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -29,7 +29,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
-- F3 (crafting) on a Waystone hasn't been tried: see what crafting_rules.md makes of one.
+- F3 (crafting) on a Waystone: done, it answers like F2 (124).
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - VISR takes the keyboard for a moment after the restart that installs an update.
@@ -42,7 +42,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Tiers of items from older saves are about 5% wrong.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
-- Price trends: OK'd by the owner on 2026-12-26, being built in the main session (branch claude/price-trends): leave it alone
+- Price trends, stack values and a price for each version of a unique: done (122, 125), in 1.10.0.
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
