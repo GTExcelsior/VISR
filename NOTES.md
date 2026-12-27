@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-27 (pull request 131)
+- Last round: 2026-12-27 (pull request 133)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129 (two gem advice fixes: worth a release). 131 is game data: already out.
+- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129, 132, 133 (gem advice, unopenable save, 0 DPS fixes: worth a release). 131 is game data: already out.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -17,7 +17,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-26 | Base lookup for Magic/Normal items 50 ms -> 3, crafting routes 15-25% faster (116). Routes still take 0.4-1.2 s, all simulation: more needs a different method. Start-up, memory, download fine on 12-25 |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nothing worth changing: import 72 ms, gem sections 2-17 ms, exe 13.6 MB, Linux 17.8 MB. L5 support gem prompt is 19k characters since 128/129, needed (Claude names only what's listed). Routes still 0.4-1.2 s, all simulation |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
@@ -31,7 +31,6 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
-- VISR takes the keyboard for a moment after the restart that installs an update.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
   renderer/src/parser/Parser.ts and data/en/client_strings.js (raw.githubusercontent.com) list what a copy can hold;
   it also knows "Unmodifiable" (no PoE2 sample seen; VISR's FINAL_RE doesn't have it).
@@ -50,6 +49,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - A shorter crafting_rules.md: saved about 8% of the input and flipped 2 of 4 test verdicts (2026-12-23)
 - Keeping big pages off the taskbar: VISR already hides while another program is in front (2026-12-24)
 - Out of scope: price checking, loot filters, campaign guides, stash tracking, an SSF mode, an "I have" list
+- Keyboard going to VISR after an update's restart: the player just clicked Update, and checking it needs Windows (2026-12-27)
 - Code signing: skipped for now
 - Self-hosted GitHub runners while the repository is public
 
@@ -100,6 +100,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27: upkeep clean. Check-up gives PoB's reason when a skill reads 0 DPS, e.g. no bow (133, from the bug hunt's idea). Speed measured: fine.
 - 2026-12-27: upkeep clean. Build notes for the Gas Arrow Infiltrator (131): a strong rare bow went from UPGRADE 4 of 5 to DOWNGRADE 5 of 5.
 - 2026-12-26: upkeep clean. Gem advice offers same-family, same-tier supports, Fire for Lightning Mastery (129, from the bug hunt's idea); privacy doc (130).
 - 2026-12-26: upkeep clean. Little left to find in code and rules; F3 on a unique and "1 Exalted Orbs" reworded (127), both from the bug hunt's ideas list.
