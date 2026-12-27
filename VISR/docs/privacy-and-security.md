@@ -4,7 +4,7 @@ VISR is a local app with no servers, accounts or telemetry. This page lists exac
 
 ## What is sent to Claude
 
-Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude account. So does each follow-up, **Compare with your build guide**, **Ask Claude which first** and **Ask Claude about this plan**. Opening the check-up sends nothing: it's measured on your PC. A request contains what it needs of this:
+Each F2/F3 press runs the Claude Code CLI once, signed in with **your** Claude account. So does each follow-up, **Compare with your build guide**, **Ask Claude which first** and **Ask Claude about this plan**. Some things send nothing: F2 or F3 on currency and most other things you can't wear, or on an unidentified item, is answered on your PC, and so is opening the check-up. A request contains what it needs of this:
 
 | Sent | Where it comes from |
 |---|---|
