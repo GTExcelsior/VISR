@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-27 (pull requests 134, 135)
+- Last round: 2026-12-27 (pull requests 140, 141)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: nothing.
+- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140 and 141 (gem advice and Spirit), worth a release.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -21,7 +21,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-26 | Rules read through: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140); heralds and banners listed under Skill gems (141). Grading answers finds missing facts: check F3, Check-up and What next? inputs the same way. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-27 | Added Gas Arrow Infiltrator (131). Still without notes, no usable source yet: Gloomswarm Ritualist (guide is on mobalytics; only poebuilds.cc build pages), Flame Breath Gemling, Invoker, Amazon (Lightning Spear) |
@@ -29,8 +29,6 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
-- Gem advice: `check_effort`-style low effort plus a "decide at once" sentence took 9 s to 6 s with the same picks, not
-  graded for errors yet. Ship only if grading (below) comes out even.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
@@ -40,6 +38,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - F2 on Incubators (and any class not in core.NOT_GEAR) goes to Claude as gear; add one only with its exact class
   name seen in a PoE2 item copy (none found for Incubators).
 - Tiers of items from older saves are about 5% wrong.
+
+- When a grader or a tester says an answer "can't tell X", see whether PoB's save or data has X (that found 140).
 
 ## Proposals for the owner (major new features only; build small ones yourself)
 - None open
@@ -57,6 +57,11 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Keyboard going to VISR after an update's restart: the player just clicked Update, and checking it needs Windows (2026-12-27)
 - Code signing: skipped for now
 - Self-hosted GitHub runners while the repository is public
+
+- Gem advice at low effort: with a "decide at once" sentence, today's answers preferred 22 to 8; low effort alone, 37 to 19
+  over two samples (control 19 to 10), saving only about 1 s of 8.4 (2026-12-27)
+- CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC for VISR's claude runs: first words came no sooner, only the process
+  exited sooner, and measured in a cloud session only (2026-12-27)
 
 ## What works (how to run a round well)
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
@@ -113,6 +118,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27: upkeep clean. Gem advice knows free Spirit and costs: unaffordable gem advised in 18 of 18 answers before, 0 after (140); eight gems moved to Spirit (141).
 - 2026-12-27: upkeep clean. F2 on an item answers much sooner (134); graded afterwards, explanations slightly less complete, said so in the changelog (135).
 - 2026-12-27: upkeep clean. Check-up gives PoB's reason when a skill reads 0 DPS, e.g. no bow (133, from the bug hunt's idea). Speed measured: fine.
 - 2026-12-27: upkeep clean. Build notes for the Gas Arrow Infiltrator (131): a strong rare bow went from UPGRADE 4 of 5 to DOWNGRADE 5 of 5.
