@@ -7,7 +7,7 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull request 121)
+- Last round: 2026-12-26 (pull requests 124, 125)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round
 - Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
@@ -29,7 +29,6 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
-- F3 (crafting) on a Waystone: done, it answers like F2 (124).
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - VISR takes the keyboard for a moment after the restart that installs an update.
@@ -42,7 +41,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Tiers of items from older saves are about 5% wrong.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
-- Price trends, stack values and a price for each version of a unique: done (122, 125), in 1.10.0.
+- None open
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
@@ -78,6 +77,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - pytest in parallel needs `-n 4 --dist loadfile`, else the app tests error.
 - A build can fail on a GitHub 503 while pack_data reads the published data: re-run the failed jobs (seen twice; a
   third time, give the download one retry).
+- Another session may merge and release your open pull request while its build runs (125): check before merging.
 - Right after a release or a big merge from another session, read its diff: brand-new code is where bugs are (101).
   Try new text checks against every name in the game data.
 - A screenshot script must feed pages the way the app does (release notes go through clean_notes), or it
@@ -98,6 +98,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-26: upkeep clean. F3 on a Waystone gave a gear crafting plan, often SELL: now run-or-not like F2 (124). A Runeforged unique nobody lists no longer gets the plain one's price (125). Both in 1.10.0.
 - 2026-12-26: upkeep clean. F2 on a Waystone says RUN IT, RISKY or SKIP IT instead of a gear verdict (121).
 - 2026-12-26: upkeep clean. Build notes for the quarterstaff Martial Artist (119).
 - 2026-12-26: upkeep clean. A Magic Crown Mace with the "Heavy" prefix is no longer read as the Heavy Crown (117).
