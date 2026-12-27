@@ -27,7 +27,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 | **CAN'T USE** | Level, attributes or weapon type don't fit yet |
 | **CRAFT BASE** | Not an upgrade as it is, but a good base with open slots that crafting could turn into one. Click **Plan the craft (F3)** under it. |
 
-**F2 on a Waystone** says whether to run it with your build: **RUN IT**, **RISKY** or **SKIP IT**, with the mods that hurt you (for example lower maximum resistances) and what it pays.
+**F2 or F3 on a Waystone** says whether to run it with your build: **RUN IT**, **RISKY** or **SKIP IT**, with the mods that hurt you (for example lower maximum resistances) and what it pays.
 
 ### What VISR gives Claude for each check
 - **The item** as the game copies it (advanced copy, with mod tiers).
