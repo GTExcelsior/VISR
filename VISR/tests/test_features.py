@@ -1032,3 +1032,13 @@ def test_values_newer_than_pobs(monkeypatch):
     assert mods["SpellDamage6"]["text"] == ["(50-60)% increased Spell Damage"] and "(8-12)" in mods["Life1"]["text"][0]
     assert bases["Runeforged Exquisite Vest"]["armour"] == {"Evasion": 340.0, "Ward": 142.0}
     assert bpd.go_ahead(mods, bases) == 0 and bpd.go_ahead({}, {}) == 0
+
+
+def test_a_support_can_be_traded_for_another_of_its_family_and_tier():
+    """Fire Mastery on a skill hid Lightning Mastery: only a higher tier counted as a replacement."""
+    data = {"gems": {n: {"support": True, "family": "Mastery", "tier": t, "colour": "int", "desc": "", "req": [],
+                         "excl": [], "add": []}
+                     for n, t in (("Low Mastery", 4), ("Fire Mastery", 5), ("Lightning Mastery", 5))}}
+    view = {"supports": [{"name": "Fire Mastery"}], "types": set(), "minion_types": set()}
+    got = {c["name"]: c["replaces"] for c in gems.cuttable_supports(view, data, 5)}
+    assert got == {"Lightning Mastery": "Fire Mastery"}
