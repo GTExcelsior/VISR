@@ -1955,6 +1955,10 @@ class App:
                 link.append(("Undo the items marked in VISR", self.clear_swaps))
             self.set_body(body + "\n\n> After gear changes: in PoB, Import Items & Skills, then save.", link)
             return
+        if pob:
+            self.open_page("Equipped gear (Path of Building)", core.pob_summary(pob))
+            self.set_body("- Nothing is equipped in your PoB save.\n> In PoB, Import Items & Skills, then save.")
+            return
         self.open_page("Equipped gear", "No Path of Building 2 save found")
         self.set_body("- VISR reads your equipped gear from your latest PoB2 save.\n"
                       "> In PoB2: Import/Export Build > import your character, then Ctrl+S.")

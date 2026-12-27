@@ -4,6 +4,8 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Build notes for the Gas Arrow Infiltrator**, so item checks and What next? know that The Flame of Hope is the build and what it asks of the rest of the gear. Versions from 1.5.0 on get them as new game data too.
+- **Fix: a save Path of Building can't open showed another build's numbers.** After VISR had measured one build, a save from a newer PoB2 (or a damaged one) got that build's figures on item checks and the Check-up, as if they were its own. An unknown passive tree also stopped PoB's numbers for every save until a restart. VISR now says it couldn't open the save.
+- **Fix:** **Gear** said no Path of Building save was found when your save had nothing equipped.
 - **Fix:** gem advice on an Uncut Support Gem left out supports you could cut. Only one support of a family was offered for all your skills together, so it could miss Lightning Mastery next to Fire Mastery, or Multishot for a bow skill. Each skill now gets every choice that fits it.
 - **Fix:** gem advice and **Better supports** never offered to trade a support for another of the same family and tier, such as Lightning Mastery for Fire Mastery, or one Inhibitor for another.
 - **Fix:** F3 on a unique said "VISR doesn't know this item's mods". It now says that a unique's mods are fixed.

@@ -209,7 +209,7 @@ class PobEngine:
         xml = Path(pob["path"]).read_text(encoding="utf-8")
         info = self._call(self._load, xml, timeout=timeout)
         if not info or not info.get("ok"):
-            raise RuntimeError("PoB couldn't calculate this build")
+            raise RuntimeError("PoB couldn't open this save: update it, then save the build again")
         self.swap_stats = None
         if swaps:
             res = self._call(self._equip, json.dumps([{"slot": s["slot_id"], "item": s["item"]} for s in swaps]),

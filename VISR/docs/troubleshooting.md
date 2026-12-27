@@ -76,6 +76,8 @@ Open **Setup** and look at row 3:
 
 When PoB updates itself, VISR notices and restarts its engine automatically.
 
+**"PoB couldn't open this save"** (on the Check-up, for example): the save is from a newer Path of Building 2 than the one in row 3, or it's damaged. Update that PoB2 (or choose the newer one in Setup), then save the build again.
+
 ## PoB2 opens a blank build named "Download information not found"
 This is the patched PoB2 after an early version of `Use-Patched-PoB2.ps1`: the shortcut still passes the old install's `Launch.lua`, and PoB2 takes it for a build link it can't load. Close PoB2 and run the current script again (see [pob2-patch](https://github.com/GTExcelsior/VISR/blob/main/VISR/pob2-patch/README.md)); it removes the leftover argument. Then open your build once and close PoB2 with it open, so it's the one that reopens.
 

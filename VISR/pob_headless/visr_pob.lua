@@ -116,9 +116,18 @@ function visr_equip(swapsJson)
 	return { equipped = done, failed = failed, stats = stats }
 end
 
+-- PoB gives up on a save it can't open (a newer passive tree or format, a damaged file) but keeps the last
+-- build's numbers, and its message box can stop the next save from loading: clear it, and say it failed.
 function visr_load(xmlText)
 	VISR_SETUP = nil
+	local main = __mainObject__.main
+	while main.popups[1] do main:ClosePopup() end
+	__mainObject__.promptMsg = nil
 	loadBuildFromXML(xmlText, "VISR")
+	if main.mode ~= "BUILD" or build.targetVersion ~= liveTargetVersion or __mainObject__.promptMsg then
+		build.treeTab = nil -- half loaded, it stops the next save from loading
+		return { ok = false }
+	end
 	local out = build.calcsTab.mainOutput or {}
 	local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
 	return { ok = build.calcsTab.mainOutput ~= nil, level = build.characterLevel,
