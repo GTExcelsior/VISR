@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix:** gem advice on an Uncut Support Gem left out supports you could cut. Only one support of a family was offered for all your skills together, so it could miss Lightning Mastery next to Fire Mastery, or Multishot for a bow skill. Each skill now gets every choice that fits it.
+- **Fix:** gem advice and **Better supports** never offered to trade a support for another of the same family and tier, such as Lightning Mastery for Fire Mastery, or one Inhibitor for another.
 - **Fix:** F3 on a unique said "VISR doesn't know this item's mods". It now says that a unique's mods are fixed.
 - **Fix:** a price of one orb read "1 Exalted Orbs".
 

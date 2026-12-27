@@ -176,9 +176,8 @@ def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
         if name in have or not support_fits(g, view["types"], view["minion_types"]):
             continue
         replaces = next((taken[f] for f in sorted(families(g)) if f in taken), None)
-        if replaces:
-            if gems.get(replaces, {}).get("tier", 0) >= g["tier"]:
-                continue  # same family, not better
+        if replaces and g["tier"] < gems.get(replaces, {}).get("tier", 0):
+            continue  # a step down; the same tier is another choice (Fire for Lightning Mastery)
         out.append({"name": name, "tier": g["tier"], "colour": g.get("colour", ""), "replaces": replaces,
                     "desc": g.get("desc", "")})
     out.sort(key=lambda c: (-c["tier"], c["name"]))
