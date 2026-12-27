@@ -18,7 +18,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Area | Last looked at | Result |
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-26 | Base lookup for Magic/Normal items 50 ms -> 3, crafting routes 15-25% faster (116). Routes still take 0.4-1.2 s, all simulation: more needs a different method. Start-up, memory, download fine on 12-25 |
-| Bugs: use the app under Xvfb like a player, odd items, broken input, old settings files | 2026-12-25 | Game copy variants: "You cannot use this item" hid the whole item (112), unidentified items got a made-up verdict (113). "Unidentified (Tier N)" and Exceptional bases when crafting (114). Hand-edited history.json still breaks History (left). 12-26: Magic names built from every base and affix: "Heavy Crown Mace" read as a helmet (117) |
+| Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-25 | No duplicated blocks (pylint); longest function 132 lines (Setup's window): nothing worth a change |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-25 | Rules fine. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
@@ -42,7 +42,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Tiers of items from older saves are about 5% wrong.
 
 ## Proposals for the owner (major new features only; build small ones yourself)
-- Price trends
+- Price trends: OK'd by the owner on 2026-12-26, being built in the main session (branch claude/price-trends): leave it alone
 
 ## Tried and dropped (don't propose again)
 - Text highlighted when dragging off a link, and links below the fold on long answers ("more below" says so): not worth code (2026-12-24)
