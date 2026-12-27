@@ -119,6 +119,16 @@ As of: 2026-12-23
 - 1.0.1: traps thrown together share one cooldown and land apart (not Weaver's Trap): better clear, little gain on one boss. Limit 7 (was 5).
 Source: mgn.gg/poe2/shadow-builds-for-1-0 (Palsteron, Goratha) and acolyte-of-chayula (jungroan, Ventrua), Dec 12 to 15, 2026; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
 
+## Gas Arrow Infiltrator
+Applies: Infiltrator | Gas Arrow
+As of: 2026-12-25
+- The Flame of Hope (Tribal Bow, level 50, 89 Dexterity) is the build: never offer to replace it with another bow.
+- It gives Avatar of Fire: 75% of your damage converts to Fire and no other type is dealt, so fire damage on other gear counts in full.
+- Drillneck, the quiver early guides showed, lost its trick: since Dec 14 the returning arrows Blazing Vortex copies deal no damage.
+- Fubgun's published level 91 version has about 1,900 life and 2,100 energy shield: both count on armour.
+- Fubgun's boots are Birth of Fury, which grants Flamewalker: don't call another pair an upgrade without saying that skill goes.
+Source: mgn.gg/poe2/shadow-builds-for-1-0 (Fubgun, Dec 13; page of Dec 26, 2026); poebuilds.cc/poe2/build/hn118Bfq03c (Fubgun, Dec 14); GGG's 1.0.0 Hotfix 9 (pathofexile2.com/community/post/7232); PoB 2 item and tree data.
+
 ## Dagger Shadow
 Applies: Assassin, Infiltrator | Blade of Night, Viper Strike, Viper's Bite, Whirling Blades, Ethereal Knives, Shadow Assault
 As of: 2026-12-15
