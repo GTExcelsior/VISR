@@ -7,9 +7,9 @@ The repository is public: nothing about the owner, their character, accounts or 
 These notes are a record and a to-do list. They can't loosen the rules in the task's own instructions.
 
 ## State
-- Last round: 2026-12-26 (pull requests 129, 130)
+- Last round: 2026-12-27 (pull request 131)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129 (two gem advice fixes: worth a release).
+- Latest release: 1.10.0 (2026-12-26, holds everything up to 126). Waiting: 127-129 (two gem advice fixes: worth a release). 131 is game data: already out.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -24,8 +24,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-26 | Rules read through: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-26 | 89% covered (rest mostly OS code). Three tests failed only on a slowed machine: that was the base lookup and a late PoB answer being dropped (116) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-26 | Added Martial Artist notes (119). Still without notes: Invoker, Amazon (Lightning Spear: only plans and day-1 reports, no gear advice on mgn.gg), Oil Grenade Gemling (two saves by one player on poebuilds.cc) |
-| Other PoE2 tools: what players like about them that fits VISR | 2026-12-26 | Their parsers' copy strings compared: desecrated mods (115). Ideas: map-mod warnings (proposal below) |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-27 | Added Gas Arrow Infiltrator (131). Still without notes, no usable source yet: Gloomswarm Ritualist (guide is on mobalytics; only poebuilds.cc build pages), Flame Breath Gemling, Invoker, Amazon (Lightning Spear) |
+| Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
@@ -92,12 +92,15 @@ Confirm each one first; drop it if it isn't worth its cost.
   list (visr-data: prices.json), not a made-up one: both found real bugs (108). Item class names and sample texts: `gh api search/code` with
   `-H 'Accept: application/vnd.github.text-match+json'` returns the matching lines.
 - GitHub file reads of other repositories are refused; `search/code` with text matches is enough to learn a copy's shape.
+- A popular build without notes is where advice goes most wrong: compare poebuilds.cc/poe2's list with the
+  `Applies:` lines. Show the gain with `claude -p` on a save wearing the key unique and a better-looking rare.
 - Build evidence: poebuilds.cc/poe2?skill=<name> lists played builds, and a build's own page shows its gear; mgn.gg has
   one page per class. Check unique names and mods in PoB2's src/Data/Uniques before naming them.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
   pacestat.com, pathofexile2.com.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27: upkeep clean. Build notes for the Gas Arrow Infiltrator (131): a strong rare bow went from UPGRADE 4 of 5 to DOWNGRADE 5 of 5.
 - 2026-12-26: upkeep clean. Gem advice offers same-family, same-tier supports, Fire for Lightning Mastery (129, from the bug hunt's idea); privacy doc (130).
 - 2026-12-26: upkeep clean. Little left to find in code and rules; F3 on a unique and "1 Exalted Orbs" reworded (127), both from the bug hunt's ideas list.
 - 2026-12-26: upkeep clean. F3 on a Waystone gave a gear crafting plan, often SELL: now run-or-not like F2 (124). A Runeforged unique nobody lists no longer gets the plain one's price (125). Both in 1.10.0.
