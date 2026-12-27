@@ -281,7 +281,6 @@ def build_label() -> str:
 
 
 UPDATE_NAME = "VISR-new.exe"
-BACKUP_NAME = "VISR-previous.exe"
 
 
 def update_names(exe_path: Path) -> tuple[Path, Path]:
@@ -1628,6 +1627,8 @@ def _amount(price: dict, count: int = 1) -> str:
     if value < 1 and exalted is not None:  # most things are a small part of a Divine: say it in Exalted
         value, unit, exalted = exalted, UNIT_NAMES["exalted"], None
     amount = _ex_text(value) if value < 1 else _fmt_num(str(value))
+    if amount == "1":
+        unit = unit.removesuffix("s")
     also = f" (~{_fmt_num(str(exalted))} Exalted Orbs)" if exalted else ""
     return f"about {amount} {unit}{also}"
 

@@ -53,8 +53,6 @@ from visr_platform import (  # noqa: E402
     win_release_focus, win_show_at, win_take_focus)
 import visr_platform as plat  # noqa: E402
 
-IS_WIN = sys.platform == "win32"
-
 # ----------------------------------------------------------------------------- look & feel
 BORDER_OUT = "#2a2116"
 BORDER_IN = "#9c7f52"
