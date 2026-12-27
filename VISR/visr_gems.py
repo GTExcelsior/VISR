@@ -70,7 +70,7 @@ def gem_item(text: str, data: dict | None) -> dict | None:
     g = gems.get(name)
     if "support" in cls or (g and g.get("support")):
         kind = "support"
-    elif g and g.get("type") == "Buff":
+    elif g and is_spirit_gem(g):
         kind = "spirit"
     else:
         kind = "skill"
@@ -166,6 +166,13 @@ def spirit_cost(g: dict, level: int = 1) -> int:
 def _spirit(g: dict, level: int = 1) -> str:
     cost = spirit_cost(g, level)
     return f", {cost} Spirit" if cost else ""
+
+
+def is_spirit_gem(g: dict) -> bool:
+    """Whether an Uncut Spirit Gem makes it, not an Uncut Skill Gem. PoB types heralds, banners and the like by
+    what they do (Herald of Ash is an "Attack"), so reserving Spirit counts too; minions are skill gems."""
+    return g.get("type") == "Buff" or (g.get("type") != "Minion" and "Persistent" in g.get("types", ())
+                                       and spirit_cost(g) > 0)
 
 
 def families(g: dict) -> set[str]:
@@ -388,7 +395,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines += ["", f"## Uncut Skill Gem level {lvl}",
                   f"- It makes a new skill gem of tier {lvl} or lower at level {lvl}, or raises an existing "
                   f"skill gem below level {lvl} to level {lvl}. A level-{lvl} gem needs character level {req}."]
-        lvlable = [v for v in views if v["info"].get("type") not in ("Buff", "") and v["level"] < lvl
+        lvlable = [v for v in views if v["info"].get("type") and not is_spirit_gem(v["info"]) and v["level"] < lvl
                    and v["info"].get("tier", 0) >= 1 and not v.get("from_notes")]
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
@@ -396,7 +403,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         weapons = sorted({"Staff": "Quarterstaff", "Caster Staff": "Staff"}.get(t, t)
                          for t in have - _PAIRS - ({"Shield"} if have & SHIELD_KINDS else set()))
         owned = {v["name"] for v in views if not v.get("granted")}
-        new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") not in ("Buff", "")
+        new = sorted((n for n, g in gems.items() if not g.get("support") and g.get("type") and not is_spirit_gem(g)
                       and 1 <= g.get("tier", 0) <= lvl and n not in owned and not g.get("lineage")
                       and usable_with(g.get("weapons"), have)),
                      key=lambda n: (not gems[n].get("weapons"), -gems[n]["tier"], n))
@@ -408,14 +415,14 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         lines += ["", f"## Uncut Spirit Gem level {lvl}",
                   f"- It makes a persistent buff gem of tier {lvl} or lower, or raises one below level {lvl} "
                   f"to level {lvl} (needs character level {req})."]
-        own = [v for v in views if v["info"].get("type") == "Buff"]
+        own = [v for v in views if is_spirit_gem(v["info"])]
         for v in own:
             if v.get("from_notes"):
                 v["level"] = "unknown"
         lines.append("- Your persistent skills: " + (", ".join(
             f"{v['name']} (level {v['level']}, tier {v['info'].get('tier', '?')})" for v in own) or "none") + ".")
         have = weapon_types(pob, data)
-        new = sorted((n for n, g in gems.items() if g.get("type") == "Buff" and 1 <= g.get("tier", 0) <= lvl
+        new = sorted((n for n, g in gems.items() if not g.get("support") and is_spirit_gem(g) and 1 <= g.get("tier", 0) <= lvl
                       and n not in {v['name'] for v in own} and usable_with(g.get("weapons"), have)),
                      key=lambda n: (-gems[n]["tier"], n))
         if new:

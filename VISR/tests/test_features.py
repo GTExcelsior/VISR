@@ -288,6 +288,18 @@ def test_gem_sections_say_what_fits_in_the_free_spirit():
     assert gems.spirit_cost({"spirit": [60, 44]}, 2) == 44 and gems.spirit_cost({"spirit": [60, 44]}, 9) == 44
 
 
+def test_heralds_and_banners_come_from_spirit_gems():
+    """PoB types them by what they do, but the game cuts them from an Uncut Spirit Gem."""
+    names = ("Herald of Ash", "War Banner", "Convalescence", "Seething Metal", "Trail of Caltrops", "Herald of Ice")
+    assert all(gems.is_spirit_gem(DATA["gems"][n]) for n in names)
+    assert not any(gems.is_spirit_gem(DATA["gems"][n]) for n in ("Skeletal Sniper", "Wolf Pack", "Dagger Stab"))
+    mace = dict(POB, slots=[("Weapon 1", "Rarity: RARE\nX\nZalatl Greatclub\n")])
+    skill, spirit = ("\n".join(gems.gem_sections(gems.gem_item(item, DATA), mace, DATA, 35))
+                     for item in (UNCUT_SKILL, UNCUT_SPIRIT_NAMED))
+    assert "Herald of Ash (" in spirit and "War Banner (" in spirit
+    assert "Herald of Ash (" not in skill and "War Banner (" not in skill
+
+
 def test_gem_mode_wiring():
     args = core.build_args("claude", dict(core.DEFAULT_CONFIG), "gem")
     assert str(core.GEM_RULES_PATH) in args and core.GEM_RULES_PATH.exists()
