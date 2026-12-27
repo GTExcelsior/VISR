@@ -406,6 +406,14 @@ def test_normal_check_and_views(app):
     app.root.update()
 
 
+def test_gear_of_a_save_with_nothing_equipped(app, monkeypatch):
+    """It said no Path of Building save was found."""
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    monkeypatch.setattr(visr.App, "_load_pob", lambda self: dict(pob, slots=[]))
+    app.show_gear()
+    assert "Nothing is equipped" in body(app) and "No Path of Building" not in app.base_lbl.cget("text")
+
+
 def test_a_waystone_is_judged_without_path_of_building(app, monkeypatch):
     def no_calc(*_a):
         raise AssertionError("Path of Building can't read a Waystone")
