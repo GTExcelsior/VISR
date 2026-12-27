@@ -76,7 +76,7 @@ Replaces Ring 1 (Grim Band) and ...             one-line summary
 - **Better supports for all your skills** looks at up to five of your damage skills, the basic attack included. For each one it shows the best other support, its damage gain, the game's own text for it (so you see a catch like "causing that area to be smaller") and which support it would replace. Only tiers you already use and colours you have room for are tried. It starts when you click it and takes about 2 seconds per skill.
 - **After a death**, the game's Death Recap shows which damage killed you. Click that type next to **Just died?** and VISR looks for fixes against that hit only. Click it again to go back to all fixes. VISR can't see the recap itself, and it never opens anything during a fight.
 - **Where you die:** your own deaths of the last 7 days per area, from the game's log (as far back as its last 2 MB). Party members' deaths don't count. Needs the game in English.
-- **Ask Claude which first** sends the measurements with your build notes to Claude, which picks an order and says how to do each step.
+- **Ask Claude which first** sends the measurements with your build notes to Claude, which picks an order and says how to do each step. It also sees what each skill reserves, so it can say which to switch off when you're short of Spirit.
 - **Compare with your build guide** asks Claude about the gaps between your character and your guide: see [What next?](#what-next).
 
 Good to know:

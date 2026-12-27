@@ -447,6 +447,19 @@ def test_steps_that_cant_be_undone_are_marked():
         assert "Can't be undone" in core.warn_permanent(hidden, []), hidden
 
 
+def test_skills_say_what_they_reserve():
+    def gem(name, support=False, level="18"):
+        return {"name": name, "level": level, "quality": 0, "support": support}
+    pob = {"skills": [{"gems": [gem("Trinity")]}, {"gems": [gem("Wind Dancer"), gem("Clarity I", True, "1")]},
+                      {"gems": [gem("Lightning Arrow")]}]}
+    data = {"gems": {"Trinity": {"spirit": 100}, "Wind Dancer": {"spirit": [20, 30]}, "Clarity I": {"spirit": 10}}}
+    assert core.skills_section(pob, data)[2:] == [
+        "- Trinity (lvl 18, reserves 100 Spirit): no supports",
+        "- Wind Dancer (lvl 18, reserves 30 Spirit, more with its supports): Clarity I (lvl 1, reserves 10 Spirit)",
+        "- Lightning Arrow (lvl 18): no supports"]
+    assert core.skills_section(pob)[2] == "- Trinity (lvl 18): no supports"
+
+
 def test_skill_gem_slots():
     """Nine skill gems fit; skills from the weapon, the tree or gear take no slot."""
     def group(name, source=""):

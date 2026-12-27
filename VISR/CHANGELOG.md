@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix: gem advice suggested gems you had no Spirit for.** It saw only your total Spirit, not how much was still free, and not what a gem reserves. Both now go with the question, so with too little free it says so: level a gem you have, make room by switching something off, or save the uncut gem. Item checks and What next? see the free Spirit too.
+- **Fix:** the Check-up and What next? didn't know what each skill reserves, so when you were short of Spirit they could suggest switching off one that doesn't free enough. They now see the figures.
 - **Fix:** gem advice offered **Herald of Ash**, the **banners**, **Convalescence**, **Seething Metal**, **Trail of Caltrops** and **Spirits of Solerai** for an Uncut Skill Gem. They're cut from an Uncut Spirit Gem, and are now offered and levelled there.
 
 ## 1.11.0 (2026-12-27)

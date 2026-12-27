@@ -285,7 +285,7 @@ def test_gem_sections_say_what_fits_in_the_free_spirit():
                                                     res_penalty=-60, ascendancy="", mtime=0, **{"class": "Witch"})))
     assert "Spirit: 60 (none free: 20 more is reserved than the character has)" in stats
     assert core.free_spirit({"Spirit": "60"}) == ""                  # an older save without the figure
-    assert gems.spirit_cost({"spirit": [60, 44]}, 2) == 44 and gems.spirit_cost({"spirit": [60, 44]}, 9) == 44
+    assert core.spirit_cost({"spirit": [60, 44]}, 2) == 44 and core.spirit_cost({"spirit": [60, 44]}, 9) == 44
 
 
 def test_heralds_and_banners_come_from_spirit_gems():
