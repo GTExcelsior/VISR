@@ -297,7 +297,8 @@ function visr_checkup(argJson)
 		local s = e and e.player.mainSkill
 		return s and s.activeEffect and s.activeEffect.grantedEffect and s.activeEffect.grantedEffect.name or nil
 	end
-	local res = { vitals = vitals(out), stats = {}, skill = name_of(env), group = build.mainSocketGroup, skills = {}, supports = {} }
+	local res = { vitals = vitals(out), stats = {}, skill = name_of(env), group = build.mainSocketGroup, skills = {}, supports = {},
+		off = env.player.mainSkill and env.player.mainSkill.disableReason }
 	for _, k in ipairs(CHECK_STATS) do
 		local v = out[k]
 		if type(v) == "number" and v == v and v < math.huge and v > -math.huge then res.stats[k] = v end
