@@ -11,16 +11,20 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | F2 on every kind of item | 2026-12-26 | The improvement loop's finds: 108, 111-115, 117, 121 |
 | F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
 | Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
-| Check-up and What next? | - | |
-| Follow-ups and history | - | |
+| Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
+| Follow-ups and history | - | Briefly on 2026-12-27 (follow-up, failed follow-up, History): fine |
 | Setup, settings, damaged or old settings files | - | |
 | Prices on, off, old, unreachable | - | |
 | Updates and new game data | - | |
-| Path of Building saves: classes, broken, none | - | |
+| Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
 | Screen sizes, moving, hiding, hotkeys, tray | - | |
 | No network; Claude missing, slow or failing | - | |
 
 ## Open bugs
+- A damaged newest .xml in the builds folder hides the good ones: VISR says it needs your character (visr.log names
+  the file). PoB writes it in one go, so it's unlikely.
+- Linux CI once warned "main thread is not in main loop" (a tkinter Variable freed off the main thread,
+  test_setup_asks_before_closing_stops_the_profile). Seen on the 132 branch build and locally; harmless so far.
 - A hand-edited history.json still breaks History (found by the improvement loop, left as unlikely).
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of about 10 full test runs with 4 workers
   on one Xvfb; never in serial runs, nor in 360 openings of the real app. Needs a way to reproduce it.
@@ -31,8 +35,10 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
+- Check-up: a skill the worn weapon can't use reads "0 DPS" with no reason.
 - A support is never offered as a swap for one of the same family and tier (Fire for Lightning Inhibitor).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-27: build and 1.10.0 pass end to end. Check-up, What next? and broken saves: two bugs fixed (132).
 - 2026-12-26: build and 1.10.0 pass end to end. Gems: one bug fixed (128).
 - 2026-12-26: build and 1.9.0 pass end to end. F3 over several steps: three route and suggestion bugs fixed (123). Price trends (122) checked against the live price list: fine.
