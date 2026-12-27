@@ -164,7 +164,7 @@ Press **F2** on a gem:
 | **Uncut skill / spirit gem** | Which of your gems it can level, and the character level that gem level needs; new skills or persistent buffs it can make for your weapon. |
 | **Support gem** | Which of your skills it fits and what it would replace. |
 
-You always get your support capacity per colour (one support per 5 Str/Dex/Int) and your Spirit.
+You always get your support capacity per colour (one support per 5 Str/Dex/Int), and your Spirit with how much of it is still free. Gems that reserve Spirit are listed with what they reserve, so the advice doesn't suggest one you have no room for (minion gems reserve per minion and are listed without a figure).
 
 The verdict is **CUT … ON …**, **LEVEL …**, **SOCKET ON …**, **SAVE IT** or **SELL**. Gem tiers come from the game data, not from the I/II/III in their names, because those don't match.
 

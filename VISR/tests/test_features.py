@@ -273,6 +273,21 @@ def test_gem_sections_other_kinds():
     assert gems.gem_level_req(10) == 36 and gems.gem_level_req(20) == 90 and gems.gem_level_req(0) == 0
 
 
+def test_gem_sections_say_what_fits_in_the_free_spirit():
+    pob = dict(POB, stats=dict(POB["stats"], Spirit="60", SpiritUnreserved="10"))
+    spirit = "\n".join(gems.gem_sections(gems.gem_item(UNCUT_SPIRIT_NAMED, DATA), pob, DATA, 35))
+    assert "Spirit (PoB): 60 (10 free, the rest is reserved)." in spirit
+    assert "Combat Frenzy (T8, Persistent, 30 Spirit)" in spirit
+    assert "Blasphemy (T8, Persistent, AoE, Aura, Meta)" in spirit   # no figure in the game data: none is made up
+    sup = "\n".join(gems.gem_sections(gems.gem_item(UNCUT_SUPPORT, DATA), pob, DATA, 35))
+    assert ", 20 Spirit]:" in sup                                    # Deadly Herald, Vitality I and the like
+    stats = "\n".join(core.pob_stats_section(dict(pob, name="x", level="35", stats=dict(pob["stats"], SpiritUnreserved="-20"),
+                                                    res_penalty=-60, ascendancy="", mtime=0, **{"class": "Witch"})))
+    assert "Spirit: 60 (none free: 20 more is reserved than the character has)" in stats
+    assert core.free_spirit({"Spirit": "60"}) == ""                  # an older save without the figure
+    assert gems.spirit_cost({"spirit": [60, 44]}, 2) == 44 and gems.spirit_cost({"spirit": [60, 44]}, 9) == 44
+
+
 def test_gem_mode_wiring():
     args = core.build_args("claude", dict(core.DEFAULT_CONFIG), "gem")
     assert str(core.GEM_RULES_PATH) in args and core.GEM_RULES_PATH.exists()
@@ -718,6 +733,18 @@ def test_build_pob_data_same_names(tmp_path):
     zap = bpd.parse_gems(tmp_path / "Gems.lua", skills)["Zap"]
     assert zap["types"] == ["Spell"] and zap["tier"] == 3
     assert zap["by_skill"] == {"UniqueZapPlayer": {"types": ["Triggered"], "tier": 0, "tags": "Trigger, Cold"}}
+
+    reserving = ('skills["AuraPlayer"] = {\n\tname = "Aura",\n\tskillTypes = { [SkillType.Persistent] = true, },\n'
+                 '\tlevels = {\n\t\t[1] = { levelRequirement = 0, spiritReservationFlat = 30, },\n'
+                 '\t\t[2] = { levelRequirement = 3, spiritReservationFlat = 30, },\n\t},\n}\n')
+    (tmp_path / "act_int.lua").write_text(
+        reserving + reserving.replace("Aura", "Pack").replace("Persistent]", "MultipleReservation]"), encoding="utf-8")
+    two = ('\t["Metadata/Items/Gems/%s"] = {\n\t\tname = "%s",\n\t\tgrantedEffectId = "%sPlayer",\n'
+           '\t\tgemType = "Buff",\n\t\tTier = 4,\n\t},\n')
+    (tmp_path / "Gems.lua").write_text(
+        "return {\n" + two % ("A", "Aura", "Aura") + two % ("P", "Pack", "Pack") + "}\n", encoding="utf-8")
+    costs = bpd.parse_gems(tmp_path / "Gems.lua", bpd.parse_skills(tmp_path))
+    assert costs["Aura"]["spirit"] == 30 and "spirit" not in costs["Pack"]   # minions reserve per minion
 
     base = 'itemBases["Metadata/Items/%s"] = {\n\tname = "Boots",\n\ttype = "Boots",\n%s\treq = { level = %d, },\n}\n'
     (tmp_path / "bases").mkdir()

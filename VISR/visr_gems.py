@@ -157,6 +157,17 @@ def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
     return out
 
 
+def spirit_cost(g: dict, level: int = 1) -> int:
+    """Spirit this gem reserves at that gem level; 0 where the game data gives no figure."""
+    cost = g.get("spirit") or 0
+    return cost[min(max(level, 1), len(cost)) - 1] if isinstance(cost, list) else cost
+
+
+def _spirit(g: dict, level: int = 1) -> str:
+    cost = spirit_cost(g, level)
+    return f", {cost} Spirit" if cost else ""
+
+
 def families(g: dict) -> set[str]:
     """Two supports that share one of these can't go on the same skill. A few have two: "Seal, Increased Area of Effect"."""
     return set(filter(None, (g.get("family") or "").split(", ")))
@@ -179,7 +190,7 @@ def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
         if replaces and g["tier"] < gems.get(replaces, {}).get("tier", 0):
             continue  # a step down; the same tier is another choice (Fire for Lightning Mastery)
         out.append({"name": name, "tier": g["tier"], "colour": g.get("colour", ""), "replaces": replaces,
-                    "desc": g.get("desc", "")})
+                    "desc": g.get("desc", ""), "spirit": spirit_cost(g)})
     out.sort(key=lambda c: (-c["tier"], c["name"]))
     return out
 
@@ -219,7 +230,7 @@ def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
     under: dict[str, list[str]] = {}
     for c in cands:
         under.setdefault(", ".join(c["skills"]), []).append(
-            f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}]: {what_it_does(c['desc'])}")
+            f"- {c['name']} [{_col(c['colour'])}, T{c['tier']}{_spirit(c)}]: {what_it_does(c['desc'])}")
     return [line for skills, lines in under.items() for line in (f"For {skills}:", *lines)]
 
 
@@ -234,7 +245,7 @@ def _skill_line(v: dict, gems: dict) -> str:
                      f"tier {gems.get(s['name'], {}).get('tier', '?')})" for s in v["supports"]) or "none"
     kind = info.get("type") or "?"
     off = "" if v["enabled"] else " [disabled in PoB]"
-    return (f"- {v['name']} (gem level {v['level']}, {kind}, {tier}){off}: {len(v['supports'])} supports: "
+    return (f"- {v['name']} (gem level {v['level']}, {kind}, {tier}{_spirit(info, v['level'])}){off}: {len(v['supports'])} supports: "
             f"{sups}")
 
 
@@ -345,7 +356,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                          f"{COLOUR_NAMES[c]} {v['used']}/{v['cap']} ({v['attr']} {COLOUR_NAMES[c]})"
                          for c, v in cap.items()) + ".")
     if pob and pob.get("stats", {}).get("Spirit"):
-        lines.append(f"- Spirit (PoB): {core._fmt_num(pob['stats']['Spirit'])}.")
+        lines.append(f"- Spirit (PoB): {core._fmt_num(pob['stats']['Spirit'])}{core.free_spirit(pob['stats'])}.")
     lines.append("- Support sockets per skill aren't in the PoB save: a skill gem starts with 2, and each "
                  "Jeweller's Orb adds one. Say \"if it has a free socket\" when unsure.")
     slots = core.skill_gem_line(pob)
@@ -391,12 +402,12 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                      key=lambda n: (not gems[n].get("weapons"), -gems[n]["tier"], n))
         if new:
             lines.append(f"- New skills it can make that your weapons can use ({', '.join(weapons) or 'any'}): "
-                         + ", ".join(f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new) + ".")
+                         + ", ".join(f"{n} (T{gems[n]['tier']}, {gems[n]['tags']}{_spirit(gems[n], lvl)})" for n in new) + ".")
     elif kind == "uncut_spirit":
         req = gem_level_req(lvl)
         lines += ["", f"## Uncut Spirit Gem level {lvl}",
                   f"- It makes a persistent buff gem of tier {lvl} or lower, or raises one below level {lvl} "
-                  f"to level {lvl} (needs character level {req}). Higher levels can reserve more Spirit."]
+                  f"to level {lvl} (needs character level {req})."]
         own = [v for v in views if v["info"].get("type") == "Buff"]
         for v in own:
             if v.get("from_notes"):
@@ -409,12 +420,12 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                      key=lambda n: (-gems[n]["tier"], n))
         if new:
             lines.append("- Persistent skills it can make: " + ", ".join(
-                f"{n} (T{gems[n]['tier']}, {gems[n]['tags']})" for n in new) + ".")
+                f"{n} (T{gems[n]['tier']}, {gems[n]['tags']}{_spirit(gems[n], lvl)})" for n in new) + ".")
     elif kind == "support":
         g = gem.get("data") or {}
         lines += ["", f"## This support: {gem['name']}"]
         if g:
-            lines.append(f"- {_col(g.get('colour', ''))}, tier {g.get('tier')}, family {g.get('family') or '-'}: "
+            lines.append(f"- {_col(g.get('colour', ''))}, tier {g.get('tier')}{_spirit(g)}, family {g.get('family') or '-'}: "
                          f"{g.get('desc', '')}")
             on = [v for v in views if gem["name"] in {s["name"] for s in v["supports"]}]
             fits = []
@@ -433,7 +444,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         g = gem.get("data") or {}
         lines += ["", f"## This gem: {gem['name']}"]
         if g:
-            lines.append(f"- {g.get('type')}, tier {g.get('tier')}, {g.get('tags')}"
+            lines.append(f"- {g.get('type')}, tier {g.get('tier')}, {g.get('tags')}{_spirit(g, lvl)}"
                          + (f", needs {g['weapons']}" if g.get("weapons") else "") + ".")
     return lines
 
