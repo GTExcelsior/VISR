@@ -98,6 +98,9 @@ runCallback("OnFrame")
 if __mainObject__.promptMsg then
 	error("Path of Building failed to start: " .. tostring(__mainObject__.promptMsg))
 end
+-- Run from its source code, PoB saves a build when another one opens. VISR only reads, and saving one that
+-- opened only halfway fails: no save would load after it.
+__mainObject__.main.disableDevAutoSave = true
 build = __mainObject__.main.modes["BUILD"]
 collectgarbage("setpause", 150)   -- loaded: a little more room, so checks stay as fast
 

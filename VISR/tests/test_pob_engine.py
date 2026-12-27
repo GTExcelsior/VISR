@@ -255,6 +255,19 @@ def test_a_save_pob_cant_open_is_refused(engine):
     engine.loaded_key = None
 
 
+def test_a_damaged_save_is_left_behind_when_pob_runs_from_source(engine):
+    """PoB's developer mode saves the build it leaves. With one that opened only halfway that failed, and every
+    good save after it was refused until a restart."""
+    good = BUILD.read_text(encoding="utf-8")
+    was = engine._call(lambda: engine.lua.execute("local was = launch.devMode; launch.devMode = true; return tostring(was)"))
+    try:
+        for xml, opens in ((good, True), (good[:len(good) // 2], False), (good, True)):
+            assert engine._call(engine._load, xml, timeout=30)["ok"] is opens
+    finally:
+        engine._call(lambda: engine.lua.execute(f"launch.devMode = {was}; return ''"))
+        engine.loaded_key = None
+
+
 def test_engine_unreadable_item(engine):
     pob = {"path": str(BUILD), "mtime": BUILD.stat().st_mtime}
     assert "error" in engine.compare(pob, "Rarity: Rare\nNothing\nMade Up Base\n", timeout=30)
