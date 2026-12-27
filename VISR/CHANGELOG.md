@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix: gem advice suggested gems you had no Spirit for.** It saw only your total Spirit, not how much was still free, and not what a gem reserves. Both now go with the question, so with too little free it says so: level a gem you have, make room by switching something off, or save the uncut gem. Item checks and What next? see the free Spirit too.
+- **Fix:** gem advice offered **Herald of Ash**, the **banners**, **Convalescence**, **Seething Metal**, **Trail of Caltrops** and **Spirits of Solerai** for an Uncut Skill Gem. They're cut from an Uncut Spirit Gem, and are now offered and levelled there.
 
 ## 1.11.0 (2026-12-27)
 - **Faster item checks:** F2 on an item answers about a third sooner, some clear downgrades in half the time. The facts and Path of Building numbers are already worked out, so Claude thinks less before it answers. In our tests the verdicts held up, but the lines under them now and then leave out a detail. Set `check_effort` to `"medium"` in config.json to get the longer thinking back. Follow-up questions, crafting and gem advice think as long as before.
