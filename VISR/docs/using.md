@@ -160,7 +160,7 @@ Press **F2** on a gem:
 
 | Gem | What VISR works out |
 |---|---|
-| **Uncut support gem** | Every support of that tier or lower that fits each of your skills by the game's skill-type rules and isn't on that skill yet. The same support can go on several skills. Same-family upgrades (e.g. Magnified Area I → II) are flagged. |
+| **Uncut support gem** | Every support of that tier or lower that fits each of your skills by the game's skill-type rules and isn't on that skill yet (for each skill, only the best tier of each family). The same support can go on several skills. Same-family upgrades (e.g. Magnified Area I → II) are flagged. |
 | **Uncut skill / spirit gem** | Which of your gems it can level, and the character level that gem level needs; new skills or persistent buffs it can make for your weapon. |
 | **Support gem** | Which of your skills it fits and what it would replace. |
 
