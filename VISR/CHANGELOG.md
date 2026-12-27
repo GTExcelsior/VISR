@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Faster item checks:** F2 on an item answers about a third sooner, and a clear downgrade in half the time or less, with the same verdicts in our tests. The facts and Path of Building numbers are already worked out, so Claude is told not to work them out again and thinks less first. `check_effort` in config.json gives it more time again.
 - **Fix:** the Check-up showed a skill as **0 DPS** without saying why when what you wear can't use it, such as a bow skill with no bow. It now gives Path of Building's reason, and says so too when your main skill is the one left out and another is shown.
 - **Build notes for the Gas Arrow Infiltrator**, so item checks and What next? know that The Flame of Hope is the build and what it asks of the rest of the gear. Versions from 1.5.0 on get them as new game data too.
 - **Fix: a save Path of Building can't open showed another build's numbers.** After VISR had measured one build, a save from a newer PoB2 (or a damaged one) got that build's figures on item checks and the Check-up, as if they were its own. An unknown passive tree also stopped PoB's numbers for every save until a restart. VISR now says it couldn't open the save.
