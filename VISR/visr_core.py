@@ -1929,7 +1929,15 @@ def save_changes(old: dict | None, new: dict | None) -> list[str]:
             "and these steps are done: don't advise them again)"] + lines
 
 
-def skills_section(pob: dict | None) -> list[str]:
+def spirit_cost(g: dict, level: int = 1) -> int:
+    """Spirit this gem reserves at that gem level; 0 where the game data gives no figure."""
+    cost = g.get("spirit") or 0
+    return cost[min(max(level, 1), len(cost)) - 1] if isinstance(cost, list) else cost
+
+
+def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
+    """The skills in the save. data: the game data, to say what each gem reserves."""
+    facts = (data or {}).get("gems") or {}
     groups = (pob or {}).get("skills") or []
     if not groups:
         return []
@@ -1940,7 +1948,10 @@ def skills_section(pob: dict | None) -> list[str]:
         sups = [x for x in gems if x["support"]]
         def name(x):
             q = f" q{x['quality']}" if x.get("quality") else ""
-            return f"{x['name']} (lvl {x['level']}{q})"
+            cost = spirit_cost(facts.get(x["name"], {}), _int(x["level"], 1))
+            # A skill's supports raise what it reserves, and the save doesn't say by how much.
+            more = ", more with its supports" if sups and not x["support"] else ""
+            return f"{x['name']} (lvl {x['level']}{q}" + (f", reserves {cost} Spirit{more})" if cost else ")")
         where = f" [{g['slot']}]" if g.get("slot") else ""
         lines.append(f"- {', '.join(name(a) for a in actives)}{where}"
                      + (": " + ", ".join(name(s) for s in sups) if sups else ": no supports")

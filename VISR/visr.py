@@ -1021,7 +1021,7 @@ class App:
             except Exception as exc:  # noqa: BLE001 - the plan still works without PoB's numbers
                 log.warning("PoB gear report failed: %s", exc)
         extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
-        for sec in (core.skills_section(pob), tree_mod.tree_section(pob, data),
+        for sec in (core.skills_section(pob, data), tree_mod.tree_section(pob, data),
                     items.gear_report_section(pob, data, contrib, lvl, (area or {}).get("area_level")),
                     items.bound_section(pob, data), engine_mod.unset_section(report),
                     swaps_mod.prompt_section((pob or {}).get("swaps") or []),
@@ -1209,10 +1209,10 @@ class App:
             return
 
         def prompt() -> str:
-            pob, area = c["pob"], c["area"]
+            pob, area, data = c["pob"], c["area"], gems.load_pob_data()
             self.current["pob"] = pob
-            extra = core.area_section(area, pob) + core.sync_section(area, pob, (gems.load_pob_data() or {}).get("quests"))
-            for sec in (checkup_mod.prompt_section(c["check"]), core.skills_section(pob), swaps_mod.prompt_section(pob.get("swaps") or []),
+            extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
+            for sec in (checkup_mod.prompt_section(c["check"]), core.skills_section(pob, data), swaps_mod.prompt_section(pob.get("swaps") or []),
                         builds.build_section(pob), core.playbook_section()):
                 if sec:
                     extra += [""] + sec

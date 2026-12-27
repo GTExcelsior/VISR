@@ -157,14 +157,8 @@ def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
     return out
 
 
-def spirit_cost(g: dict, level: int = 1) -> int:
-    """Spirit this gem reserves at that gem level; 0 where the game data gives no figure."""
-    cost = g.get("spirit") or 0
-    return cost[min(max(level, 1), len(cost)) - 1] if isinstance(cost, list) else cost
-
-
 def _spirit(g: dict, level: int = 1) -> str:
-    cost = spirit_cost(g, level)
+    cost = core.spirit_cost(g, level)
     return f", {cost} Spirit" if cost else ""
 
 
@@ -172,7 +166,7 @@ def is_spirit_gem(g: dict) -> bool:
     """Whether an Uncut Spirit Gem makes it, not an Uncut Skill Gem. PoB types heralds, banners and the like by
     what they do (Herald of Ash is an "Attack"), so reserving Spirit counts too; minions are skill gems."""
     return g.get("type") == "Buff" or (g.get("type") != "Minion" and "Persistent" in g.get("types", ())
-                                       and spirit_cost(g) > 0)
+                                       and core.spirit_cost(g) > 0)
 
 
 def families(g: dict) -> set[str]:
@@ -197,7 +191,7 @@ def cuttable_supports(view: dict, data: dict, max_tier: int) -> list[dict]:
         if replaces and g["tier"] < gems.get(replaces, {}).get("tier", 0):
             continue  # a step down; the same tier is another choice (Fire for Lightning Mastery)
         out.append({"name": name, "tier": g["tier"], "colour": g.get("colour", ""), "replaces": replaces,
-                    "desc": g.get("desc", ""), "spirit": spirit_cost(g)})
+                    "desc": g.get("desc", ""), "spirit": core.spirit_cost(g)})
     out.sort(key=lambda c: (-c["tier"], c["name"]))
     return out
 
