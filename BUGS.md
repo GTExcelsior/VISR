@@ -8,7 +8,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 
 | Area | Last tested | Result |
 |---|---|---|
-| F2 on every kind of item | 2026-12-26 | The improvement loop's finds: 108, 111-115, 117, 121 |
+| F2 on every kind of item | 2026-12-28 | 197 made-up items (2 bases of every kind in the game data, Rare, Magic and Normal) and 42 hand-written ones (currency, omens, runes, gems, uncut gems, waystones, tablets, relics, unidentified, corrupted, sanctified, mirrored, unmet requirements, CRLF, plain Ctrl+C copy) through the app's own F2/F3 path with the real engine and price list: no error, pages and prompts right. Fixed (159): totem, warcry and mark skills were listed without that tag |
 | F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
 | Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
 | Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
@@ -40,8 +40,6 @@ Take the one tested longest ago. Changes merged since the last round come first.
 
 - A single-key hotkey with a typo ("f22x", "f 2") does nothing without a word, on both systems; on Linux an unknown
   key in a combination is silent too (the start screen note is Windows only).
-- With two monitors on Linux, VISR docks at the right edge of the whole desktop, not of the game's monitor (from the
-  code, not driven).
 
 ## Not bugs
 - marco (MATE) in a bare Xvfb session: the end-to-end steps fail before VISR's box is used (the game never becomes the
@@ -53,18 +51,27 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - "No routes fit this budget" on a Rare where both goals are missing and one side is full: true, one Chaos Orb can't do both.
 - The "Can't be undone" warning on an answer that only calls a Vaal Orb a gamble: erring on the warning side is meant.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
+- A hidden desecrated mod is copied as `{ Prefix Modifier "Veiled" }` + "Desecrated Prefix"; a made-up header without a name isn't rated.
+- A unique on a base the price list has no key for gets no price (meant: each base has its own). Check the base name in the list before calling it a bug.
+- tests/e2e/pob_checkup_build.xml has 97 Dex under a bow that needs 163: real answers on it say CAN'T USE for bows.
 
 ## Testing hints
+- F2 on many items: a script that copies the bundle to a work folder, starts visr.App under Xvfb with `claude_path` = tests/e2e/fake_claude.py,
+  replaces `visr.clipboard_text` and calls `app._after_copy("check")`, then reads the prompt from FAKE_CLAUDE_LOG. Items for every base:
+  build them from pob_data.json (items.mod_pool, can_roll, tier_ladder). About 1 s an item with the real engine.
 - Linux focus bugs hide from tests that set variables: type with xdotool into the real window and record the keys the
   fake game receives. `xdotool getwindowfocus` and Xlib `get_input_focus` tell who has the keyboard;
   `_NET_ACTIVE_WINDOW` doesn't for VISR's window. openbox, xfwm4, mutter and metacity all install with apt.
 
 ## Ideas for the improvement loop
+- A plain Ctrl+C copy (`copy_keys` "ctrl+c", which the "No item copied" page suggests) gets no affix slots and no mod tiers, and nothing tells Claude or the player why.
+- F2 on a corrupted unique still sends the crafting price list.
 - History shows "?" after almost every follow-up (no new verdict): show the question instead.
 - A corrupted unique gets the uncorrupted one's price without a word (the feed leaves corrupted ones out).
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-28 evening: build (a33c225) passes end to end; 1.12.1 unchanged since the last round. F2 on every kind of item: one small bug in 157's skill tags fixed (159).
 - 2026-12-28: build (12387cb) and 1.12.1 pass end to end. Screens and hotkeys: the Linux follow-up box was unusable, fixed (155) with a chat-state bug.
 - 2026-12-27: build (1a829fb) and 1.12.1 pass end to end. Updates and game data: one small bug fixed (151), main build
   published. A test using click() lets the app handle queued results before the next line (failed on Windows only).
