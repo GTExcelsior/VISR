@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-27 night (pull request 142)
+- Last round: 2026-12-27 evening (pull request 147)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.0 (2026-12-27, holds everything up to 146). Waiting: nothing.
+- Latest release: 1.12.0 (2026-12-27, holds everything up to 146). Waiting: 147 (small; goes with the next release).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -27,7 +27,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
-| Simpler screens: clutter, unclear words, too many clicks | 2026-12-26 | Gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140, 141). Check-up and What next? lacked what skills reserve (142). F3's input read through: nothing missing. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
@@ -47,6 +47,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   name seen in a PoE2 item copy (none found for Incubators).
 - Tiers of items from older saves are about 5% wrong.
 
+- Dead code only tests use: `UPDATE_NAME` (visr_core) and `Check.survives` (visr_checkup): remove with the next change there.
 - KALGUURAN_PRICE in visr_gems.py is a dated figure (2026-12-27, eight gems, most listings 0.8 to 5 Exalted Orbs): it ages with the league.
 - When a grader or a tester says an answer "can't tell X", see whether PoB's save or data has X (that found 140).
 
@@ -129,6 +130,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27 evening: upkeep clean. History shows what a follow-up asked; a corrupted unique's price says it's an uncorrupted one's (147, both from the bug hunt's ideas).
 - 2026-12-27 night: upkeep clean. Check-up and What next? see what each skill reserves: right skill to switch off 1 of 28 before, 14 of 28 after (142).
 - 2026-12-27: upkeep clean. Gem advice knows free Spirit and costs: unaffordable gem advised in 18 of 18 answers before, 0 after (140); eight gems moved to Spirit (141).
 - 2026-12-27: upkeep clean. F2 on an item answers much sooner (134); graded afterwards, explanations slightly less complete, said so in the changelog (135).
