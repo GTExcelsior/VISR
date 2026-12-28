@@ -1602,21 +1602,24 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
     lm = re.search(r"^Level:\s*(\d+)", item_text, re.M)
     if h["name"].startswith("Uncut ") and "(Level" not in h["name"] and lm:
         keys.insert(0, f"{h['name']} (Level {lm.group(1)})")  # poe.ninja lists uncut gems by level
-    for key in keys:
-        if key and key in prices:
-            unit = feed.get("unit", "exalted")
-            value = float(prices[key]["v"])
-            alt = None
-            rate = (feed.get("rates") or {}).get("exalted")
-            if unit != "exalted" and rate:
-                alt = value * float(rate)  # same price in Exalted Orbs
-            stack = re.search(r"^Stack Size:\s*([\d.,\s]+)/", item_text, re.M)
-            change = prices[key].get("t")
-            return {"name": key, "value": value, "unit": UNIT_NAMES.get(unit) or _one_line(unit, 20), "exalted": alt,
-                    "league": _one_line(feed.get("league", "")), "updated": feed.get("updated", 0),
-                    "stack": _int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1,
-                    "change": change if isinstance(change, (int, float)) else None, "rough": bool(prices[key].get("r"))}
-    return None
+    stack = re.search(r"^Stack Size:\s*([\d.,\s]+)/", item_text, re.M)
+    price = next(filter(None, (price_of(feed, key) for key in keys)), None)
+    return price and dict(price, stack=_int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1)
+
+
+def price_of(feed: dict | None, name: str) -> dict | None:
+    """The price list's entry for exactly this name."""
+    entry = ((feed or {}).get("prices") or {}).get(name)
+    if not name or not entry:
+        return None
+    unit = feed.get("unit", "exalted")
+    value = float(entry["v"])
+    rate = (feed.get("rates") or {}).get("exalted")
+    change = entry.get("t")
+    return {"name": name, "value": value, "unit": UNIT_NAMES.get(unit) or _one_line(unit, 20),
+            "exalted": value * float(rate) if unit != "exalted" and rate else None,  # the same price in Exalted Orbs
+            "league": _one_line(feed.get("league", "")), "updated": feed.get("updated", 0), "stack": 1,
+            "change": change if isinstance(change, (int, float)) else None, "rough": bool(entry.get("r"))}
 
 
 # Item classes that get no verdict: you can't wear them. (Gems have their own advice.) Any class not listed
@@ -1631,10 +1634,10 @@ UNIDENTIFIED_RE = re.compile(r"^Unidentified(?: \(Tier \d+\))?\s*$", re.M)  # dr
 
 def price_text(price: dict, feed: dict | None) -> str:
     age = f", {price_age_text(feed)}" if price["updated"] else ""
-    return f"{price['name']}: {_amount(price)} ({price['league']}{age})"
+    return f"{price['name']}: {price_amount(price)} ({price['league']}{age})"
 
 
-def _amount(price: dict, count: int = 1) -> str:
+def price_amount(price: dict, count: int = 1) -> str:
     value, unit, exalted = price["value"] * count, price["unit"], price.get("exalted")
     exalted = exalted * count if exalted is not None else None
     if value < 1 and exalted is not None:  # most things are a small part of a Divine: say it in Exalted
@@ -1651,7 +1654,7 @@ def price_notes(price: dict) -> list[str]:
     the whole stack, this week's trend, and whether it's only rough."""
     out = []
     if price.get("stack", 1) > 1:
-        out.append(f"+ Your stack of {price['stack']}: {_amount(price, price['stack'])}")
+        out.append(f"+ Your stack of {price['stack']}: {price_amount(price, price['stack'])}")
     if price["name"] == "Exalted Orb" and price.get("exalted") and price["value"]:
         out.append(f"+ 1 Divine Orb is worth about {_fmt_num(str(price['exalted'] / price['value']))} Exalted Orbs")
     change = price.get("change")
@@ -1984,12 +1987,16 @@ FOLLOWUP_INSTRUCTION = (
     "VERDICT: or PLAN: line only if your verdict changes; use + - ~ > lines where they help.")
 
 
-def build_followup_prompt(prompt: str, answer: str, followups: list, question: str, changed: list[str] | None = None) -> str:
+def build_followup_prompt(prompt: str, answer: str, followups: list, question: str, changed: list[str] | None = None,
+                          prices_off: bool = False) -> str:
     parts = [prompt.rstrip(), "", "## Your first answer", answer.strip()]
     for q, a in followups:
         parts += ["", f"## Earlier follow-up: {q}", a.strip()]
     if changed:
         parts += ["", *changed]
+    if prices_off:
+        parts += ["", "## Market prices", "- Off. If the question is what something is worth, the \">\" line says: tick "
+                  "\"Use live market prices\" in Setup, then press F2 on the item again."]
     parts += ["", "## New follow-up question", question.strip()]
     return "\n".join(parts)
 
