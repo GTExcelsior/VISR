@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **What a gem is worth:** with market prices on, F2 on a cut gem now comes with an estimate, and follow-ups like "how much is it worth" can answer. A skill, spirit or support gem is worth about its uncut gem of the same level, because the Hooded One can turn it back into one. For added sockets and quality you see what they cost to make. Kalguuran skills, such as Rain of Blades, can't be made from an uncut gem and are priced as what they are: a few Exalted Orbs. If prices are off, a question about worth tells you where to turn them on.
 - **Fix: gem advice suggested gems you had no Spirit for.** It saw only your total Spirit, not how much was still free, and not what a gem reserves. Both now go with the question, so with too little free it says so: level a gem you have, make room by switching something off, or save the uncut gem. Item checks and What next? see the free Spirit too.
 - **Fix:** the Check-up and What next? didn't know what each skill reserves, so when you were short of Spirit they could suggest switching off one that doesn't free enough. They now see the figures.
 - **Fix:** gem advice offered **Herald of Ash**, the **banners**, **Convalescence**, **Seething Metal**, **Trail of Caltrops** and **Spirits of Solerai** for an Uncut Skill Gem. They're cut from an Uncut Spirit Gem, and are now offered and levelled there.

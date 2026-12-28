@@ -78,6 +78,60 @@ def gem_item(text: str, data: dict | None) -> dict | None:
     return {"kind": kind, "level": int(lm.group(1)) if lm else None, "name": name, "data": g}
 
 
+# --------------------------------------------------------------------------- what a cut gem is worth
+# Crafted at Remnants, not from an uncut gem (GGG's patch 0.5.0 notes). Nobody publishes their prices: these are
+# from the listings of eight of them on 2026-12-27, four at level 20.
+KALGUURAN = {"Animus Exchange", "Animus Splinters", "Bitter Dead", "Conductive Runes", "Detonate Living", "Eternal March",
+             "Explosive Transmutation", "Fragments Of The Past", "Frostflame Nova", "Grim Pillars", "Hollow Shell",
+             "Leylines", "Powered by Verisium", "Rain of Blades", "Refutation", "Remnants of Kalguur", "Repulsion",
+             "Runic Reprieve", "Skyfall", "Triskelion Cascade", "Verisium Manifestations", "Voltaic Barrier",
+             "Wardbound Minions"}
+KALGUURAN_PRICE = "about 1 to 5 Exalted Orbs, level 20 ones too (listings of 2026-12-27)"
+SOCKET_ORBS = {3: "Lesser Jeweller's Orb", 4: "Greater Jeweller's Orb", 5: "Perfect Jeweller's Orb"}  # each sets the number
+
+
+def price_section(gem: dict, text: str, feed: dict | None) -> list[str]:
+    """An estimate for a cut gem: price lists only have uncut ones. The Hooded One reshapes a gem into an uncut
+    gem "of the matching type and level" for gold (1.0 patch notes), but only one that an uncut gem can make,
+    so the uncut gem's price fits those and no others."""
+    g = gem.get("data") or {}
+    if not feed or gem["kind"] not in ("skill", "spirit", "support") or g.get("lineage"):
+        return []
+    head = "## Market value (VISR's estimate: price lists don't have cut gems)"
+    corrupted = bool(core.FINAL_RE.search(text))
+    if gem["name"] in KALGUURAN:
+        return [head, f"- {KALGUURAN_PRICE[0].upper()}{KALGUURAN_PRICE[1:]}. It's a Kalguuran skill, crafted at Remnants: "
+                      "the price of an uncut gem says nothing about it."
+                      + (" A corrupted one can be worth more or less." if corrupted else "")]
+    level = g.get("tier") if gem["kind"] == "support" else gem.get("level")
+    if not g.get("tier") or not level:
+        return [head, "- Unknown: as far as VISR knows, no uncut gem makes this one."]
+    uncut = f"Uncut {gem['kind'].title()} Gem (Level {min(level, len(GEM_LEVEL_REQ))})"
+    price = core.price_of(feed, uncut)
+    if not price:
+        return [head, f"- Unknown: the price list has no {uncut} right now."]
+    out = [head, f"- {core.price_text(price, feed)}"
+                 + ("" if corrupted else ". The Hooded One turns this gem into that one for gold, so it's worth about as much") + "."]
+    out += ["-" + line[1:] for line in core.price_notes(price)]
+    if level > len(GEM_LEVEL_REQ):
+        out.append(f"- Level {level} can't be made from an uncut gem: it usually sells for more than that, VISR can't tell how much.")
+    elif corrupted:
+        out.append("- That is for a gem that isn't corrupted. VISR can't tell what this one's corruption adds or takes.")
+    sockets = re.search(r"^Sockets:(.*)$", text, re.M)
+    quality = re.search(r"^Quality:\s*\+?(\d+)%", text, re.M)
+    count = len(sockets.group(1).split()) if sockets else 0
+    percent = int(quality.group(1)) if quality else 0
+    added = [(core.price_of(feed, SOCKET_ORBS.get(count, "")), 1, f"{count} support sockets"),
+             (core.price_of(feed, "Gemcutter's Prism"), -(-min(percent, 20) // 5), f"{percent}% quality")]  # 5% each
+    added = [a for a in added if a[0] and a[1]]
+    if added and not corrupted:
+        parts = [(price, 1)] + [(p, n) for p, n, _ in added]
+        total = dict(price, value=sum(p["value"] * n for p, n in parts), exalted=sum((p["exalted"] or 0) * n for p, n in parts) or None)
+        out.append(f"- Making one with its {' and '.join(what for *_, what in added)} costs {core.price_amount(total)}: the most a "
+                   "buyer who wants this skill would pay. Reshaping loses the sockets and quality.")
+    return out + core.price_age_warning(feed)
+
+
 # --------------------------------------------------------------------------- support compatibility
 def type_expr_match(expr: list[str], types: set[str], minion_types: set[str] | None = None) -> bool:
     """PoB's skill-type expression check (postfix with AND / OR / NOT)."""

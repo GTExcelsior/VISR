@@ -521,6 +521,57 @@ def test_price_feed_text_stays_on_one_line():
     assert all("\n" not in line for line in core.price_section(price, "Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n", feed))
 
 
+GEM_FEED = {"unit": "divine", "rates": {"exalted": 400}, "league": "Test", "updated": 0, "prices": {
+    "Uncut Skill Gem (Level 20)": {"v": 3, "t": -6}, "Uncut Skill Gem (Level 19)": {"v": 0.03},
+    "Uncut Spirit Gem (Level 20)": {"v": 4}, "Uncut Support Gem (Level 3)": {"v": 0.01}, "Dialla's Desire": {"v": 100},
+    "Perfect Jeweller's Orb": {"v": 0.35}, "Greater Jeweller's Orb": {"v": 0.005}, "Gemcutter's Prism": {"v": 0.01}}}
+
+
+def cut_gem(name, level=20, quality=0, sockets=2, last="", cls="Skill Gems"):
+    return (f"Item Class: {cls}\nRarity: Gem\n{name}\n--------\nTags\n" + (f"Level: {level}\n" if level else "")
+            + (f"Quality: +{quality}% (augmented)\n" if quality else "")
+            + f"--------\nSockets: {'G ' * sockets}\n--------\nText.\n" + (f"--------\n{last}\n" if last else ""))
+
+
+def gem_worth(*args, feed=GEM_FEED, **kw):
+    text = cut_gem(*args, **kw)
+    return "\n".join(gems.price_section(gems.gem_item(text, DATA), text, feed))
+
+
+def test_cut_gem_is_worth_its_uncut_gem():
+    """"how much is it worth" had no answer: price lists only have uncut gems."""
+    plain = gem_worth("Spark")
+    assert "Uncut Skill Gem (Level 20): about 3 Divine Orbs (~1200 Exalted Orbs)" in plain and "Hooded One" in plain
+    assert "down 6% this week" in plain and "Making one" not in plain
+    assert "Uncut Spirit Gem (Level 20)" in gem_worth("Herald of Ash")
+    assert "Uncut Support Gem (Level 3)" in gem_worth("Close Combat I", None, cls="Support Gems")   # by its tier
+    # 0.03 + 0.35 for the fifth socket + four Gemcutter's Prisms at 5% each = 0.42 Divine Orbs
+    assert "5 support sockets and 20% quality costs about 168 Exalted Orbs" in gem_worth("Spark", 19, 20, 5)
+    assert "3 support sockets" not in gem_worth("Spark", 20, 0, 3)                                 # not in the list: not guessed
+    corrupt = gem_worth("Spark", 20, 20, 5, "Corrupted")
+    assert "isn't corrupted" in corrupt and "Hooded One" not in corrupt and "Making one" not in corrupt
+    assert "Level 21 can't be made" in gem_worth("Spark", 21, last="Corrupted")
+    assert "the price list has no Uncut Skill Gem (Level 7)" in gem_worth("Spark", 7)
+    assert gem_worth("Spark", feed=None) == "" and gem_worth("Dialla's Desire", None, cls="Support Gems") == ""
+
+
+def test_gem_no_uncut_gem_makes_gets_no_uncut_price():
+    """A level 20 Rain of Blades sells for about 1 Exalted Orb, an Uncut Skill Gem (Level 20) for over 1000."""
+    assert gems.KALGUURAN <= set(DATA["gems"])
+    for name in gems.KALGUURAN:
+        assert not DATA["gems"][name]["tier"], f"{name} can be cut from an uncut gem now"
+        said = gem_worth(name)
+        assert "1 to 5 Exalted Orbs" in said and "Divine" not in said and "Remnants" in said
+    assert "Unknown" in gem_worth("Bow Shot") and "Divine" not in gem_worth("Bow Shot")
+    assert "Unknown" in gem_worth("Some New Skill") and "Divine" not in gem_worth("Some New Skill")
+
+
+def test_followup_about_worth_with_prices_off():
+    said = core.build_followup_prompt("facts", "answer", [], "how much is it worth", prices_off=True)
+    assert "Use live market prices" in said and said.endswith("how much is it worth")
+    assert "Market prices" not in core.build_followup_prompt("facts", "answer", [], "how much is it worth")
+
+
 def test_fetch_prices_builder(tmp_path, monkeypatch):
     import fetch_prices as fp
 

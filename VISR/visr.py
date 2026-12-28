@@ -428,7 +428,8 @@ class App:
         self.set_body(f"Q: {question}")
         self._start_working(lambda: self.start_followup(question))
         prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
-                                            question, core.save_changes(cur.get("pob"), self._load_pob()))
+                                            question, core.save_changes(cur.get("pob"), self._load_pob()),
+                                            prices_off=not core.price_feed_url(self.cfg))
         threading.Thread(target=self._run_claude, args=(gen, prompt, cur["mode"], True),
                          daemon=True).start()
 
@@ -930,7 +931,7 @@ class App:
         tree = tree_mod.tree_section(pob, data)
         if tree:
             extra += [""] + tree
-        extra += self._price_lines(item_text)
+        extra += self._price_lines(item_text, gem)
         if mode in ("check", "craft", "craft_next"):
             lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None
             facts = items.item_sections(item_text, data, mode, lvl, items.attributes(pob))
@@ -1267,13 +1268,16 @@ class App:
         if on:
             self._refresh_prices()
 
-    def _price_lines(self, item_text: str) -> list[str]:
+    def _price_lines(self, item_text: str, gem: dict | None = None) -> list[str]:
         """Market value from the price feed. Prices are normally fetched while you play; if they're
         still due now, give the download a moment. Nothing at all when prices are off."""
         if not core.price_feed_url(self.cfg):
             return []
         feed = self._price_feed()
-        return core.price_section(core.lookup_price(feed, item_text), item_text, feed)
+        price = core.lookup_price(feed, item_text)
+        if gem and not price:
+            return gems.price_section(gem, item_text, feed)
+        return core.price_section(price, item_text, feed)
 
     def _price_feed(self) -> dict | None:
         if self._refresh_prices():
