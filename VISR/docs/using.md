@@ -31,7 +31,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 
 ### What VISR gives Claude for each check
 - **The item** as the game copies it (advanced copy, with mod tiers).
-- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates. The item counts with the quality it really has. If a weapon or armour has less than 20%, a second line says what raising it would add.
+- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates. Lines PoB can't calculate, such as "Attack Projectiles Return" on Drillneck, are named separately, for this item and the one it would replace, because the numbers leave them out. The item counts with the quality it really has. If a weapon or armour has less than 20%, a second line says what raising it would add.
 - **Item facts** from the game's tables:
   - the base's defences or damage, requirements and implicit, and stronger bases of the same kind you can already wear,
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
