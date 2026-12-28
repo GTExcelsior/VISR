@@ -711,7 +711,10 @@ class App:
                 self.q.put(("hotkey", single[name]))
             elif name in watch:
                 self.q.put(("key", name))
-        plat.start_hotkeys(on_key, combos)
+        unknown = plat.start_hotkeys(on_key, combos)
+        if unknown:  # the start screen shows it
+            core.config_note = (f"{core.config_note} VISR doesn't know the keys in this hotkey, so it does nothing: "
+                                f"{', '.join(unknown)}. Check config.json.").strip()
         log.info("hotkeys registered (%s)", plat.NAME)
 
     def _on_game_key(self, name: str) -> None:
