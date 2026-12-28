@@ -12,15 +12,17 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
 | Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
 | Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
-| Follow-ups and history | - | Briefly on 2026-12-27 (follow-up, failed follow-up, History): fine. Fixed (137): follow-ups ran at the low F2 effort |
+| Follow-ups and history | 2026-12-27 | With the gem prices: fixed (145) a prices-off follow-up on a rare promised a price. Earlier (137): follow-ups ran at the low F2 effort |
 | Setup, settings, damaged or old settings files | 2026-12-27 | Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". Setup's Check and Create build profile not driven |
-| Prices on, off, old, unreachable | 2026-12-27 | Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
+| Prices on, off, old, unreachable | 2026-12-27 | Fixed (145): a gem worn with bonus levels/quality was priced as a higher uncut gem. Prices of uniques, stacks, currency match 1.11.0 exactly.  Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
 | Updates and new game data | - | |
 | Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
 | Screen sizes, moving, hiding, hotkeys, tray | - | |
 | No network; Claude missing, slow or failing | - | |
 
 ## Open bugs
+- Running the tests from a checkout writes their made-up answers into the checkout's history.json, over a developer's own
+  (players unaffected).
 - A damaged newest .xml in the builds folder hides the good ones: VISR says it needs your character (visr.log names
   the file). PoB writes it in one go, so it's unlikely.
 - Linux CI once warned "main thread is not in main loop" (a tkinter Variable freed off the main thread,
@@ -35,15 +37,21 @@ Take the one tested longest ago. Changes merged since the last round come first.
   the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
 
 ## Not bugs
+- Gem prices with every gem name, level, socket, quality and corrupted mix: no crash, no uncut price for a gem no uncut
+  gem makes.
 - "No routes fit this budget" on a Rare where both goals are missing and one side is full: true, one Chaos Orb can't do both.
 - The "Can't be undone" warning on an answer that only calls a Vaal Orb a gamble: erring on the warning side is meant.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
+- History shows "?" after almost every follow-up (no new verdict): show the question instead.
 - A corrupted unique gets the uncorrupted one's price without a word (the feed leaves corrupted ones out).
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- extra round for 1.12.0: 2026-12-27: 46ea507 and 1.11.0 pass end to end. Two bugs in the new features fixed (145), merged,
+  main build published and passes. Nothing open holds back the release. A copied gem's Level and Quality include gear
+  bonuses ("N Levels from Gem" is its own): remember that for test items.
 - 2026-12-27: build (f4d74ca) and 1.11.0 pass end to end. Prices: two wrong texts fixed (143). Gem facts from 140-142 read fine.
 - 2026-12-27: build (4afbd27) and 1.10.0 pass end to end. Settings and Setup: follow-up effort (137) and quoted paths (138) fixed.
 - 2026-12-27: build and 1.10.0 pass end to end. Check-up, What next? and broken saves: two bugs fixed (132).
