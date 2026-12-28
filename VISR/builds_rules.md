@@ -221,6 +221,16 @@ As of: 2026-12-13
 - Wand: damage gained as extra. Rings and amulet count for more on a Ritualist with Mystic Attunement. Withered now raises all damage over time, ignite included.
 Source: mgn.gg/poe2/huntress-builds-for-1-0 (KallTorak), Dec 13, 2026; 1.0.0 patch notes (Withered).
 
+## Herald of Ice Ritualist (Fellflight)
+Applies: Ritualist | Pounce
+As of: 2026-12-27
+- The amulet Fellflight holds the build together: its Feral lets Shapeshift skills such as Pounce be used with the mace. Never offer to replace it.
+- Gloomform (body armour) and Chernobog's Pillar (shield) are the other key uniques.
+- A two-handed mace with high physical damage and + attack skill levels is held beside the shield (Giant's Blood triples weapon attribute requirements).
+- The Vertex helmet's version without attribute requirements is what makes that gear wearable: check requirements before swapping it.
+- Iron Reflexes turns Evasion into Armour, so Evasion on gear counts as Armour.
+Source: poebuilds.cc/poe2/build/Maza3tAMkhc, Cl8Ez0em9n8 and 26GL8K0pZmc (Dreamcore, played, Dec 18 to 27, 2026); PoB 2 item, skill and keyword data.
+
 ## Companion Spirit Walker
 Applies: Spirit Walker | Wild Protector, Tame Beast, Companion: {0}
 As of: 2026-12-16

@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Build notes for the Herald of Ice Ritualist with Fellflight** (new game data, no update needed). Its amulet is what lets Pounce be used with the mace, and VISR didn't know: in 8 of 8 test answers it called a rare amulet an upgrade over it.
 - **F2 and F3 now tell Claude your skills and supports**, with each skill's tags. It was meant to and didn't, so an answer could not tell whether "+ to Level of all Melee Skills" does anything for you, or said it was unsure what you use. On a spear user offered a melee amulet instead of a projectile one, 10 of 10 test answers asked to check the skill's tags before; 10 of 10 now say to keep the projectile one.
 - **Fix: on Linux VISR could stay on top of your inventory.** The first time it should have moved aside with the game in front, it didn't. Seen with no window manager, openbox and xfwm4 (XFCE).
 - **VISR goes to the monitor the game is on.** With two monitors it used to stay on the main one, and on Linux at the far right of both together, whichever one you played on.
