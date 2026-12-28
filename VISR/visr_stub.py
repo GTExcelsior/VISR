@@ -14,6 +14,7 @@ def clipboard_text() -> str: return ""
 def clipboard_seq() -> int: return 0
 def foreground_title() -> str: return ""
 def foreground_window() -> int: return 0
+def screen_of(window: int): return None
 def foreground_is_own() -> bool: return False
 def make_overlay_window(root) -> None: ...
 def send_combo(combo: str, gap_s: float = 0.035) -> None: ...

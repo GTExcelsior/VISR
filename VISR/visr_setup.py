@@ -418,12 +418,13 @@ class SetupWindow:
         """Make the window as tall as its boxes need, or as the screen allows."""
         w = self.win
         w.update_idletasks()
-        room = w.winfo_screenheight() - 80  # 80: title bar and taskbar
+        _left, top, _width, height = self.app._screen(w)
+        room = height - 80  # 80: title bar and taskbar
         self._body_height = self.body.winfo_reqheight()
         around = w.winfo_reqheight() - self.canvas.winfo_reqheight()
         self.canvas.configure(width=self.body.winfo_reqwidth(), height=max(120, min(self._body_height, room - around)))
         w.update_idletasks()
-        lowest = max(0, room - w.winfo_reqheight())
+        lowest = top + max(0, room - w.winfo_reqheight())
         if w.winfo_viewable() and w.winfo_y() > lowest:
             w.geometry(f"+{w.winfo_x()}+{lowest}")
         self._fill()
@@ -431,9 +432,10 @@ class SetupWindow:
     def _place(self):
         """Open in the middle of the room left of VISR's own window, every time."""
         w = self.win
-        room = self.app._dock_pos()[0] if self.app.visible else w.winfo_screenwidth()
-        w.geometry(f"+{max(0, (room - w.winfo_reqwidth()) // 2)}"
-                   f"+{max(0, min(40, w.winfo_screenheight() - 80 - w.winfo_reqheight()))}")
+        left, top, width, height = self.app._screen(w)
+        room = self.app._dock_pos()[0] - left if self.app.visible else width
+        w.geometry(f"+{left + max(0, (room - w.winfo_reqwidth()) // 2)}"
+                   f"+{top + max(0, min(40, height - 80 - w.winfo_reqheight()))}")
 
     def _fill(self):
         """Fit the boxes to the canvas, with a scroll bar only when they don't all show."""

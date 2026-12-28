@@ -132,6 +132,7 @@ class App:
         self.tray = None
         self.setup_win = None
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
+        self.game_window, self._docked_on = 0, None  # the game once seen, and the monitor VISR went to for it
         self.chat_open = False
         self._left_box = 0.0  # when the keyboard last left a box of VISR's for the game
 
@@ -329,13 +330,18 @@ class App:
         x, y = self._dock_pos()
         self.root.geometry(f"+{x}+{y}")
 
+    def _screen(self, widget=None) -> tuple[int, int, int, int]:
+        """The game's monitor as x, y, width, height; the main one until the game has been seen."""
+        w = widget or self.root
+        return plat.screen_of(self.game_window) or (0, 0, w.winfo_screenwidth(), w.winfo_screenheight())
+
     def _dock_pos(self) -> tuple[int, int]:
-        """Right edge of the screen, or just left of the inventory panel while it's open."""
+        """Right edge of the game's screen, or just left of the inventory panel while it's open."""
         r = self.root
-        x = core.dock_x(r.winfo_screenwidth(), r.winfo_screenheight(), r.winfo_reqwidth(),
-                        self.inventory_open, self.cfg["window"])
+        left, top, width, height = self._screen()
+        x = core.dock_x(width, height, r.winfo_reqwidth(), self.inventory_open, self.cfg["window"])
         y = int(self.cfg["window"].get("y", 140))
-        return x, max(0, min(y, r.winfo_screenheight() - r.winfo_reqheight() - SCREEN_GAP))
+        return left + x, top + max(0, min(y, height - r.winfo_reqheight() - SCREEN_GAP))
 
     def _keep_on_screen(self, event) -> None:
         """The window grew or shrank (a longer answer, the follow-up box): place it again, or its
@@ -565,7 +571,7 @@ class App:
         t.configure(height=n, state="disabled")
         # On a low screen, scroll a long answer rather than push the follow-up box off the bottom.
         self.root.update_idletasks()
-        over = self.root.winfo_reqheight() + SCREEN_GAP - self.root.winfo_screenheight()
+        over = self.root.winfo_reqheight() + SCREEN_GAP - self._screen()[3]
         if not self.ask_frame.winfo_manager():
             over += self.ask_frame.winfo_reqheight()
         if over > 0:
@@ -749,6 +755,12 @@ class App:
         title, own = foreground_title(), plat.foreground_is_own()
         if title and not own:
             self.last_front = plat.foreground_window()
+            if core.is_game_title(title, self.cfg["game_window_title"]):
+                self.game_window = self.last_front
+                screen = self._screen()
+                if screen != self._docked_on:  # the game is on another monitor than VISR
+                    self._docked_on = screen
+                    self.reposition()
         if self.setup_win is not None and (title or own):
             self.setup_win.front_changed(own, self.last_front, self._game_focused(title))
 

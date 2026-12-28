@@ -199,7 +199,7 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
 
 ## The HUD
 
-- **Docking:** the HUD sits against the right edge of the screen and moves left to sit beside the inventory panel while that's open.
+- **Docking:** the HUD sits against the right edge of the screen the game is on and moves left to sit beside the inventory panel while that's open.
   - VISR can't see the screen, so it follows your key presses: **I** toggles the inventory, **Esc** and **Space** close it, and F2 counts as open.
   - If it gets out of step, press I twice or Esc.
 - **Title buttons:**

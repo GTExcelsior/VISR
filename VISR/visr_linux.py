@@ -161,6 +161,32 @@ def foreground_is_own() -> bool:
         return False
 
 
+def screen_of(window: int) -> tuple[int, int, int, int] | None:
+    """The monitor this window is on (x, y, width, height), the main one without a window. None with
+    one monitor: then Tk's own screen size is right. With more, Tk's is all of them side by side."""
+    d = _x()
+    if not d:
+        return None
+    try:
+        screen = d.screen().root
+        monitors = screen.xrandr_get_monitors(True).monitors
+        if len(monitors) < 2:
+            return None
+        found = next((m for m in monitors if m.primary), monitors[0])
+        if window:
+            try:
+                win = d.create_resource_object("window", window)
+                size, at = win.get_geometry(), screen.translate_coords(win, 0, 0)
+                x, y = at.x + size.width // 2, at.y + size.height // 2
+                found = next((m for m in monitors if m.x <= x < m.x + m.width_in_pixels
+                              and m.y <= y < m.y + m.height_in_pixels), found)
+            except Exception:  # noqa: BLE001 - the window is gone
+                pass
+        return found.x, found.y, found.width_in_pixels, found.height_in_pixels
+    except Exception:  # noqa: BLE001 - an X server without RandR
+        return None
+
+
 def make_overlay_window(root: tk.Tk) -> None:
     """VISR's window is override-redirect (set in visr.py): the window manager doesn't manage
     it, so it doesn't take focus from the game and stays out of Alt+Tab."""
@@ -222,6 +248,7 @@ def win_hide(root: tk.Tk) -> None:
 
 def win_show_at(root: tk.Tk, x: int, y: int) -> None:
     root.geometry(f"+{x}+{y}")
+    root.update_idletasks()  # move first: raising it in the same breath undoes the move when the game is above
     root.deiconify()
     root.lift()
     try:

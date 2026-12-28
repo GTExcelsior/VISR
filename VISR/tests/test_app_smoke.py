@@ -219,6 +219,72 @@ def test_the_follow_up_box_gets_the_keyboard_on_linux(app):
         app.show()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="X11")
+def test_it_moves_though_another_window_is_above_on_linux(app):
+    """Raising VISR over the game in the same breath as moving it undid the move: it stayed on the inventory."""
+    app.show()
+    app.root.update()
+    y = app.root.winfo_y()
+    for x in (300, 40):  # the first move is the one that was lost
+        game = tk.Toplevel(app.root)
+        game.geometry("900x700+0+0")
+        game.attributes("-topmost", True)
+        game.update()
+        visr.win_show_at(app.root, x, y)
+        app.root.update()
+        got = app.root.winfo_rootx()
+        game.destroy()
+        assert got == x
+    app.reposition()
+    app.root.update()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="XRandR")
+def test_linux_picks_the_monitor_the_window_is_on(monkeypatch):
+    import visr_linux
+    ns = types.SimpleNamespace
+    mons = [ns(x=0, y=0, width_in_pixels=1920, height_in_pixels=1080, primary=0),
+            ns(x=1920, y=0, width_in_pixels=2560, height_in_pixels=1440, primary=1)]
+    at = {"x": 100}
+    screen = ns(xrandr_get_monitors=lambda active: ns(monitors=mons), translate_coords=lambda w, x, y: ns(x=at["x"], y=100))
+    window = ns(get_geometry=lambda: ns(width=800, height=600))
+    monkeypatch.setattr(visr_linux, "_x", lambda: ns(screen=lambda: ns(root=screen), create_resource_object=lambda *_: window))
+    assert visr_linux.screen_of(7) == (0, 0, 1920, 1080)
+    at["x"] = 2500
+    assert visr_linux.screen_of(7) == (1920, 0, 2560, 1440)
+    assert visr_linux.screen_of(0) == (1920, 0, 2560, 1440)  # no game yet: the main one
+    del mons[0]
+    assert visr_linux.screen_of(7) is None  # one monitor: Tk knows its size
+
+
+def test_one_monitor_is_left_to_tk(app):
+    """Also runs the real calls, on Windows too."""
+    assert visr.plat.screen_of(0) is None
+    assert visr.plat.screen_of(app.root.winfo_id()) is None
+
+
+def test_it_goes_to_the_games_monitor(app, monkeypatch):
+    """With two monitors it stayed on the main one (on Linux: at the far end of both)."""
+    second = (1920, -200, 2560, 1440)
+    monkeypatch.setattr(visr.plat, "screen_of", lambda window: second if window == 7 else None)
+    monkeypatch.setattr(visr, "foreground_title", lambda: "Path of Exile 2")
+    monkeypatch.setattr(visr.plat, "foreground_is_own", lambda: False)
+    monkeypatch.setattr(visr.plat, "foreground_window", lambda: 7)
+    moved = []
+    monkeypatch.setattr(app, "reposition", lambda: moved.append(app._dock_pos()))
+    monkeypatch.setattr(app, "game_window", 0)
+    monkeypatch.setattr(app, "_docked_on", None)
+    monkeypatch.setattr(app, "inventory_open", False)
+    app._note_front()
+    app._note_front()
+    assert len(moved) == 1  # once, not every time it looks
+    width, margin = app.root.winfo_reqwidth(), int(app.cfg["window"].get("right_margin", 12))
+    x, y = moved[0]
+    assert x == 1920 + 2560 - width - margin and -200 <= y <= -200 + 1440
+    app.inventory_open = True  # the panel's width goes with that monitor's height
+    assert app._dock_pos()[0] < 1920 + 2560 - 0.6 * 1440 - width
+
+
 def test_the_enter_that_sends_a_follow_up_is_not_read_as_game_chat(app, monkeypatch):
     """VISR's key listener hears it too, and only handles it once the game is in front again: VISR then
     took the chat to be open and stopped following the inventory key."""
