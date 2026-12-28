@@ -1953,7 +1953,8 @@ def spirit_cost(g: dict, level: int = 1) -> int:
 
 def skill_tags(g: dict) -> str:
     """The skill's tags, so Claude knows which "+ to Level of all ... Skills" reach it."""
-    kind = [g["type"]] if g.get("type") in ("Attack", "Spell", "Minion") else []
+    # A gem's kind is a tag too, and the kinds below are named by such bonuses.
+    kind = [g["type"]] if g.get("type") in ("Attack", "Spell", "Minion", "Totem", "Warcry", "Mark") else []
     tags = dict.fromkeys(kind + [t for t in (g.get("tags") or "").split(", ") if t])
     return f" tagged {'/'.join(tags)}" if tags else ""
 
