@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-28 night (pull request 160)
+- Last round: 2026-12-28 late night (pull request 161)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-160 (158 and 160 are build notes, already out as game data). A release is worth it now: F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-161 (158 and 160 are build notes, already out as game data). A release is worth it now: uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -28,7 +28,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-28 | Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-28 | PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Worldcutter Duelist added, Greentusk line for Cyclone (160); Herald of Ice Ritualist with Fellflight (158). Popular and without notes: Spiral Volley poison Assassin (see ideas), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
@@ -39,7 +39,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - A unique that grants a keystone the tree doesn't have reaches Claude as a bare name. PoB2's
   src/Data/KeywordPopups.lua says what it does (that settled Feral). Only Feral, Chaos Incarnate, Wayfarer found: a build note was enough.
 - Spiral Volley Assassin has no notes: poebuilds.cc builds _COrgU822r4, KZy705iS1oY (Barczi), y2M0JJuDBbE (CyclonDefinitiv). All three wear The Lethal Draw and the Opportunity life flask (the quiver turns the flask's recovery into damage; PoB calculates that, so first show an answer going wrong), two carry a Greentusk in the other weapon set.
-- Greentusk is carried by four kinds of build for Parried, which PoB doesn't calculate (160 covers Worldcutter, Cyclone, Eviscerate). A rule for any worn unique whose lines PoB can't parse would cover them all, but it changes rules.md: grade it first.
+- 161 names the lines PoB can't calculate for items in the active weapon set. A unique worn only in the other set (a Greentusk for Parried) isn't compared, so those builds still need their notes.
+- Passives have the same gap (PoB marks a node's uncounted lines too), but the tree section already gives Claude every keystone's and ascendancy's text. Only worth a look if an answer goes wrong.
 - BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
 - Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
@@ -120,7 +121,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - An item above the character's attributes is copied with "101 (unmet) Dex" and the line "You cannot use this item. Its stats
   will be ignored" under the rarity. Test items without both are harder than the real ones: low effort then misses some.
 - Test the engine on a full clone of PoB2 too: with its manifest.xml it runs in developer mode, which CI's clone doesn't (136).
-- The real PoB engine in a script or the app: config `pob_install_dir` = the clone's src (VISR_POB_SRC is tests only).
+- The real PoB engine in a script or the app: config `pob_install_dir` = the clone's src, as an absolute path (a relative one fails with a Lua syntax error). VISR_POB_SRC is tests only. New Lua can be tried with `engine.lua.execute` before touching visr_pob.lua; comparing all 499 uniques takes 6 s.
 - `claude -p` works on the session's machine: build a prompt with core.build_prompt and core.build_args, run old and new rules
   6 times each in an empty folder (about 1 minute). Tells whether a wording change does anything.
 - Windows timing: a throwaway workflow step on a branch, dispatched by hand; print with flush and give every loop a
@@ -131,7 +132,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   `-H 'Accept: application/vnd.github.text-match+json'` returns the matching lines.
 - GitHub file reads of other repositories are refused; `search/code` with text matches is enough to learn a copy's shape.
 - A popular build without notes is where advice goes most wrong: compare poebuilds.cc/poe2's list with the
-  `Applies:` lines. Look for a worn unique with lines PoB's ModParser.lua has no pattern for (grep it): that is where F2 says UPGRADE wrongly.
+  `Applies:` lines. Since 161 the prompt names a worn unique's lines that PoB can't calculate: before writing notes, check that F2 still goes wrong without them.
   A test save in 5 minutes: edit tests/e2e/pob_checkup_build.xml in a script (class, ascendancy and Spec ids from tree.lua, two items, the main gem).
   poebuilds.cc needs `curl -L` to www.poebuilds.cc; a build page lists gear, skills and keystones as text. Show the gain with `claude -p` on a save wearing the key unique and a better-looking rare.
 - Build evidence: poebuilds.cc/poe2?skill=<name> lists played builds, and a build's own page shows its gear; mgn.gg has
@@ -149,6 +150,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28 late night: upkeep clean. F2, F3 and What next? name the lines PoB can't calculate, on the item and on the one it replaces: rare quiver over Drillneck UPGRADE 8 of 8 before, SIDEGRADE 8 of 8 after; control unchanged (161).
 - 2026-12-28 night: upkeep clean. Worldcutter build notes: replacing Greentusk with a rare sword advised in 7 of 8 answers before, 0 of 8 after (160). Engine memory and start measured per file: nothing worth patching.
 - 2026-12-28 evening: upkeep clean. F2/F3 now send skills with their tags: melee-vs-projectile amulet undecided 10 of 10 before, right 10 of 10 after (157). Fellflight Ritualist notes: rare amulet called UPGRADE 8 of 8 before, DOWNGRADE 8 of 8 after (158).
 - 2026-12-28 later: upkeep clean. VISR no longer stays on the inventory on Linux, and follows the game's monitor (156).
@@ -178,4 +180,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-25: upkeep clean. A failed follow-up no longer shows above the History answer (105); F2 rules use the measured odds (106). Windows start measured: fine.
 - 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
 - 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
-- 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
