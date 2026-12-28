@@ -86,6 +86,28 @@ def test_newer_facts_are_offered_fetched_and_used(web, visr):
     assert data.use() is False and tier() == 11
 
 
+def test_an_offer_a_later_build_replaced(web, visr):
+    """VISR kept running with the offer while a build put another file there: "Try again" never worked."""
+    publish(web, facts(tier=9))
+    old = data.fetch_offer()
+    web[old.url] = 404
+    publish(web, facts(tier=10), built=300)
+    assert data.download(old).built == 300 and tier() == 10
+    publish(web, facts(tier=11), built=400)
+    gone = data.fetch_offer()
+    for other in (404, web[gone.url]):                                      # the description is the old one still
+        web[gone.url] = 404
+        web[old.url] = other
+        with pytest.raises(up.UpdateError, match="couldn't get the game data"):
+            data.download(gone)
+    assert tier() == 10
+    publish(web, facts(tier=12), built=500)
+    web[gone.url], web.asked = OSError("offline"), []
+    with pytest.raises(up.UpdateError):                                     # no connection: nothing else to look for
+        data.download(gone)
+    assert web.asked == [gone.url] and tier() == 10
+
+
 def test_not_offered(web, visr):
     publish(web, facts(tier=9), built=100)                                  # not newer
     assert data.fetch_offer() is None
@@ -205,6 +227,7 @@ def test_builds_tell_what_changed(web, visr, tmp_path, monkeypatch):
     assert first["changes"] == [] and first["built"] == 100
     again = build(facts(generated=5), 150)                                  # the same facts: nobody is asked
     assert again["built"] == 100 and again["changes"] == [] and data.fetch_offer() is None
+    assert again == first                                                   # and an offer made before still works
     build(facts(PLAYBOOK.replace("- Old fact.", "- Old fact.\n- New fact."), BUILD_NOTES + "- Crit.\n", tier=9,
                 weights={"by_base": {}}), 200)
     build(facts(PLAYBOOK.replace("well", "better"), BUILD_NOTES + "- Crit.\n", tier=9, weights={"by_base": {}}, tree={},

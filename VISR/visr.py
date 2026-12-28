@@ -2293,8 +2293,7 @@ class App:
 
         def worker() -> None:
             try:
-                data_mod.download(offer)
-                self.q.put(("update", "data_ready", offer))
+                self.q.put(("update", "data_ready", data_mod.download(offer)))
             except Exception as exc:  # noqa: BLE001 - shown to the player
                 self.q.put(("update", "data_failed", exc))
         threading.Thread(target=worker, daemon=True).start()

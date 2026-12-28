@@ -74,33 +74,36 @@ def _fetch(name: str, limit: int) -> bytes:
     raise AssertionError
 
 
-def published() -> tuple[dict, dict[str, str]] | None:
-    """The description and the files that players get now, or None if there are none yet."""
+def published() -> tuple[dict, dict[str, str], bytes] | None:
+    """The description, the files and the packed file that players get now, or None if there are none yet."""
     try:
         manifest = json.loads(_fetch(data.MANIFEST, data.MANIFEST_MAX))
         if manifest["format"] != data.FORMAT:
             return None   # not comparable
         if not data.NAME_RE.fullmatch(manifest["file"]):
             raise ValueError("odd file name")
-        return manifest, data.unpack(_fetch(manifest["file"], data.PACK_MAX))
+        raw = _fetch(manifest["file"], data.PACK_MAX)
+        return manifest, data.unpack(raw), raw
     except data.updates.UpdateError as exc:
         if isinstance(exc.__cause__, urllib.error.HTTPError) and exc.__cause__.code == 404:
             return None
         raise
 
 
-def pack(root: Path, out: Path, before: tuple[dict, dict[str, str]] | None) -> dict:
+def pack(root: Path, out: Path, before: tuple[dict, dict[str, str], bytes] | None) -> dict:
     texts = {n: (root / n).read_text(encoding="utf-8") for n in data.FILES}   # read as text: no CRLF
     built = json.loads((root / "build_info.json").read_text(encoding="utf-8"))["data"]["built"]
     digest, log = data.digest(texts), []
+    raw = gzip.compress(json.dumps(texts).encode("utf-8"), 9, mtime=0)
     if before:
-        manifest, old = before
+        manifest, old, packed = before
         log = manifest["changes"]
         if manifest["digest"] == digest:
-            built = manifest["built"]   # nothing new: nobody is asked to update
+            # Nothing new: nobody is asked to update, and the file stays, dates in it included, because a
+            # VISR that already offers it asks for it by its checksum.
+            built, raw = manifest["built"], packed
         else:
             log = [{"built": built, "lines": changes(old, texts, out)}] + log
-    raw = gzip.compress(json.dumps(texts).encode("utf-8"), 9, mtime=0)
     sha = data._sha(raw)
     manifest = {"format": data.FORMAT, "built": built, "digest": digest, "file": f"game-data-{sha[:12]}.json.gz",
                 "size": len(raw), "sha256": sha, "changes": log[:data.KEEP_CHANGES]}
