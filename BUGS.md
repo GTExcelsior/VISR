@@ -17,7 +17,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | Prices on, off, old, unreachable | 2026-12-27 | Fixed (145): a gem worn with bonus levels/quality was priced as a higher uncut gem. Prices of uniques, stacks, currency match 1.11.0 exactly.  Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
 | Updates and new game data | 2026-12-27 | 1.11.0 updated itself to 1.12.1 (program and source) and got new game data, all against real GitHub. Fixed (151): a failed update download wrote over the page you'd gone to. Go back and daily check not driven |
 | Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
-| Screen sizes, moving, hiding, hotkeys, tray | - | |
+| Screen sizes, moving, hiding, hotkeys, tray | 2026-12-28 | Fixed (155): on Linux the follow-up box never got the keyboard (typing went to the game); Enter or Esc from VISR's boxes was read as the game's. 1024x768 to 4K at 200% fine. Tray not driven (no tray here) |
 | No network; Claude missing, slow or failing | 2026-12-27 (partly) | Only the real claude CLI with no network: its retry events match what VISR reads. Missing, slow and cut-off Claude not driven |
 
 ## Open bugs
@@ -38,7 +38,14 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - A typo in `copy_keys` ("ctrl+alt+cc") makes F2 do nothing with no message, after clearing the clipboard (read from
   the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
 
+- A single-key hotkey with a typo ("f22x", "f 2") does nothing without a word, on both systems; on Linux an unknown
+  key in a combination is silent too (the start screen note is Windows only).
+- With two monitors on Linux, VISR docks at the right edge of the whole desktop, not of the game's monitor (from the
+  code, not driven).
+
 ## Not bugs
+- marco (MATE) in a bare Xvfb session: the end-to-end steps fail before VISR's box is used (the game never becomes the
+  active window). The test setup, not VISR.
 - "99 gems new or changed" in the 2026-12-27 game data: one publish, stable over later builds.
 - The session's proxy signs `claude` in by itself, so "not signed in" can't be tried here.
 - Gem prices with every gem name, level, socket, quality and corrupted mix: no crash, no uncut price for a gem no uncut
@@ -47,12 +54,18 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - The "Can't be undone" warning on an answer that only calls a Vaal Orb a gamble: erring on the warning side is meant.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
+## Testing hints
+- Linux focus bugs hide from tests that set variables: type with xdotool into the real window and record the keys the
+  fake game receives. `xdotool getwindowfocus` and Xlib `get_input_focus` tell who has the keyboard;
+  `_NET_ACTIVE_WINDOW` doesn't for VISR's window. openbox, xfwm4, mutter and metacity all install with apt.
+
 ## Ideas for the improvement loop
 - History shows "?" after almost every follow-up (no new verdict): show the question instead.
 - A corrupted unique gets the uncorrupted one's price without a word (the feed leaves corrupted ones out).
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-28: build (12387cb) and 1.12.1 pass end to end. Screens and hotkeys: the Linux follow-up box was unusable, fixed (155) with a chat-state bug.
 - 2026-12-27: build (1a829fb) and 1.12.1 pass end to end. Updates and game data: one small bug fixed (151), main build
   published. A test using click() lets the app handle queued results before the next line (failed on Windows only).
 - extra round for 1.12.0: 2026-12-27: 46ea507 and 1.11.0 pass end to end. Two bugs in the new features fixed (145), merged,
