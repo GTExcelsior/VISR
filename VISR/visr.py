@@ -848,9 +848,10 @@ class App:
         if core.price_feed_url(self.cfg):
             feed = self._price_feed()
             price = core.lookup_price(feed, text)
-            lines = (["+ " + core.price_text(price, feed), *core.price_notes(price)]
-                     + core.price_age_warning(feed) if price
-                     else ["- No market price found for it."])
+            if price:
+                lines = ["+ " + core.price_text(price, feed), *core.price_notes(price), *core.price_age_warning(feed)]
+            else:  # without a list, nothing was looked up
+                lines = ["- No market price found for it." if feed else "- Market prices aren't downloaded yet."]
         self.set_body("\n".join(lines + ["> No verdict: VISR judges gear, flasks, charms, jewels and gems."]))
 
     def show_unidentified(self, text: str) -> None:
@@ -1253,6 +1254,7 @@ class App:
             try:
                 core.refresh_price_feed(self.cfg)
                 log.info("price feed refreshed")
+                self.q.put(("prices",))
             except Exception as exc:  # network trouble must never break checks
                 self._prices_retry_at = time.time() + PRICES_RETRY_S
                 log.warning("price feed refresh failed: %s", exc)
@@ -1260,6 +1262,13 @@ class App:
                 self._prices_done.set()
         threading.Thread(target=refresh, daemon=True).start()
         return True
+
+    def _on_prices(self) -> None:
+        """New prices: the start screen says how old they are, so draw it again. The footer stays."""
+        if self.home and not self.working and not self._update_busy:
+            status = self.status_lbl.cget("text")
+            self._show_welcome()
+            self.set_status(status)
 
     def set_live_prices(self, on: bool) -> None:
         self.cfg["live_prices"] = bool(on)
@@ -1752,6 +1761,8 @@ class App:
             self._on_checkup(*msg[1:])
         elif kind == "supports":
             self._on_supports(*msg[1:])
+        elif kind == "prices":
+            self._on_prices()
         elif msg[1] != self.gen:
             return  # stale answer from an older check
         elif kind == "holdup":
