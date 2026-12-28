@@ -199,6 +199,41 @@ def test_linux_knows_its_own_windows(app, tmp_path, monkeypatch):
     d.close()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="X11")
+def test_the_follow_up_box_gets_the_keyboard_on_linux(app):
+    """Tk never gives the keyboard to an override-redirect window: everything typed into the box went to
+    the game."""
+    from Xlib import display
+    d = display.Display()
+    try:
+        app.show()
+        app.root.update()
+        visr.win_take_focus(app.root)
+        app.root.update()
+        assert d.get_input_focus().focus.id == app.root.winfo_id()
+        assert visr.plat.foreground_is_own()   # so F2 now says to click the game, and VISR stays up
+        visr.win_hide(app.root)                # F4 while typing
+        assert getattr(d.get_input_focus().focus, "id", 0) != app.root.winfo_id()
+    finally:
+        d.close()
+        app.show()
+
+
+def test_the_enter_that_sends_a_follow_up_is_not_read_as_game_chat(app, monkeypatch):
+    """VISR's key listener hears it too, and only handles it once the game is in front again: VISR then
+    took the chat to be open and stopped following the inventory key."""
+    monkeypatch.setattr(app, "_game_focused", lambda title=None: True)
+    monkeypatch.setattr(visr, "win_release_focus", lambda root, prev: None)
+    app.chat_open, app.focus_prev = False, 7
+    app._ask_release(clear=True)
+    app._on_game_key("enter")
+    assert not app.chat_open
+    app._left_box -= 1                     # a later Enter is the game's chat again
+    app._on_game_key("enter")
+    assert app.chat_open
+    app.chat_open = False
+
+
 def test_setup_does_not_cover_the_browser(app, tmp_path, monkeypatch):
     """You copy guide links from there, and Setup used to stay above every program."""
     monkeypatch.setattr(core, "CONFIG_PATH", tmp_path / "config.json")

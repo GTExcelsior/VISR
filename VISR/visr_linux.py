@@ -34,6 +34,7 @@ _root: tk.Tk | None = None
 _display = None  # python-xlib connection used from the Tk (main) thread only
 _listener = None
 _controller = None
+_typed_from = 0  # the window that had the keyboard before the HUD took it
 
 
 def init(root: tk.Tk) -> None:
@@ -92,10 +93,28 @@ def _atom(d, name: str) -> int:
     return d.intern_atom(name)
 
 
+def _hud_keyboard(d) -> int:
+    """The HUD's window if it has the keyboard, else 0. The window manager doesn't know about it
+    and keeps calling the game the active window."""
+    if _root is None:
+        return 0
+    try:
+        hud = _root.winfo_id()
+        focus = d.get_input_focus().focus  # a window, or 0 / 1 for none / wherever the pointer is
+        return hud if getattr(focus, "id", 0) == hud else 0
+    except Exception:
+        return 0
+
+
 def _active_window_id() -> int:
     d = _x()
     if not d:
         return 0
+    return _hud_keyboard(d) or _wm_active(d)
+
+
+def _wm_active(d) -> int:
+    """The window the window manager calls active."""
     try:
         prop = d.screen().root.get_full_property(_atom(d, "_NET_ACTIVE_WINDOW"), 0)  # AnyPropertyType
         return int(prop.value[0]) if prop and len(prop.value) else 0
@@ -153,11 +172,20 @@ def make_overlay_window(root: tk.Tk) -> None:
 
 
 def win_take_focus(root: tk.Tk) -> int:
-    prev = _active_window_id()
+    global _typed_from
+    prev = _typed_from = _active_window_id()
     try:
         root.focus_force()
     except tk.TclError:
         pass
+    d = _x()
+    if d:  # Tk never gives the keyboard to an override-redirect window: what you typed went to the game
+        try:
+            from Xlib import X
+            d.create_resource_object("window", root.winfo_id()).set_input_focus(X.RevertToParent, X.CurrentTime)
+            d.sync()
+        except Exception as exc:
+            log.warning("couldn't take the keyboard: %s", exc)
     return prev
 
 
@@ -186,6 +214,9 @@ def win_put_behind(win: tk.Toplevel, front: int) -> None:
 
 
 def win_hide(root: tk.Tk) -> None:
+    d = _x()
+    if d and _hud_keyboard(d):  # hidden while you were typing: the keyboard must not stay behind
+        win_release_focus(root, _typed_from)
     root.withdraw()
 
 

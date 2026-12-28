@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: on Linux you couldn't type in the follow-up box.** The keyboard stayed with the game: what you typed went there, and the question was never sent. Now VISR has the keyboard while you type, and the game gets it back on Enter, Esc or a click on the game.
+- **Fix:** the Enter that sent a follow-up (or the Esc that left the box) was taken for the game's own, so VISR could stop moving beside your inventory until the next F2 or Esc.
 - **Fix:** on Windows, a mistyped key combination in `config.json` (such as `ctrl+shfit+d`) stopped VISR from starting. It now starts, and the start screen names the hotkey.
 - **Path of Building's engine starts faster and takes less memory:** it no longer builds PoB's lists of uniques and rare templates, which only PoB's own item window shows. In our tests on Linux it started in 2.1 seconds instead of 3.8 and took about 55 MB less at the start, with the same numbers from PoB.
 - **Go back without a tray icon:** **Check for updates** now has **Go back to the previous version** under its answer. Until now only the tray menu had it, which some desktops (GNOME) don't show.

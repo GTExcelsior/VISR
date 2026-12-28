@@ -4,8 +4,8 @@
 
 Starts a fake PoE2 window and VISR (from source, or the built binary), focuses the game,
 presses F2 like a player, and checks that VISR copied the item, asked "Claude" (a stub that
-records the prompt) and saved the answer. Also checks F4 hide/show, and that the game has the
-keyboard again after Setup closes. Exit code 0 = pass.
+records the prompt) and saved the answer. Also types a follow-up like a player, checks F4 hide/show,
+and that the game has the keyboard again after the follow-up and after Setup closes. Exit code 0 = pass.
 """
 import json
 import os
@@ -72,6 +72,15 @@ def above(upper, lower) -> bool:
         d.close()
     a, b = window_id(upper), window_id(lower)
     return bool(a and b) and int(a) in order and int(b) in order and order.index(int(a)) > order.index(int(b))
+
+
+def hud():
+    """Where VISR's window is on screen."""
+    for wid in sh("xdotool", "search", "--onlyvisible", "--name", "^VISR$").stdout.split():
+        g = dict(line.split("=") for line in sh("xdotool", "getwindowgeometry", "--shell", wid).stdout.split())
+        if int(g["WIDTH"]) > 100:
+            return {k: int(v) for k, v in g.items()}
+    return None
 
 
 def setup_button():
@@ -156,6 +165,23 @@ def main() -> int:
         check(calls and "--system-prompt-file" in calls[0]["args"], "Claude was run with VISR's rules")
         log = (work / "visr.log").read_text()
         check("hotkey f2" in log, "the F2 press was seen")
+
+        # a follow-up, typed like a player
+        def answered():
+            found = json.loads(hist.read_text())[0].get("answer") if hist.exists() else ""
+            return found and wait_for(hud, 5)
+        g = wait_for(answered, 10)
+        if g:
+            time.sleep(1.0)  # the window settles under its answer
+            g = hud()
+            sh("xdotool", "mousemove", str(g["X"] + g["WIDTH"] // 2), str(g["Y"] + g["HEIGHT"] - 42), "click", "1")
+            time.sleep(0.5)
+            sh("xdotool", "type", "--delay", "80", "and for maps")
+            press("Return")
+            check(wait_for(lambda: "and for maps" in claude_log.read_text(), 10),
+                  "a typed follow-up reaches Claude")
+            check(wait_for(lambda: in_front() == "Path of Exile 2", 3), "and the game has the keyboard again")
+        check(g, "the answer is shown")
         sh("xdotool", "windowactivate", "--sync", gid)
         press("F4")
         check(wait_for(lambda: "after toggle: visible=False" in (work / "visr.log").read_text(), 5),
