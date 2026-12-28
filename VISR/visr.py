@@ -133,6 +133,7 @@ class App:
         self.setup_win = None
         self.inventory_open = False  # tracked from your key presses; VISR never reads the screen
         self.chat_open = False
+        self._left_box = 0.0  # when the keyboard last left a box of VISR's for the game
 
         self._restarting = False
         front = self.last_front = plat.foreground_window()  # last_front: the last window that wasn't VISR's
@@ -405,6 +406,7 @@ class App:
             self._ask_reset()
         prev, self.focus_prev = self.focus_prev, 0
         if prev or not refocus:
+            self._left_box = time.monotonic()
             win_release_focus(self.root, prev if refocus else 0)
             self._schedule_auto_hide()  # typing had stopped it
 
@@ -721,6 +723,8 @@ class App:
         """Follow the inventory panel from your own key presses (VISR can't see the screen)."""
         if not self._game_focused():
             return
+        if name in ("enter", "esc") and time.monotonic() - self._left_box < 0.3:
+            return  # it closed VISR's own box: by now the game is in front again, but it never saw the key
         inv_key = str(self.cfg.get("inventory_key", "i")).lower()
         if name == "enter":
             self.chat_open = not self.chat_open
@@ -1873,6 +1877,7 @@ class App:
         try:
             return simpledialog.askstring(title, question, initialvalue=value, parent=self.root)
         finally:
+            self._left_box = time.monotonic()
             self._give_back_focus(front)
             self.root.after(150, self._give_back_focus, front)  # Tk can take it once more while the box closes
 
