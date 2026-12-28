@@ -65,6 +65,26 @@ local function with_full_quality(item, itemText)
 	return copy
 end
 
+-- The item's lines PoB has no calculation for (red in its own item window), so no number here holds them.
+-- The skill an item grants is no such line: PoB lists it as a skill.
+local function uncounted(item)
+	local out = {}
+	for _, lines in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, modLine in ipairs(lines) do
+			local text = modLine.extra and item:CheckModLineVariant(modLine) and itemLib.formatModLine(modLine, false, true)
+			if text and not text:find("Grants Skill:", 1, true) then
+				text = text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+				if text:find("^%l") and out[1] then -- the rest of a mod that takes two lines
+					out[#out] = out[#out] .. " " .. text
+				else
+					table.insert(out, text)
+				end
+			end
+		end
+	end
+	return out
+end
+
 -- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
 -- "I equipped this" buttons.
 local function equip_slots(item)
@@ -143,7 +163,8 @@ function visr_compare(itemText)
 	local itemsTab = build.itemsTab
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local finished = with_full_quality(item, itemText)
-	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase) }
+	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase),
+		uncounted = uncounted(item) }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
 		table.insert(res.results, { slot = "Flask", action = build.calcsTab.mainEnv.flasks[item] and "deactivating" or "using",
@@ -169,7 +190,8 @@ function visr_compare(itemText)
 			local vit = vitals(output) -- before the next calculation
 			local quality = finished and stat_changes(output, calcFunc({ repSlotName = slotName, repItem = finished })) or nil
 			table.insert(res.results, { slot = slot.label or slotName, slot_id = slotName,
-				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vit, quality = quality })
+				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vit, quality = quality,
+				lost = selItem and uncounted(selItem) or nil })
 		end
 	end
 	return res
@@ -238,7 +260,7 @@ function visr_gear_report()
 		if item and not slot.nodeId and not slot.inactive and item.base and not item.base.flask and not item.base.charm
 			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
 			local blank = new("Item"):Item("Rarity: NORMAL\n" .. (item.baseName or item.base.name or ""))
-			local entry = { slot = slot.label or slotName, slot_id = slotName, name = item.name, rarity = item.rarity }
+			local entry = { slot = slot.label or slotName, slot_id = slotName, name = item.name, rarity = item.rarity, uncounted = uncounted(item) }
 			if blank and blank.base then
 				blank.quality = item.quality -- so that only the mods differ
 				blank:BuildModList()

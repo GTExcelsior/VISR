@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **VISR now knows what Path of Building can't calculate.** On about half of the uniques at least one line isn't in PoB's numbers, often the one the item is worn for, and VISR trusted the numbers. F2, F3 and What next? now name those lines on the item you check and on the one it would replace. With Drillneck (arrows return after piercing) worn, a strong rare quiver was called an UPGRADE in 8 of 8 test answers; now it's a SIDEGRADE that says what you'd lose, in 8 of 8. A clear upgrade over a weak unique (a rare ring over Perandus Seal) stayed one in 8 of 8.
 - **Build notes for Worldcutter Knights and Masters at Arms** (new game data, no update needed), and a line for Cyclone. These builds carry Greentusk, a level 10 sword, for its Parried effect, which Path of Building can't calculate: in 7 of 8 test answers VISR said to replace it with a strong rare sword. With the notes, 0 of 8.
 - **Fix:** F2 and F3 listed a totem, warcry or mark skill without that tag, so an answer could call "+1 to Level of all Totem Skill Gems" unsure for a totem such as Dark Effigy (1 of 6 test answers did).
 - **Build notes for the Herald of Ice Ritualist with Fellflight** (new game data, no update needed). Its amulet is what lets Pounce be used with the mace, and VISR didn't know: in 8 of 8 test answers it called a rare amulet an upgrade over it.

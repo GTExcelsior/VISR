@@ -3,6 +3,7 @@
 The engine tests need real PoB2 code: set VISR_POB_SRC to a PoB2 'src' folder (CI clones one) or
 have Path of Building 2 installed. Without it, only the rewriter and formatting tests run."""
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -235,6 +236,27 @@ def test_engine_compares_gloves(engine):
     by = {c["stat"]: c for c in res[0]["changes"]}
     assert by["Life"]["after"] > by["Life"]["before"]          # +35 life beats the old gloves
     assert "Total Life" in "\n".join(pe.compare_section(r))
+
+
+def test_engine_names_the_lines_pob_cannot_calculate(engine, tmp_path):
+    """Their loss (or gain) isn't in PoB's numbers, so Claude has to hear about it."""
+    ring = ("Rarity: UNIQUE\nCracklecreep\nRuby Ring\nItem Level: 80\nImplicits: 1\nGrants Skill: Level 1 Parry\n"
+            "+20 to maximum Life\nIgnites you inflict spread to other Enemies that\nstay within 1.5 metres for 0.5 seconds\n")
+    save = tmp_path / "unique.xml"
+    save.write_text(re.sub(r'(<Item id="6">\n).*?(\s*</Item>)', lambda m: m[1] + ring + m[2],
+                           (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8"), flags=re.S), encoding="utf-8")
+    pob = {"path": str(save), "mtime": save.stat().st_mtime}
+    spread = "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 0.5 seconds"
+    r = engine.compare(pob, "Item Class: Rings\nRarity: Unique\nThe Burrower\nTopaz Ring\n--------\nItem Level: 70\n--------\n"
+                       "{ Unique Modifier }\n+45(40-50) to maximum Life\n{ Unique Modifier }\nLightning Damage of Enemies Hitting you is Unlucky\n"
+                       "(Unlucky things are rolled twice)\n--------\nIt digs, and it waits.\n", timeout=30)
+    assert r["uncounted"] == ["Lightning Damage of Enemies Hitting you is Unlucky"]
+    assert {x["slot"]: x["lost"] for x in r["results"]} == {"Ring 1": [spread], "Ring 2": []}
+    said = "\n".join(pe.compare_section(r))
+    assert "NOT in the numbers below: Lightning Damage of Enemies Hitting you is Unlucky." in said
+    assert said.count("loss is NOT in the numbers") == 1 and spread in said
+    adds = pe.contribution_lines(engine.gear_report(pob, timeout=30))
+    assert spread in adds["Ring 1"] and "can't calculate" not in adds["Ring 2"]
 
 
 def test_engine_same_item_changes_nothing(engine):

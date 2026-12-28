@@ -315,6 +315,8 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
         return ["## Path of Building calculation", f"- {result['error']}"]
     lines = ["## Path of Building calculation (PoB's own engine, with the player's full build; trust these "
              "numbers over estimates)"]
+    if result.get("uncounted"):
+        lines.append("- Lines of this item PoB can't calculate, so NOT in the numbers below: " + "; ".join(result["uncounted"]) + ".")
     for r in result.get("results") or []:
         where = r.get("slot") or "?"
         what = (f"replacing {r['replacing']}" if r.get("replacing") else
@@ -324,10 +326,13 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
             lines.append(f"- In {where} ({what}): no change to any stat PoB tracks.")
         else:
             lines.append(f"- In {where} ({what}): " + "; ".join(changes_lines(ch)) + ".")
+        if r.get("lost"):
+            lines.append("  - PoB can't calculate these lines of the item it replaces, so their loss is NOT in the numbers: "
+                         + "; ".join(r["lost"]) + ".")
         if r.get("quality"):
             lines.append("  - These count the item's own quality. Raising it to 20% would add: "
                          + "; ".join(changes_lines(r["quality"], limit=4)) + ".")
-    if len(lines) == 1:
+    if not result.get("results"):
         lines.append("- PoB found no slot this item can go in for this build.")
     return lines
 
@@ -386,4 +391,6 @@ def contribution_lines(report: dict | None) -> dict[str, str]:
     for s in (report or {}).get("slots") or []:
         ch = s.get("adds") or []
         out[s["slot_id"]] = ("; ".join(changes_lines(ch, limit=8)) + ".") if ch else "almost nothing PoB tracks."
+        if s.get("uncounted"):
+            out[s["slot_id"]] += " Not in these numbers, PoB can't calculate them: " + "; ".join(s["uncounted"]) + "."
     return out
