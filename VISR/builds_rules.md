@@ -28,13 +28,22 @@ Source: mgn.gg/poe2/duelist-builds-for-1-0 (P4wnyhof, Dec 14 and 16, 2026).
 
 ## Cyclone Master at Arms
 Applies: Master at Arms | Cyclone
-As of: 2026-12-23
+As of: 2026-12-28
 - Physical damage on a two-handed sword first, with + Melee Skill levels. One pinnacle-ready example has 4,500 life with overflowing leech and 16,000 armour.
 - Mana is the bottleneck while levelling: mana leech, cost and regeneration count for more than on other sword builds.
 - Movement speed is clear speed: 40% from boots plus a rune in tier 15 maps.
 - The same player dropped Giant's Blood for life, because it halves the life from Strength.
+- Two played builds also carry two Greentusks. They are there for the Parried debuff (enemies take 50% more attack damage), not for damage: never rate them by DPS or offer a rare sword in their place.
 - 1.0.1 gave Cyclone about 28% more base damage and a much shorter channel, so older numbers are low.
-Source: mgn.gg/poe2/duelist-builds-for-1-0 (ronarray, Dec 14 and 16, 2026); GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
+Source: mgn.gg/poe2/duelist-builds-for-1-0 (ronarray, Dec 14 and 16, 2026); poebuilds.cc/poe2/build/bIZXQbDTWZg (ronarray, Dec 11) and 19L2YzP_uSY (cent664, Dec 24); PoB 2 item and keyword data; GGG's 1.0.1 notes (pathofexile2.com/community/post/24252).
+
+## Worldcutter Duelist
+Applies: Knight, Master at Arms | Worldcutter
+As of: 2026-12-28
+- Worldcutter hits with the two-handed sword: physical damage and + Melee Skill levels on it come first. The played Knight holds Agnar in one hand with Giant's Blood.
+- Greentusk (the Knight carries one or two, with Chernobog's Pillar; a played Master at Arms two) is worn for the Parried debuff, not for its own damage: Parried enemies take 50% more attack damage, and while it is in the main hand hits don't remove the debuff. Never rate it by its DPS, and never offer a rare sword in its place.
+- Giant's Blood triples martial weapon attribute requirements and halves the life from Strength: check both before a swap.
+Source: poebuilds.cc/poe2/build/ISnvj9cenVw and apcUhOD5QVs (StarGazr44, played, Dec 24 and 28, 2026), 19L2YzP_uSY (cent664, Dec 24); PoB 2 item, tree and keyword data.
 
 ## Charged Slash Duelist
 Applies: Master at Arms, Knight | Charged Slash

@@ -66,6 +66,9 @@ def test_the_build_is_matched_by_ascendancy_and_skill():
     # a Knight who swings himself gets the sword notes, one whose Squire does the work gets the Squire's
     assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=2)) == "Charged Slash Duelist"
     assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=1)) == "Squire Knight"
+    # Worldcutter Knights carry a Squire and Charged Slash as well: the main skill picks their own notes
+    worldcutter = (group("Summon Squire"), group("Charged Slash"), group("Worldcutter"))
+    assert title(save("Knight", *worldcutter, main=3)) == "Worldcutter Duelist"
 
 
 def test_keystones_named_in_the_rules_exist():
