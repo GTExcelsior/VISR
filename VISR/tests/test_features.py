@@ -566,6 +566,31 @@ def test_gem_no_uncut_gem_makes_gets_no_uncut_price():
     assert "Unknown" in gem_worth("Some New Skill") and "Divine" not in gem_worth("Some New Skill")
 
 
+def test_gem_bonuses_from_gear_are_not_part_of_what_it_is_worth():
+    """Copied as worn: "Level: 24 (augmented)", "19 Levels from Gem". It reshapes into a level 19 uncut gem."""
+    def worn(level, breakdown, quality=""):
+        return cut_gem("Spark", level).replace(f"Level: {level}\n", f"Level: {level} (augmented)\n{breakdown}\n{quality}")
+    text = worn(24, "19 Levels from Gem\n+5 Levels from Global Modifiers (augmented)",
+                "Quality: +6% (augmented)\n+6% Quality from Global Modifiers (augmented)\n")
+    gem = gems.gem_item(text, DATA)
+    said = "\n".join(gems.price_section(gem, text, GEM_FEED))
+    assert gem["level"] == 19 and "Uncut Skill Gem (Level 19)" in said
+    assert "Level 20" not in said and "quality" not in said
+    assert "own level is 19. The 24" in "\n".join(gems.gem_sections(gem, None, DATA, 90))
+    # what corruption added does stay with the gem
+    text = worn(26, "20 Levels from Gem (Max)\n+1 Level from Corruption (augmented)\n+5 Levels from Global Modifiers (augmented)")
+    assert gems.gem_item(text, DATA)["level"] == 21
+
+
+def test_only_things_with_a_market_price_can_be_priced():
+    """A follow-up mustn't send the player to turn prices on for an item that never gets one."""
+    assert core.can_be_priced(cut_gem("Spark"))
+    assert core.can_be_priced("Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n")
+    for rarity in ("Rare", "Magic", "Normal"):
+        assert not core.can_be_priced(f"Item Class: Rings\nRarity: {rarity}\nTopaz Ring\n")
+    assert not core.can_be_priced("")  # a Check-up or What next? has no item
+
+
 def test_followup_about_worth_with_prices_off():
     said = core.build_followup_prompt("facts", "answer", [], "how much is it worth", prices_off=True)
     assert "Use live market prices" in said and said.endswith("how much is it worth")

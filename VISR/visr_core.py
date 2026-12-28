@@ -1589,9 +1589,7 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
     if not feed:
         return None
     h = parse_item_header(item_text)
-    # Random rares can't be priced from an index. A Normal fragment or logbook is what its name says.
-    priced = NOT_GEAR if h["rarity"] == "Normal" else ("Stackable Currency", "Omen", "Socketable")
-    if h["rarity"] in ("Rare", "Magic", "Normal") and h["class"] not in priced:
+    if not can_be_priced(item_text):
         return None
     prices = feed.get("prices") or {}
     keys = [h["name"], h["base"], OLD_NAMES.get(h["name"], "")]
@@ -1605,6 +1603,13 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
     stack = re.search(r"^Stack Size:\s*([\d.,\s]+)/", item_text, re.M)
     price = next(filter(None, (price_of(feed, key) for key in keys)), None)
     return price and dict(price, stack=_int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1)
+
+
+def can_be_priced(item_text: str) -> bool:
+    """Random rares can't be priced from an index. A Normal fragment or logbook is what its name says."""
+    h = parse_item_header(item_text)
+    priced = NOT_GEAR if h["rarity"] == "Normal" else ("Stackable Currency", "Omen", "Socketable")
+    return bool(h["name"]) and (h["rarity"] not in ("Rare", "Magic", "Normal") or h["class"] in priced)
 
 
 def price_of(feed: dict | None, name: str) -> dict | None:

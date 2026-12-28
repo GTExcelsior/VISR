@@ -74,8 +74,32 @@ def gem_item(text: str, data: dict | None) -> dict | None:
         kind = "spirit"
     else:
         kind = "skill"
-    lm = GEM_LEVEL_RE.search(text)
-    return {"kind": kind, "level": int(lm.group(1)) if lm else None, "name": name, "data": g}
+    return {"kind": kind, "level": own_level(text), "shown": _number(GEM_LEVEL_RE, text), "name": name, "data": g}
+
+
+# A copied gem's "Level:" counts bonuses from gear, passives and supports, which don't go with the gem when it's
+# reshaped or sold. The lines under it say what is its own: "18 Levels from Gem", "+1 Level from Corruption".
+FROM_GEM_RE = re.compile(r"^\s*(\d+) Levels? from Gem\b", re.M)
+FROM_CORRUPTION_RE = re.compile(r"^\s*([+-]?\d+) Levels? from Corruption\b", re.M)
+BONUS_QUALITY_RE = re.compile(r"^\s*\+(\d+)% Quality from (?!Gem\b)", re.M)
+
+
+def _number(pattern: re.Pattern, text: str) -> int | None:
+    m = pattern.search(text)
+    return int(m.group(1)) if m else None
+
+
+def own_level(text: str) -> int | None:
+    base = _number(FROM_GEM_RE, text)
+    if base is None:
+        return _number(GEM_LEVEL_RE, text)
+    return base + (_number(FROM_CORRUPTION_RE, text) or 0)
+
+
+def own_quality(text: str) -> int:
+    m = re.search(r"^Quality:\s*\+?(\d+)%", text, re.M)
+    total = int(m.group(1)) if m else 0
+    return max(total - sum(int(n) for n in BONUS_QUALITY_RE.findall(text)), 0)
 
 
 # --------------------------------------------------------------------------- what a cut gem is worth
@@ -118,9 +142,8 @@ def price_section(gem: dict, text: str, feed: dict | None) -> list[str]:
     elif corrupted:
         out.append("- That is for a gem that isn't corrupted. VISR can't tell what this one's corruption adds or takes.")
     sockets = re.search(r"^Sockets:(.*)$", text, re.M)
-    quality = re.search(r"^Quality:\s*\+?(\d+)%", text, re.M)
     count = len(sockets.group(1).split()) if sockets else 0
-    percent = int(quality.group(1)) if quality else 0
+    percent = own_quality(text)
     added = [(core.price_of(feed, SOCKET_ORBS.get(count, "")), 1, f"{count} support sockets"),
              (core.price_of(feed, "Gemcutter's Prism"), -(-min(percent, 20) // 5), f"{percent}% quality")]  # 5% each
     added = [a for a in added if a[0] and a[1]]
@@ -501,6 +524,9 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
         if g:
             lines.append(f"- {g.get('type')}, tier {g.get('tier')}, {g.get('tags')}{_spirit(g, lvl)}"
                          + (f", needs {g['weapons']}" if g.get("weapons") else "") + ".")
+        if gem.get("shown") and gem["shown"] != gem.get("level"):
+            lines.append(f"- Its own level is {gem['level']}. The {gem['shown']} on the gem counts bonuses from gear, passives "
+                         "or supports, which don't stay with it.")
     return lines
 
 
