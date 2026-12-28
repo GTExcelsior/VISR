@@ -429,7 +429,8 @@ class App:
         self._start_working(lambda: self.start_followup(question))
         prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
                                             question, core.save_changes(cur.get("pob"), self._load_pob()),
-                                            prices_off=not core.price_feed_url(self.cfg))
+                                            prices_off=not core.price_feed_url(self.cfg)
+                                            and core.can_be_priced(cur.get("item", "")))
         threading.Thread(target=self._run_claude, args=(gen, prompt, cur["mode"], True),
                          daemon=True).start()
 
