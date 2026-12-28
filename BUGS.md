@@ -15,12 +15,14 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | Follow-ups and history | 2026-12-27 | With the gem prices: fixed (145) a prices-off follow-up on a rare promised a price. Earlier (137): follow-ups ran at the low F2 effort |
 | Setup, settings, damaged or old settings files | 2026-12-27 | Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". Setup's Check and Create build profile not driven |
 | Prices on, off, old, unreachable | 2026-12-27 | Fixed (145): a gem worn with bonus levels/quality was priced as a higher uncut gem. Prices of uniques, stacks, currency match 1.11.0 exactly.  Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
-| Updates and new game data | - | |
+| Updates and new game data | 2026-12-27 | 1.11.0 updated itself to 1.12.1 (program and source) and got new game data, all against real GitHub. Fixed (151): a failed update download wrote over the page you'd gone to. Go back and daily check not driven |
 | Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
 | Screen sizes, moving, hiding, hotkeys, tray | - | |
-| No network; Claude missing, slow or failing | - | |
+| No network; Claude missing, slow or failing | 2026-12-27 (partly) | Only the real claude CLI with no network: its retry events match what VISR reads. Missing, slow and cut-off Claude not driven |
 
 ## Open bugs
+- Without a tray icon (GNOME) the update page still says "you can go back from the tray menu", and no other place in
+  the window offers Go back (copying from VISR-previous/ by hand works).
 - Running the tests from a checkout writes their made-up answers into the checkout's history.json, over a developer's own
   (players unaffected).
 - A damaged newest .xml in the builds folder hides the good ones: VISR says it needs your character (visr.log names
@@ -37,6 +39,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
   the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
 
 ## Not bugs
+- "99 gems new or changed" in the 2026-12-27 game data: one publish, stable over later builds.
+- The session's proxy signs `claude` in by itself, so "not signed in" can't be tried here.
 - Gem prices with every gem name, level, socket, quality and corrupted mix: no crash, no uncut price for a gem no uncut
   gem makes.
 - "No routes fit this budget" on a Rare where both goals are missing and one side is full: true, one Chaos Orb can't do both.
@@ -49,6 +53,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-27: build (1a829fb) and 1.12.1 pass end to end. Updates and game data: one small bug fixed (151), main build
+  published. A test using click() lets the app handle queued results before the next line (failed on Windows only).
 - extra round for 1.12.0: 2026-12-27: 46ea507 and 1.11.0 pass end to end. Two bugs in the new features fixed (145), merged,
   main build published and passes. Nothing open holds back the release. A copied gem's Level and Quality include gear
   bonuses ("N Levels from Gem" is its own): remember that for test items.
