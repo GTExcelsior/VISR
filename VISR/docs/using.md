@@ -253,6 +253,7 @@ For uniques, VISR can tell Claude what the item sells for. A non-upgrade unique 
 - **Trend:** how much the price went up or down this week. It's counted in Divine Orbs, because Exalted Orbs lose value during a league (a Divine Orb itself is counted in Chaos Orbs).
 - **A rough price:** few of the item are for sale or traded, or its price jumps around from day to day. VISR then shows no trend.
 - **Gems:** price lists only have uncut gems, so VISR estimates a cut one. The Hooded One can turn it back into an uncut gem of the same level, so it's worth about as much as that one; for added sockets and quality VISR shows what they cost to make. Kalguuran skills, such as Rain of Blades, are crafted at Remnants instead and usually sell for only a few Exalted Orbs, even at level 20. For a corrupted gem the estimate is rough. Level and quality that your gear adds don't count: VISR reads the gem's own.
+- The list has no corrupted uniques, so for a corrupted one VISR says the price is for an uncorrupted one.
 - Runeforged and Runemastered uniques have their own price: they can cost many times the plain version. One that isn't listed shows no price.
 - Prices update on their own, without a new VISR version. A scheduled job in VISR's repository reads poe.ninja and publishes a small price list. VISR downloads that list about once an hour while the game is in front.
 - The start screen shows how old the prices are. GitHub sometimes runs the job late; when prices are more than 6 hours old, VISR says so there and tells Claude to treat them as rough.

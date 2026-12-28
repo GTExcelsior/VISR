@@ -717,6 +717,7 @@ def test_the_last_answer_opens_from_history_with_its_links(app, tmp_path, monkey
     finish(app, "Yes.")
     app.show_gear()
     app.show_history()
+    assert body(app).split("\n")[0].endswith(": good for maps?")  # not "?": a follow-up has no verdict
     app.open_history(0)
     app.root.update()
     assert "Equipped in Ring 1" in body(app) and "Flag this answer" in body(app)
