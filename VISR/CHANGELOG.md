@@ -2,7 +2,7 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
-## Unreleased
+## 1.12.1 (2026-12-27)
 - **History shows what you asked:** follow-up answers were listed with a **?**, and now show your question.
 - **Fix:** a corrupted unique was given the uncorrupted one's market price without a word. The price list has no corrupted ones, and the answer is now told so.
 - **Fix:** new game data failed with "couldn't get the game data from GitHub", again on every **Try again**, when a VISR build had come out since VISR found it. It now gets the current file.
