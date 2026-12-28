@@ -876,7 +876,7 @@ def upd(app, tmp_path, monkeypatch):
     monkeypatch.setattr(visr.updates, "fetch_latest", lambda: answer("check", u.latest))
     monkeypatch.setattr(visr.updates, "download", lambda rel, progress=None: answer("download", u.file))
     monkeypatch.setattr(visr.data_mod, "fetch_offer", lambda: answer("data", u.data) if u.data else None)
-    monkeypatch.setattr(visr.data_mod, "download", lambda offer: answer("get data", u.got))
+    monkeypatch.setattr(visr.data_mod, "download", lambda offer: answer("get data", u.got) or offer)
     monkeypatch.setattr(visr.App, "install_update", lambda self: u.log.append(("install", self.update_ready)))
     app.setup_win, app.working, app._update_busy = None, False, False
     app.update_offer = app.update_ready = None

@@ -154,9 +154,17 @@ def _sound(texts: dict[str, str]) -> bool:
         "\n## " in texts[PLAYBOOK] and "\nApplies:" in texts[BUILDS]
 
 
-def download(offer: Offer) -> None:
-    """Fetch the facts, check them and use them. Raises UpdateError; nothing has changed then."""
-    raw = _get(offer.url, offer.size)
+def download(offer: Offer) -> Offer:
+    """Fetch the facts, check them and use them; returns what it fetched. Raises UpdateError; nothing has
+    changed then."""
+    try:
+        raw = _get(offer.url, offer.size)
+    except updates.UpdateError as exc:
+        # A build since then may have replaced the file, while VISR kept running with the old offer.
+        newer = fetch_offer() if getattr(exc.__cause__, "code", 0) == 404 else None
+        if newer is None or newer.url == offer.url:
+            raise
+        offer, raw = newer, _get(newer.url, newer.size)
     if _sha(raw) != offer.sha256:
         raise updates.UpdateError("the game data doesn't match its checksum")
     try:
@@ -180,3 +188,4 @@ def download(offer: Offer) -> None:
         use()
         raise updates.UpdateError("couldn't save the game data in VISR's folder") from exc
     log.info("game data of %s in use: %s", offer.day, use())
+    return offer
