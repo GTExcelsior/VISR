@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-27 evening (pull request 147)
+- Last round: 2026-12-27 late (pull request 150)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: nothing.
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150 (small fixes, no hurry).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -26,11 +26,11 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 |---|---|---|
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
-| Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-26 | vulture + pyflakes: five dead lines, removed (127); the rest are false alarms. No duplicated blocks on 12-25 |
+| Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
 | Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140, 141). Check-up and What next? lacked what skills reserve (142). F3's input read through: nothing missing. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
-| Documentation: README, docs, pictures against what the app does today | 2026-12-26 | All docs read: one stale line in privacy (130). Pictures current. README's 70 MB idle: measured 66 |
+| Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-27 | Added Gas Arrow Infiltrator (131). Still without notes, no usable source yet: Gloomswarm Ritualist (guide is on mobalytics; only poebuilds.cc build pages), Flame Breath Gemling, Invoker, Amazon (Lightning Spear) |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
 
@@ -38,6 +38,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
+- Windows only, not reproduced: a hotkey combination with a misspelt key ("ctrl+shfit+d") probably makes `keyboard.add_hotkey`
+  raise at start (read from the code). Single keys are fine. Needs a Windows build to prove.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
   renderer/src/parser/Parser.ts and data/en/client_strings.js (raw.githubusercontent.com) list what a copy can hold;
   it also knows "Unmodifiable" (no PoE2 sample seen; VISR's FINAL_RE doesn't have it).
@@ -47,7 +49,8 @@ Confirm each one first; drop it if it isn't worth its cost.
   name seen in a PoE2 item copy (none found for Incubators).
 - Tiers of items from older saves are about 5% wrong.
 
-- Dead code only tests use: `UPDATE_NAME` (visr_core) and `Check.survives` (visr_checkup): remove with the next change there.
+- `UPDATE_NAME` (visr_core) and `Check.survives` (visr_checkup) are only used by tests: removing them means editing those
+  tests for two lines of gain, so leave them.
 - KALGUURAN_PRICE in visr_gems.py is a dated figure (2026-12-27, eight gems, most listings 0.8 to 5 Exalted Orbs): it ages with the league.
 - When a grader or a tester says an answer "can't tell X", see whether PoB's save or data has X (that found 140).
 
@@ -130,6 +133,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27 late: upkeep clean. From the bug hunt's open bugs: a copy_keys typo or negative window width no longer breaks F2 or the start, "control+" hotkeys fire on Linux (150).
 - 2026-12-27 evening: upkeep clean. History shows what a follow-up asked; a corrupted unique's price says it's an uncorrupted one's (147, both from the bug hunt's ideas).
 - 2026-12-27 night: upkeep clean. Check-up and What next? see what each skill reserves: right skill to switch off 1 of 28 before, 14 of 28 after (142).
 - 2026-12-27: upkeep clean. Gem advice knows free Spirit and costs: unaffordable gem advised in 18 of 18 answers before, 0 after (140); eight gems moved to Spirit (141).
