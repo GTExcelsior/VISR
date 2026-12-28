@@ -1602,7 +1602,8 @@ def lookup_price(feed: dict | None, item_text: str) -> dict | None:
         keys.insert(0, f"{h['name']} (Level {lm.group(1)})")  # poe.ninja lists uncut gems by level
     stack = re.search(r"^Stack Size:\s*([\d.,\s]+)/", item_text, re.M)
     price = next(filter(None, (price_of(feed, key) for key in keys)), None)
-    return price and dict(price, stack=_int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1)
+    corrupted = h["rarity"] == "Unique" and bool(re.search(r"^(?:Twice )?Corrupted\s*$", item_text, re.M))
+    return price and dict(price, stack=_int(re.sub(r"\D", "", stack.group(1)), 1) if stack else 1, corrupted=corrupted)
 
 
 def can_be_priced(item_text: str) -> bool:
@@ -1662,6 +1663,8 @@ def price_notes(price: dict) -> list[str]:
         out.append(f"+ Your stack of {price['stack']}: {price_amount(price, price['stack'])}")
     if price["name"] == "Exalted Orb" and price.get("exalted") and price["value"]:
         out.append(f"+ 1 Divine Orb is worth about {_fmt_num(str(price['exalted'] / price['value']))} Exalted Orbs")
+    if price.get("corrupted"):  # the feed leaves corrupted listings out
+        out.append("> The price of an uncorrupted one: yours is corrupted and may be worth much more or less")
     change = price.get("change")
     if price.get("rough"):
         out.append("> A rough price: few are for sale, or it jumps around a lot")

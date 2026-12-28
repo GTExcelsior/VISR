@@ -330,6 +330,10 @@ def test_prices(tmp_path):
     assert notes("Regal Shard", v=2) == notes("Regal Shard", v=2, t="soon") == []  # your own feed, or an older one
     said = core.price_section(core.lookup_price(dict(div, prices={"Valako's Roar": {"v": 2, "t": 40}}), UNIQUE), UNIQUE, div)
     assert said[2] == "- Trend: up 40% this week, counted in Divine Orbs"
+    # the list only has uncorrupted uniques, and a corrupted one's price has to say so
+    bad = core.price_section(core.lookup_price(div, UNIQUE + "--------\nCorrupted\n"), UNIQUE, div)
+    assert any("uncorrupted one" in line for line in bad)
+    assert not any("uncorrupted" in line for line in core.price_section(pd, UNIQUE, div))
     # each base of a unique has its own price
     feed["prices"] = {"Mjölner": {"v": 0.16}, "Mjölner (Torment Club)": {"v": 0.16}, "Mjölner (Runemastered Torment Club)": {"v": 3}}
     club = "Item Class: One Hand Maces\nRarity: Unique\nMjölner\n{}\n--------\n"

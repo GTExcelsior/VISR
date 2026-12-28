@@ -1995,7 +1995,10 @@ class App:
             return
         lines = []
         for e in self.history:
-            verdict, _ = core.split_verdict(e.get("answer", ""))
+            verdict, body = core.split_verdict(e.get("answer", ""))
+            if not verdict and body.startswith("Q: "):  # a follow-up has no verdict: show what you asked
+                asked = body[3:].split("\n")[0]
+                verdict = asked if len(asked) <= 45 else asked[:44].rstrip() + "…"
             lines.append(f"{_when(e)} · {e.get('name') or 'Item'}: {verdict or '?'}")
         self._show_choices([(line, lambda n=n: self.open_history(n)) for n, line in enumerate(lines)])
 
