@@ -112,6 +112,31 @@ def foreground_title() -> str:
     user32.GetWindowTextW(hwnd, buf, n + 1)
     return buf.value
 
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD)]
+
+
+user32.IsWindow.argtypes = [wintypes.HWND]
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = wintypes.HMONITOR
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFO)]
+
+
+def screen_of(window: int) -> tuple[int, int, int, int] | None:
+    """The monitor this window is on (x, y, width, height). None for the main monitor, whose size
+    Tk knows, and without a window."""
+    if not window or not user32.IsWindow(window):
+        return None
+    info = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+    monitor = user32.MonitorFromWindow(window, 2)  # MONITOR_DEFAULTTONEAREST
+    if not user32.GetMonitorInfoW(monitor, ctypes.byref(info)) or info.dwFlags & 1:  # MONITORINFOF_PRIMARY
+        return None
+    r = info.rcMonitor
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
 def foreground_window() -> int:
     """The window that has the keyboard now, to give it back later with win_release_focus."""
     return int(user32.GetForegroundWindow() or 0)

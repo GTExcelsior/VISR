@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: on Linux VISR could stay on top of your inventory.** The first time it should have moved aside with the game in front, it didn't. Seen with no window manager, openbox and xfwm4 (XFCE).
+- **VISR goes to the monitor the game is on.** With two monitors it used to stay on the main one, and on Linux at the far right of both together, whichever one you played on.
 - **Fix: on Linux you couldn't type in the follow-up box.** The keyboard stayed with the game: what you typed went there, and the question was never sent. Now VISR has the keyboard while you type, and the game gets it back on Enter, Esc or a click on the game.
 - **Fix:** the Enter that sent a follow-up (or the Esc that left the box) was taken for the game's own, so VISR could stop moving beside your inventory until the next F2 or Esc.
 - **Fix:** on Windows, a mistyped key combination in `config.json` (such as `ctrl+shfit+d`) stopped VISR from starting. It now starts, and the start screen names the hotkey.
