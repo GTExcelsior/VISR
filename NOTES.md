@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-28 (pull request 158)
+- Last round: 2026-12-28 night (pull request 160)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-158. A release is worth it now: F2/F3 finally send the skills (157), faster engine (153), two Linux fixes players will notice (155, 156).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-160 (158 and 160 are build notes, already out as game data). A release is worth it now: F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -24,21 +24,22 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Memory by table: nothing big unused is left (items, skills, mod data ~30 of 125 MB Lua; TradeSiteStats 1.8 MB, not worth it); a full GC gives nothing back after heavy use. Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start, ~360-450 after heavy use; look for more of the same in PoB's OnInit/OnFrame. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Memory by table: nothing big unused is left (items, skills, mod data ~30 of 125 MB Lua; TradeSiteStats 1.8 MB, not worth it); a full GC gives nothing back after heavy use. Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start (125 MB Lua after a full GC), ~360-450 after heavy use. Measured per loaded file on 12-28 night: Data.lua 49 MB, tree 6, ModCache 6, ItemsTab 5; the only unused pieces are trade-site data (CompareBuySimilar/QueryMods ~4 MB, TradeSiteStats 1) and ItemsTab's rune list (0.4 s of the 2 s start, parsed at file load): both need PoB's files patched by name, not worth it. The Lua rewriter costs 0.16 s. Don't look again before PoB changes. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-28 | F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-28 | Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Herald of Ice Ritualist with Fellflight added (158). Popular and without notes: Worldcutter Knight (Greentusk, Agnar), Spiral Volley poison Assassin (Voltaxic Rift, The Lethal Draw), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Worldcutter Duelist added, Greentusk line for Cyclone (160); Herald of Ice Ritualist with Fellflight (158). Popular and without notes: Spiral Volley poison Assassin (see ideas), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
 - A unique that grants a keystone the tree doesn't have reaches Claude as a bare name. PoB2's
   src/Data/KeywordPopups.lua says what it does (that settled Feral). Only Feral, Chaos Incarnate, Wayfarer found: a build note was enough.
-- Audit what using.md "What VISR gives Claude" lists against a real prompt for F3, gem and What next? (F2 was short one item).
+- Spiral Volley Assassin has no notes: poebuilds.cc builds _COrgU822r4, KZy705iS1oY (Barczi), y2M0JJuDBbE (CyclonDefinitiv). All three wear The Lethal Draw and the Opportunity life flask (the quiver turns the flask's recovery into damage; PoB calculates that, so first show an answer going wrong), two carry a Greentusk in the other weapon set.
+- Greentusk is carried by four kinds of build for Parried, which PoB doesn't calculate (160 covers Worldcutter, Cyclone, Eviscerate). A rule for any worn unique whose lines PoB can't parse would cover them all, but it changes rules.md: grade it first.
 - BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
 - Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
@@ -61,6 +62,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - None open
 
 ## Tried and dropped (don't propose again)
+- Leaving the crafting price list out of F2 on corrupted items and uniques: 8 of 8 answers were right with it, and it is 9% of the input (2026-12-28)
+- F3 on a corrupted item answering without Claude: today's answers (EQUIP IT, with what else to fix) are useful (2026-12-28)
 - F3 crafting with low effort and "don't re-derive": 25 s to 14 s, but a blind grader preferred the old plans 14 to 4 (2026-12-27)
 - Turning thinking off for Claude: `--thinking disabled`, MAX_THINKING_TOKENS=0 and the settings switch do nothing on Sonnet (2026-12-27)
 - A sentence asking to recheck every rule, to win back F2 quality: slower and worse, 31 errors against 22 (2026-12-27)
@@ -128,7 +131,9 @@ Confirm each one first; drop it if it isn't worth its cost.
   `-H 'Accept: application/vnd.github.text-match+json'` returns the matching lines.
 - GitHub file reads of other repositories are refused; `search/code` with text matches is enough to learn a copy's shape.
 - A popular build without notes is where advice goes most wrong: compare poebuilds.cc/poe2's list with the
-  `Applies:` lines. Show the gain with `claude -p` on a save wearing the key unique and a better-looking rare.
+  `Applies:` lines. Look for a worn unique with lines PoB's ModParser.lua has no pattern for (grep it): that is where F2 says UPGRADE wrongly.
+  A test save in 5 minutes: edit tests/e2e/pob_checkup_build.xml in a script (class, ascendancy and Spec ids from tree.lua, two items, the main gem).
+  poebuilds.cc needs `curl -L` to www.poebuilds.cc; a build page lists gear, skills and keystones as text. Show the gain with `claude -p` on a save wearing the key unique and a better-looking rare.
 - Build evidence: poebuilds.cc/poe2?skill=<name> lists played builds, and a build's own page shows its gear; mgn.gg has
   one page per class. Check unique names and mods in PoB2's src/Data/Uniques before naming them.
 - Sites that turn Claude away: vaal.tools, poe.ninja, mobalytics.gg, conquestcapped.com, Reddit, poe2wiki.net. Good: poebuilds.cc,
@@ -144,6 +149,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28 night: upkeep clean. Worldcutter build notes: replacing Greentusk with a rare sword advised in 7 of 8 answers before, 0 of 8 after (160). Engine memory and start measured per file: nothing worth patching.
 - 2026-12-28 evening: upkeep clean. F2/F3 now send skills with their tags: melee-vs-projectile amulet undecided 10 of 10 before, right 10 of 10 after (157). Fellflight Ritualist notes: rare amulet called UPGRADE 8 of 8 before, DOWNGRADE 8 of 8 after (158).
 - 2026-12-28 later: upkeep clean. VISR no longer stays on the inventory on Linux, and follows the game's monitor (156).
 - 2026-12-28: upkeep clean. Engine starts sooner and uses less memory (153); a misspelt hotkey no longer stops VISR on Windows (154).
@@ -173,4 +179,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
 - 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
 - 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
-- 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
