@@ -2246,7 +2246,7 @@ class App:
         elif what == "download_failed":
             log.warning("update download failed: %s", arg)
             why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
-            if self.working:
+            if not waiting:  # don't write over an answer or another page
                 self.set_status("Update failed; nothing was changed")
                 return
             self.set_header("Update not installed", f"You're still on VISR {core.build_label()}")
@@ -2327,6 +2327,7 @@ class App:
         if rel is None or self._update_busy:
             return
         self._update_busy = True
+        self._update_page = self.page
         self.set_body("Downloading and checking the update...")
         last = [-1]
 

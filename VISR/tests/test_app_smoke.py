@@ -1147,6 +1147,19 @@ def test_update_results_dont_cover_an_answer(app, upd):
     app._finish("VERDICT: UPGRADE\nBetter.\n+ life", {})
 
 
+def test_a_failed_download_stays_off_the_page_you_went_to(app, upd):
+    app.check_updates_now()
+    upd.pump()
+    upd.file = visr.updates.UpdateError("the download failed")
+    app.download_update()                                      # not click(): its update() can deliver the result
+    app.open_page("History", "")                               # or an answer you've read since
+    app.set_body("what you were reading")
+    upd.pump()
+    assert app.name_lbl.cget("text") == "History" and body(app).strip() == "what you were reading"
+    assert app.status_lbl.cget("text") == "Update failed; nothing was changed"
+    assert app.update_offer == NEW                             # still offered
+
+
 def test_skip_a_version(app, upd):
     import dataclasses
     import time
