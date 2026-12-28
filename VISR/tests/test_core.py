@@ -475,6 +475,13 @@ def test_skills_say_which_level_bonuses_reach_them():
     assert core.skill_tags({"type": "Minion", "tags": "Companion, Persistent"}) == " tagged Minion/Companion/Persistent"
     assert core.skill_tags({"type": "Buff", "tags": "Persistent, Aura"}) == " tagged Persistent/Aura"
     assert core.skill_tags({}) == ""
+    # A totem, warcry or mark is one by its kind, which its tags leave out: "+1 to Level of all Totem Skill Gems"
+    # was called unsure for Dark Effigy.
+    assert core.skill_tags({"type": "Totem", "tags": "Spell, Projectile, Chaos"}) == " tagged Totem/Spell/Projectile/Chaos"
+    import visr_gems
+    kinds = {g["type"] for g in visr_gems.load_pob_data()["gems"].values()}
+    for kind in ("Warcry", "Mark", "Totem"):
+        assert kind in kinds and core.skill_tags({"type": kind, "tags": "Duration"}) == f" tagged {kind}/Duration"
 
 
 def test_skill_gem_slots():
