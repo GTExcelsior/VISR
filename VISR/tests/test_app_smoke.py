@@ -2450,3 +2450,11 @@ def test_a_hotkey_with_control_is_registered_as_ctrl(app, monkeypatch):
     monkeypatch.setitem(app.cfg, "hotkey_check", "Control+D")
     app._register_hotkeys()
     assert got == ["ctrl+d"]
+
+
+def test_a_hotkey_with_an_unknown_key_is_named(app, monkeypatch):
+    monkeypatch.setattr(core, "config_note", "")
+    monkeypatch.setattr(visr.plat, "start_hotkeys", lambda on_key, combos: list(combos))
+    monkeypatch.setitem(app.cfg, "hotkey_check", "ctrl+shfit+d")
+    app._register_hotkeys()
+    assert "ctrl+shfit+d" in app._update_lines()
