@@ -1151,7 +1151,7 @@ def test_a_failed_download_stays_off_the_page_you_went_to(app, upd):
     app.check_updates_now()
     upd.pump()
     upd.file = visr.updates.UpdateError("the download failed")
-    click(app, "Download and install")
+    app.download_update()                                      # not click(): its update() can deliver the result
     app.open_page("History", "")                               # or an answer you've read since
     app.set_body("what you were reading")
     upd.pump()
