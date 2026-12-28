@@ -364,6 +364,9 @@ def test_nothing_to_judge(app, monkeypatch):
     feed["prices"] = {}
     app._after_copy("check")
     assert "- No market price found for it." in body(app) and len(app.prompts) == asked
+    monkeypatch.setattr(core, "load_price_feed", lambda: None)   # nothing downloaded: nothing was looked up
+    app._after_copy("check")
+    assert "- Market prices aren't downloaded yet." in body(app) and "No market price" not in body(app)
 
 
 def test_item_you_cannot_use_yet(app, monkeypatch):
@@ -1258,6 +1261,28 @@ def test_live_prices_switch(app, monkeypatch, tmp_path):
     app._prices_retry_at = 0.0
     tick()
     assert len(gets) == 3
+
+
+def test_start_screen_shows_prices_once_downloaded(app, monkeypatch):
+    """It went on saying they weren't downloaded, or how old the last ones were."""
+    feed = []
+    monkeypatch.setitem(app.cfg, "live_prices", True)
+    monkeypatch.setattr(app, "_prices_retry_at", 0.0)
+    monkeypatch.setattr(core, "load_price_feed", lambda *a: feed[0] if feed else None)
+    monkeypatch.setattr(core, "price_feed_stale", lambda cfg: True)
+    monkeypatch.setattr(core, "refresh_price_feed",
+                        lambda cfg: feed.append({"prices": {}, "league": "Test", "updated": time.time()}))
+    app._show_welcome()
+    assert "not downloaded yet" in body(app)
+    app.set_status("kept")
+    app._refresh_prices()
+    app._pump()
+    assert "Market prices: 0 min old (Test)" in body(app) and app.status_lbl.cget("text") == "kept"
+    app.open_page("Gear", "")                                    # another page is left alone
+    app.set_body("gear")
+    app._refresh_prices()
+    app._pump()
+    assert body(app).strip() == "gear"
 
 
 def test_setup_daily_check_box(app, upd):
