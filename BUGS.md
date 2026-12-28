@@ -14,7 +14,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
 | Follow-ups and history | - | Briefly on 2026-12-27 (follow-up, failed follow-up, History): fine. Fixed (137): follow-ups ran at the low F2 effort |
 | Setup, settings, damaged or old settings files | 2026-12-27 | Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". Setup's Check and Create build profile not driven |
-| Prices on, off, old, unreachable | - | |
+| Prices on, off, old, unreachable | 2026-12-27 | Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
 | Updates and new game data | - | |
 | Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
 | Screen sizes, moving, hiding, hotkeys, tray | - | |
@@ -30,6 +30,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
   on one Xvfb; never in serial runs, nor in 360 openings of the real app. Needs a way to reproduce it.
 
 - A negative `window.width` in config.json (hand edit) stops VISR at start: TclError "tab stop". 10 and up are fine.
+- Prices on but never downloaded: F3 shows no crafting panel and says nothing about why.
 - A typo in `copy_keys` ("ctrl+alt+cc") makes F2 do nothing with no message, after clearing the clipboard (read from
   the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
 
@@ -39,9 +40,11 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Test items need the affix name that fits the value: VISR reads the tier from the name.
 
 ## Ideas for the improvement loop
-- None open (the earlier two are done: 129, 133)
+- A corrupted unique gets the uncorrupted one's price without a word (the feed leaves corrupted ones out).
+- Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-27: build (f4d74ca) and 1.11.0 pass end to end. Prices: two wrong texts fixed (143). Gem facts from 140-142 read fine.
 - 2026-12-27: build (4afbd27) and 1.10.0 pass end to end. Settings and Setup: follow-up effort (137) and quoted paths (138) fixed.
 - 2026-12-27: build and 1.10.0 pass end to end. Check-up, What next? and broken saves: two bugs fixed (132).
 - 2026-12-26: build and 1.10.0 pass end to end. Gems: one bug fixed (128).
