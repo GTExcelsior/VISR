@@ -464,6 +464,19 @@ def test_skills_say_what_they_reserve():
     assert core.skills_section(pob)[2] == "- Trinity (lvl 18): no supports"
 
 
+def test_skills_say_which_level_bonuses_reach_them():
+    """"+2 to Level of all Melee Skills" does nothing for a thrown spear: the tags tell."""
+    pob = {"skills": [{"gems": [{"name": "Lightning Spear", "level": 14, "quality": 0, "support": False},
+                                {"name": "Pierce I", "level": 1, "quality": 0, "support": True}]}]}
+    data = {"gems": {"Lightning Spear": {"type": "Attack", "tags": "Projectile, AoE, Lightning"},
+                     "Pierce I": {"type": "Support", "tags": "Support, Projectile"}}}
+    assert core.skills_section(pob, data)[-1] == (
+        "- Lightning Spear (lvl 14) tagged Attack/Projectile/AoE/Lightning: Pierce I (lvl 1)")
+    assert core.skill_tags({"type": "Minion", "tags": "Companion, Persistent"}) == " tagged Minion/Companion/Persistent"
+    assert core.skill_tags({"type": "Buff", "tags": "Persistent, Aura"}) == " tagged Persistent/Aura"
+    assert core.skill_tags({}) == ""
+
+
 def test_skill_gem_slots():
     """Nine skill gems fit; skills from the weapon, the tree or gear take no slot."""
     def group(name, source=""):

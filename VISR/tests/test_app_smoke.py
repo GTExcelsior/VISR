@@ -437,6 +437,17 @@ def test_welcome_and_gem_check(app):
     assert f"· {app.history[0]['name']}: CUT CLOSE COMBAT I ON DAGGER STAB\n" in body(app)
 
 
+def test_every_check_of_an_item_names_the_skills(app, monkeypatch):
+    """Without them Claude couldn't say whether "+2 to Level of all Melee Skills" does anything."""
+    save = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    monkeypatch.setattr(app, "_load_pob", lambda: save)
+    for mode in ("check", "craft"):
+        prompt = app._check_prompt("Item Class: Amulets\nRarity: Rare\nGrim Locket\nLapis Amulet\n", mode, None)
+        assert "## Skills and supports (PoB save)" in prompt and " tagged Attack/" in prompt, mode
+    gem = gems.gem_item(UNCUT, gems.load_pob_data())
+    assert "## Skills and supports" not in app._check_prompt(UNCUT, "gem", gem)   # gem facts list them already
+
+
 def test_nothing_to_judge(app, monkeypatch):
     """Currency and the like: a page at once, no question to Claude, and a crafting session stays."""
     orb = "Item Class: Stackable Currency\nRarity: Currency\nExalted Orb\n--------\nStack Size: 3/20\n"
