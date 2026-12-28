@@ -949,9 +949,10 @@ class App:
         area = self._read_area()
         data = gems.load_pob_data()
         extra = core.area_section(area, pob) + core.sync_section(area, pob, (data or {}).get("quests"))
-        tree = tree_mod.tree_section(pob, data)
-        if tree:
-            extra += [""] + tree
+        # Gem advice lists the skills with its own facts (gems.gem_sections).
+        for sec in ([] if mode == "gem" else core.skills_section(pob, data), tree_mod.tree_section(pob, data)):
+            if sec:
+                extra += [""] + sec
         extra += self._price_lines(item_text, gem)
         if mode in ("check", "craft", "craft_next"):
             lvl = core.game_level(area, pob) or core._int(pob.get("level") if pob else None, 0) or None

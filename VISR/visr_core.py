@@ -1951,6 +1951,13 @@ def spirit_cost(g: dict, level: int = 1) -> int:
     return cost[min(max(level, 1), len(cost)) - 1] if isinstance(cost, list) else cost
 
 
+def skill_tags(g: dict) -> str:
+    """The skill's tags, so Claude knows which "+ to Level of all ... Skills" reach it."""
+    kind = [g["type"]] if g.get("type") in ("Attack", "Spell", "Minion") else []
+    tags = dict.fromkeys(kind + [t for t in (g.get("tags") or "").split(", ") if t])
+    return f" tagged {'/'.join(tags)}" if tags else ""
+
+
 def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
     """The skills in the save. data: the game data, to say what each gem reserves."""
     facts = (data or {}).get("gems") or {}
@@ -1967,7 +1974,8 @@ def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
             cost = spirit_cost(facts.get(x["name"], {}), _int(x["level"], 1))
             # A skill's supports raise what it reserves, and the save doesn't say by how much.
             more = ", more with its supports" if sups and not x["support"] else ""
-            return f"{x['name']} (lvl {x['level']}{q}" + (f", reserves {cost} Spirit{more})" if cost else ")")
+            return (f"{x['name']} (lvl {x['level']}{q}" + (f", reserves {cost} Spirit{more})" if cost else ")")
+                    + ("" if x["support"] else skill_tags(facts.get(x["name"], {}))))
         where = f" [{g['slot']}]" if g.get("slot") else ""
         lines.append(f"- {', '.join(name(a) for a in actives)}{where}"
                      + (": " + ", ".join(name(s) for s in sups) if sups else ": no supports")

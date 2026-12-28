@@ -37,7 +37,7 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
   - what can still roll in the open prefix and suffix slots.
   - whether it holds a **socket-bound** rune (Kolr's Hunt, the Legacy runes and others). Such a rune can never be replaced, so VISR counts that socket as gone. The same goes for the gear you wear.
-- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports, and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
+- **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports (with each skill's tags, so "+ to Level of all Melee Skills" is judged right), and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.
 - **Your build profile** (`character.md`): what your guide says matters.
 - **Market value** for uniques, if you turned on [market prices](#prices-optional).
