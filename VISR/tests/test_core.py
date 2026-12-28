@@ -626,6 +626,22 @@ def test_a_setting_of_the_wrong_kind_keeps_its_default(tmp_path):
     assert path.read_text(encoding="utf-8") == text                                          # the file stays yours
 
 
+@pytest.mark.parametrize("given, kept", [
+    ({"copy_keys": "ctrl+c"}, True), ({"copy_keys": "Control + Alt + C"}, True),
+    ({"copy_keys": "ctrl+alt+cc"}, False), ({"copy_keys": "ctrl+atl+c"}, False), ({"copy_keys": ""}, False),
+    ({"window": {"width": 100}}, True), ({"window": {"width": -5}}, False), ({"window": {"width": "0"}}, False)])
+def test_a_setting_visr_cannot_work_with_keeps_its_default(tmp_path, given, kept):
+    """A typo in copy_keys made F2 do nothing, and a width under zero stopped VISR at start."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(given), encoding="utf-8")
+    cfg, d = core.load_config(path), core.DEFAULT_CONFIG
+    key, value = next(iter(given.items()))
+    if kept:
+        assert cfg[key] == ({**d[key], **value} if key == "window" else value) and core.config_note == ""
+    else:
+        assert cfg[key] == d[key] and key in core.config_note
+
+
 def test_config_that_cannot_be_copied_is_left_alone(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
     path.write_bytes(b"{ damaged")

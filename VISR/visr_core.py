@@ -176,6 +176,11 @@ def _as_setting(default, value):
     return value if isinstance(value, kind) else None
 
 
+# A setting of the right kind that VISR still can't work with.
+_USABLE = {"copy_keys": re.compile(r"\s*((ctrl|control|alt|shift)\s*\+\s*)*[a-z0-9]\s*", re.I).fullmatch,
+           "window.width": lambda width: width >= 100}
+
+
 def _merge(defaults: dict, user: dict, unusable: list, inside: str = "") -> dict:
     """The user's settings over the defaults. One of the wrong kind keeps the default and is named in
     unusable: VISR used to fail to start on it."""
@@ -188,7 +193,7 @@ def _merge(defaults: dict, user: dict, unusable: list, inside: str = "") -> dict
             continue
         elif isinstance(d, dict) and isinstance(v, dict):
             out[k] = _merge(d, v, unusable, f"{inside}{k}.")
-        elif (value := _as_setting(d, v)) is None:
+        elif (value := _as_setting(d, v)) is None or not _USABLE.get(inside + k, lambda _: True)(value):
             unusable.append(inside + k)
         else:
             out[k] = value

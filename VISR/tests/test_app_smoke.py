@@ -2413,3 +2413,12 @@ def test_history_names_the_day_of_an_older_answer():
     then = now - 3 * 86400
     t = time.localtime(then)
     assert visr._when({"time": then}) == f"{t.tm_mday} {time.strftime('%b %H:%M', t)}"
+
+
+def test_a_hotkey_with_control_is_registered_as_ctrl(app, monkeypatch):
+    """The Linux hook calls the key ctrl, so "control+d" never fired."""
+    got = []
+    monkeypatch.setattr(visr.plat, "start_hotkeys", lambda on_key, combos: got.extend(combos))
+    monkeypatch.setitem(app.cfg, "hotkey_check", "Control+D")
+    app._register_hotkeys()
+    assert got == ["ctrl+d"]
