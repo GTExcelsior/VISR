@@ -94,6 +94,9 @@ collectgarbage("setpause", 125)
 collectgarbage("setstepmul", 400)
 __mainObject__.continuousIntegrationMode = false
 runCallback("OnInit")
+-- PoB fills the unique and rare lists of its item window a bit per frame. VISR never shows them, and they cost
+-- memory and time on every save it loads.
+__mainObject__.main.onFrameFuncs.LoadItems = nil
 runCallback("OnFrame")
 if __mainObject__.promptMsg then
 	error("Path of Building failed to start: " .. tostring(__mainObject__.promptMsg))

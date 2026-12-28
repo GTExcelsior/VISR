@@ -206,6 +206,13 @@ def test_engine_doesnt_pile_up_garbage(engine):
     assert before < 1.7 * lua("collectgarbage('count')")
 
 
+def test_engine_doesnt_build_pobs_item_lists(engine):
+    engine.compare(core.load_pob_build(BUILD), GLOVES, timeout=30)
+    count = "local n = 0 for _ in pairs(__mainObject__.main.{}.list) do n = n + 1 end return tostring(n)"
+    for name in ("uniqueDB", "rareDB"):  # only PoB's item window shows them
+        assert engine._call(lambda: engine.lua.execute(count.format(name))) == "0"
+
+
 def test_a_stopped_engine_is_gone_and_a_new_one_works(engine):
     second = pe.PobEngine(engine.cfg)
     second.start()

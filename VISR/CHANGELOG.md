@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix:** on Windows, a mistyped key combination in `config.json` (such as `ctrl+shfit+d`) stopped VISR from starting. It now starts, and the start screen names the hotkey.
+- **Path of Building's engine starts faster and takes less memory:** it no longer builds PoB's lists of uniques and rare templates, which only PoB's own item window shows. In our tests on Linux it started in 2.1 seconds instead of 3.8 and took about 55 MB less at the start, with the same numbers from PoB.
 - **Go back without a tray icon:** **Check for updates** now has **Go back to the previous version** under its answer. Until now only the tray menu had it, which some desktops (GNOME) don't show.
 - **Fix:** with market prices on but never downloaded, F3 left out goals, odds and costs without a word. It now says that the prices couldn't be downloaded.
 - **Fix:** an update download that failed wrote "Update not installed" over the answer or page you had gone to in the meantime. It now only says so in the status line there, and the start screen still offers the update.
