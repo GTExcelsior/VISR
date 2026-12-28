@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-28 (pull request 156)
+- Last round: 2026-12-28 (pull request 158)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-156. A release is worth it now: faster engine (153) and two Linux fixes players will notice (155 typing, 156 VISR on the inventory).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-158. A release is worth it now: F2/F3 finally send the skills (157), faster engine (153), two Linux fixes players will notice (155, 156).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -28,14 +28,17 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-27 | Gem facts lacked free Spirit and costs (140, 141). Check-up and What next? lacked what skills reserve (142). F3's input read through: nothing missing. Earlier: no contradiction found. Lists Claude must choose from were cut: descriptions (107), gems and supports (109), jewel mods (110). Caps left in the prompts looked at: fine |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-28 | F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-27 | Added Gas Arrow Infiltrator (131). Still without notes, no usable source yet: Gloomswarm Ritualist (guide is on mobalytics; only poebuilds.cc build pages), Flame Breath Gemling, Invoker, Amazon (Lightning Spear) |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Herald of Ice Ritualist with Fellflight added (158). Popular and without notes: Worldcutter Knight (Greentusk, Agnar), Spiral Volley poison Assassin (Voltaxic Rift, The Lethal Draw), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- A unique that grants a keystone the tree doesn't have reaches Claude as a bare name. PoB2's
+  src/Data/KeywordPopups.lua says what it does (that settled Feral). Only Feral, Chaos Incarnate, Wayfarer found: a build note was enough.
+- Audit what using.md "What VISR gives Claude" lists against a real prompt for F3, gem and What next? (F2 was short one item).
 - BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
 - Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
@@ -77,6 +80,9 @@ Confirm each one first; drop it if it isn't worth its cost.
   exited sooner, and measured in a cloud session only (2026-12-27)
 
 ## What works (how to run a round well)
+- Print a real prompt and check each thing the docs say it holds; "unsure: ... isn't listed" in test answers points
+  at a missing fact (157). Build it with core + items + builds in a small script, made-up PoB save XML, 8-10 `claude -p` runs each.
+- PoB2's KeywordPopups.lua is the game's own text for keywords: a source for build notes that guide sites can't be.
 - Tests need Python 3.12 from /usr/bin (it has Tk): make a venv, then run the test files in parallel under xvfb-run with
   VISR_POB_SRC set (/usr/bin/python3.12 by name; no --system-site-packages, or a tray test fails). About 40 seconds. A worker crash in focus_force, or one odd test failing only in parallel: run again.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
@@ -138,6 +144,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28 evening: upkeep clean. F2/F3 now send skills with their tags: melee-vs-projectile amulet undecided 10 of 10 before, right 10 of 10 after (157). Fellflight Ritualist notes: rare amulet called UPGRADE 8 of 8 before, DOWNGRADE 8 of 8 after (158).
 - 2026-12-28 later: upkeep clean. VISR no longer stays on the inventory on Linux, and follows the game's monitor (156).
 - 2026-12-28: upkeep clean. Engine starts sooner and uses less memory (153); a misspelt hotkey no longer stops VISR on Windows (154).
 - 2026-12-27 last: upkeep clean. From BUGS.md's open bugs: Go back reachable without a tray icon, and F3 says when prices never downloaded (152). Every area in the table was looked at today, so open bugs came first.
@@ -167,5 +174,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-24: upkeep clean. Empty profile template no longer sent to Claude (102); newest History entry is the live answer again (103).
 - 2026-12-24: upkeep clean. 1.8.0: no more false warning for Corrupting Cry, another build's save isn't "steps done" (101).
 - 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
-- 2026-12-24: upkeep clean. Less text on screens (96); runes advised correctly (97).
-- 2026-12-24: upkeep clean. Broken settings no longer stop VISR (94); Linux download a fifth smaller (95).
