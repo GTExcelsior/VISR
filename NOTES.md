@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-27 night (pull request 152)
+- Last round: 2026-12-28 (pull requests 153, 154)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150, 151, 152 (small fixes, no hurry).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-154. A release is worth it now for the faster engine (153).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -24,7 +24,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-27 | Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start, ~360-450 after heavy use; look for more of the same in PoB's OnInit/OnFrame. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
@@ -38,8 +38,6 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 Confirm each one first; drop it if it isn't worth its cost.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
-- Windows only, not reproduced: a hotkey combination with a misspelt key ("ctrl+shfit+d") probably makes `keyboard.add_hotkey`
-  raise at start (read from the code). Single keys are fine. Needs a Windows build to prove.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
   renderer/src/parser/Parser.ts and data/en/client_strings.js (raw.githubusercontent.com) list what a copy can hold;
   it also knows "Unmodifiable" (no PoE2 sample seen; VISR's FINAL_RE doesn't have it).
@@ -87,6 +85,8 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Cutting text or a list to a length hides facts, and the rules tell Claude to name only what's listed: count what each
   cap removes against the game data (found three rounds' worth: 107, 109, 110). `claude -p` on old and new input,
   5 runs each, shows it: a hidden option became the answer every time (109).
+- PoB does work VISR never uses (item lists, 153). Compare old and new engine output as JSON over the test saves and
+  every unique in Data/Uniques: identical output settles it. Measure RSS from /proc/self/status.
 - Run the whole suite once under coverage (`--cov=.`): the slowdown exposes time limits and slow code, and
   profiling what timed out found the pattern-per-name cost (116).
 - Cheap ways to find real things: start the real window with damaged settings files; list what the built program
@@ -133,6 +133,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28: upkeep clean. Engine starts sooner and uses less memory (153); a misspelt hotkey no longer stops VISR on Windows (154).
 - 2026-12-27 last: upkeep clean. From BUGS.md's open bugs: Go back reachable without a tray icon, and F3 says when prices never downloaded (152). Every area in the table was looked at today, so open bugs came first.
 - 2026-12-27 late: upkeep clean. From the bug hunt's open bugs: a copy_keys typo or negative window width no longer breaks F2 or the start, "control+" hotkeys fire on Linux (150).
 - 2026-12-27 evening: upkeep clean. History shows what a follow-up asked; a corrupted unique's price says it's an uncorrupted one's (147, both from the bug hunt's ideas).
@@ -162,4 +163,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-24: upkeep clean. Weapon-set links fixed (98); Windows test log from a million lines to 500 (99). "Shield stays after a two-hander" was wrong: PoB takes it off.
 - 2026-12-24: upkeep clean. Less text on screens (96); runes advised correctly (97).
 - 2026-12-24: upkeep clean. Broken settings no longer stop VISR (94); Linux download a fifth smaller (95).
-- 2026-12-24: upkeep clean. Linux engine start about 2 s sooner: the rewriter's character loop became a regex (93).
