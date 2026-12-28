@@ -13,7 +13,7 @@ could cost money goes to the owner as a proposal first.
 ## State
 - Last round: 2026-12-27 night (pull request 142)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.11.0 (2026-12-27, holds everything up to 139). Waiting: 140-142 (gem advice and Spirit), worth a release; 140/141's data is already published.
+- Latest release: 1.12.0 (2026-12-27, holds everything up to 146). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -44,6 +44,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   name seen in a PoE2 item copy (none found for Incubators).
 - Tiers of items from older saves are about 5% wrong.
 
+- KALGUURAN_PRICE in visr_gems.py is a dated figure (2026-12-27, eight gems, most listings 0.8 to 5 Exalted Orbs): it ages with the league.
 - When a grader or a tester says an answer "can't tell X", see whether PoB's save or data has X (that found 140).
 
 ## Proposals for the owner (major new features only; build small ones yourself)
