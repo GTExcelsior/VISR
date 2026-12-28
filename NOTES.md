@@ -10,6 +10,9 @@ Owner's rule (2026-12-27): cause no real charges. Only free or already included 
 (`ubuntu-*`, `windows-*`; larger ones cost money even here), no paid services, no API billed by use. Anything that
 could cost money goes to the owner as a proposal first.
 
+Owner's decision (2026-12-28): no "Find similar" button or trade site link for rares ("too much api hitting i dont like this").
+Don't build or propose it again. Rares stay without a price.
+
 ## State
 - Last round: 2026-12-27 night (pull request 142)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
