@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-27 late (pull request 150)
+- Last round: 2026-12-27 night (pull request 152)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150 (small fixes, no hurry).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150, 151, 152 (small fixes, no hurry).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -133,6 +133,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-27 last: upkeep clean. From BUGS.md's open bugs: Go back reachable without a tray icon, and F3 says when prices never downloaded (152). Every area in the table was looked at today, so open bugs came first.
 - 2026-12-27 late: upkeep clean. From the bug hunt's open bugs: a copy_keys typo or negative window width no longer breaks F2 or the start, "control+" hotkeys fire on Linux (150).
 - 2026-12-27 evening: upkeep clean. History shows what a follow-up asked; a corrupted unique's price says it's an uncorrupted one's (147, both from the bug hunt's ideas).
 - 2026-12-27 night: upkeep clean. Check-up and What next? see what each skill reserves: right skill to switch off 1 of 28 before, 14 of 28 after (142).
