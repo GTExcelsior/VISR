@@ -2,6 +2,10 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Fix: a typo in `config.json` could stop VISR or its F2.** A `copy_keys` that isn't a key combination (`ctrl+alt+cc`) made F2 and F3 do nothing, and a `window.width` below zero stopped VISR from starting. Both now keep their default, and the start screen names the setting.
+- **Fix:** on Linux, a hotkey written `control+...` never fired.
+
 ## 1.12.1 (2026-12-27)
 - **History shows what you asked:** follow-up answers were listed with a **?**, and now show your question.
 - **Fix:** a corrupted unique was given the uncorrupted one's market price without a word. The price list has no corrupted ones, and the answer is now told so.

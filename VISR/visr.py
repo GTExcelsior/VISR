@@ -687,7 +687,7 @@ class App:
         for key, action in ((self.cfg["hotkey_check"], "check"),
                             (self.cfg.get("hotkey_craft", "f3"), "craft"),
                             (self.cfg["hotkey_toggle"], "toggle")):
-            key = str(key).strip().lower()
+            key = str(key).strip().lower().replace("control", "ctrl")  # the Linux hook calls it ctrl
             if "+" in key:
                 combos[key] = (lambda a=action: self.q.put(("hotkey", a)))
             else:
