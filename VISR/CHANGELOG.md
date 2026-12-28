@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Go back without a tray icon:** **Check for updates** now has **Go back to the previous version** under its answer. Until now only the tray menu had it, which some desktops (GNOME) don't show.
+- **Fix:** with market prices on but never downloaded, F3 left out goals, odds and costs without a word. It now says that the prices couldn't be downloaded.
 - **Fix:** an update download that failed wrote "Update not installed" over the answer or page you had gone to in the meantime. It now only says so in the status line there, and the start screen still offers the update.
 - **Fix: a typo in `config.json` could stop VISR or its F2.** A `copy_keys` that isn't a key combination (`ctrl+alt+cc`) made F2 and F3 do nothing, and a `window.width` below zero stopped VISR from starting. Both now keep their default, and the start screen names the setting.
 - **Fix:** on Linux, a hotkey written `control+...` never fired.

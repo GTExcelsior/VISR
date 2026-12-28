@@ -127,9 +127,9 @@ VISR can get an update for you, or you can add the file yourself. It works the s
 
 **Check once a day** is off by default. Turn it on in **Setup** or under **Updates** in the tray menu. VISR then tells you when a new version or new game data is out, and still downloads nothing until you click.
 
-**No tray icon** (e.g. GNOME without a tray extension)? The start screen has the links for all of this, and the daily check is in Setup. Only going back (below) needs the tray menu.
+**No tray icon** (e.g. GNOME without a tray extension)? The start screen has the links for all of this, and the daily check is in Setup.
 
-**Going back:** **Updates > Go back to the previous version** restarts VISR as the version you had before. The current one is kept, so you can switch back the same way.
+**Going back:** click **Check for updates**, then **Go back to the previous version** under the answer (or use the tray menu: **Updates > Go back to the previous version**). VISR restarts as the version you had before. The current one is kept, so you can switch back the same way.
 
 VISR only installs releases that GitHub has locked against changes, and checks every download first. See [Privacy and security](privacy-and-security.md#updates). A copy you run from a git checkout isn't updated this way: use `git pull`.
 

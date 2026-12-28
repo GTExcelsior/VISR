@@ -1401,11 +1401,13 @@ class App:
         plan = c.get("plan")
         if plan:
             rows = craft_plan.panel_rows(plan, c.get("before"), c.get("pick"))
-        elif core.price_feed_url(self.cfg):
-            box.pack_forget()  # no prices yet
-            return
-        else:
+        elif not core.price_feed_url(self.cfg):
             rows = [[("Goals, odds and costs need market prices: ", "dim", None), ("switch them on in Setup", "link", ("setup",))]]
+        elif self._prices_done.is_set() and core.load_price_feed() is None:
+            rows = [[("No goals, odds or costs: market prices couldn't be downloaded.", "dim", None)]]
+        else:
+            box.pack_forget()  # still downloading, or no routes for this item
+            return
         self._draw_rows(box, rows, self._plan_click)
         self._expand()
         if not box.winfo_manager():
@@ -2202,7 +2204,7 @@ class App:
                 elif self.data_offer:
                     self.show_data()
                 else:
-                    self.set_body("+ No newer version or game data. You're up to date.")
+                    self.set_body("+ No newer version or game data. You're up to date.", self._back_link())
             elif self.update_offer:  # during a check the tray menu and the welcome screen have it
                 log.info("update available: %s", arg.version)
                 self._mention(f"VISR {arg.version} is out")
@@ -2215,7 +2217,7 @@ class App:
             if waiting:  # don't write over an answer or another page
                 why = str(arg) if isinstance(arg, updates.UpdateError) else "something went wrong"
                 self.set_body(f"- Couldn't check for updates: {why}.\n> Try again later, or look at "
-                              f"{updates.RELEASES_PAGE}")
+                              f"{updates.RELEASES_PAGE}", self._back_link())
         elif what == "data_ready":
             day, self.data_offer = arg.day, None
             if self.tray:
@@ -2262,6 +2264,10 @@ class App:
             return ("See what's new in the update", self.show_update)
         return ("See the new game data", self.show_data) if self.data_offer else ("Check for updates", self.check_updates_now)
 
+    def _back_link(self) -> list | None:
+        """For the update pages: not every desktop has a tray icon."""
+        return [("Go back to the previous version", self.show_go_back)] if updates.previous_version() else None
+
     def show_data(self) -> None:
         """Newer game facts for this version of VISR (visr_data): what changed, and a link to get them."""
         offer = self.data_offer
@@ -2307,7 +2313,7 @@ class App:
         # a leading "-" would be coloured like a downside
         notes = re.sub(r"^(\s*)[-+~>]\s+", "\\1\u2022 ", rel.notes, flags=re.M) or "No release notes."
         self.set_body(f"{notes}\n\n> VISR downloads it from its GitHub page, checks it against GitHub's checksum and "
-                      "restarts. Your files are kept, and you can go back from the tray menu.",
+                      "restarts. Your files are kept, and you can go back afterwards: Check for updates, or the tray menu.",
                       [(f"Download and install ({rel.size / 1e6:.1f} MB)", self.download_update),
                        ("Skip this version", self.skip_update),
                        ("Full notes", lambda: plat.open_url(updates.RELEASES_PAGE))])

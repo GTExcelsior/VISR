@@ -1025,8 +1025,9 @@ def test_check_now_then_download_and_install(app, upd):
     assert upd.log == ["check", "download", ("install", upd.file)]
 
 
-def test_check_now_without_an_update(app, upd):
+def test_check_now_without_an_update(app, upd, monkeypatch):
     import dataclasses
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: None)
     for latest in (None, dataclasses.replace(NEW, version="1.0.0"), dataclasses.replace(NEW, version="0.9.9")):
         upd.latest = latest                                    # nothing there, this version, an older one
         app.check_updates_now()
@@ -1037,6 +1038,15 @@ def test_check_now_without_an_update(app, upd):
     app.check_updates_now()
     upd.pump()
     assert "Couldn't check for updates: couldn't reach GitHub." in body(app)
+    assert "Go back" not in body(app)                          # nothing kept from before
+    # with a previous version, both answers lead back to it: not every desktop has a tray icon
+    monkeypatch.setattr(visr.updates, "previous_version", lambda: "0.9.0")
+    for latest in (None, visr.updates.UpdateError("couldn't reach GitHub")):
+        upd.latest = latest
+        app.check_updates_now()
+        upd.pump()
+        click(app, "Go back to the previous version")
+        assert "restarts as 0.9.0" in body(app)
 
 
 DATA = visr.data_mod.Offer(1_798_100_000, "d1", "https://raw.githubusercontent.com/x", 310_000, "0" * 64,
@@ -1841,6 +1851,11 @@ def test_craft_plan_gets_the_routes(crafting, monkeypatch):
     assert "Crafting routes (calculated" not in ask()
     assert "switch them on in Setup" in _panel(app)
     monkeypatch.setitem(app.cfg, "live_prices", True)
+    with monkeypatch.context() as m:                           # prices on, but the download never worked
+        m.setattr(visr.core, "load_price_feed", lambda *a: None)
+        m.setattr(app, "_refresh_prices", lambda: False)
+        ask()
+        assert "couldn't be downloaded" in _panel(app)
     monkeypatch.setattr(visr.craft_plan, "make_plan", lambda *a: 1 / 0)
     logged = []
     monkeypatch.setattr(visr.log, "exception", lambda msg, *a: logged.append(msg))      # the app fixture fails on these
