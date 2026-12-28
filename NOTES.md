@@ -16,7 +16,7 @@ Don't build or propose it again. Rares stay without a price.
 ## State
 - Last round: 2026-12-27 evening (pull request 147)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.0 (2026-12-27, holds everything up to 146). Waiting: 147 (small; goes with the next release).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
