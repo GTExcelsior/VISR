@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-28 (pull requests 153, 154)
+- Last round: 2026-12-28 (pull request 156)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-154. A release is worth it now for the faster engine (153).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-156. A release is worth it now: faster engine (153) and two Linux fixes players will notice (155 typing, 156 VISR on the inventory).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -24,7 +24,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 | Area | Last looked at | Result |
 |---|---|---|
-| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start, ~360-450 after heavy use; look for more of the same in PoB's OnInit/OnFrame. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
+| Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Memory by table: nothing big unused is left (items, skills, mod data ~30 of 125 MB Lua; TradeSiteStats 1.8 MB, not worth it); a full GC gives nothing back after heavy use. Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start, ~360-450 after heavy use; look for more of the same in PoB's OnInit/OnFrame. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
@@ -36,6 +36,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
+- BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
+- Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
 - Ritual reward and vendor windows may add lines to a copy: no real sample found yet. Exiled Exchange 2's
@@ -132,7 +134,11 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Test a missing fact on a save where only one choice is right (two gems of different cost, short of more than the small one).
 - Real prompts for that: run visr.App under Xvfb with `claude_path` set to a script that saves stdin and argv.
 
+- Window position bugs: put a fake game window on Xvfb (openbox, xfwm4) and compare winfo_rootx with _dock_pos after real moves;
+  two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
+
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28 later: upkeep clean. VISR no longer stays on the inventory on Linux, and follows the game's monitor (156).
 - 2026-12-28: upkeep clean. Engine starts sooner and uses less memory (153); a misspelt hotkey no longer stops VISR on Windows (154).
 - 2026-12-27 last: upkeep clean. From BUGS.md's open bugs: Go back reachable without a tray icon, and F3 says when prices never downloaded (152). Every area in the table was looked at today, so open bugs came first.
 - 2026-12-27 late: upkeep clean. From the bug hunt's open bugs: a copy_keys typo or negative window width no longer breaks F2 or the start, "control+" hotkeys fire on Linux (150).
