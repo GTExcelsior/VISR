@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+import visr_core as core
+
 NUM_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)")
 
 
@@ -53,7 +55,25 @@ def _counts(attrs: dict[str, int]) -> str:
     return ", ".join(f"{n} {a}" for a, n in sorted(attrs.items()))
 
 
-def tree_section(pob: dict | None, data: dict | None) -> list[str]:
+def jewel_sockets(pob: dict | None, data: dict | None) -> tuple[list[tuple[str, str]], int]:
+    """([(PoB's slot name, the jewel's text)], how many allocated sockets are empty). PoB also saves the jewels of
+    sockets that are no longer allocated. A Sinister socket comes from a unique jewel, not from a passive point."""
+    nodes = ((data or {}).get("tree") or {}).get("nodes") or {}
+    taken = {f"Jewel {nid}" for nid in ((pob or {}).get("tree") or {}).get("nodes") or [] if nodes.get(nid, ["", ""])[1] == "jewel"}
+    worn = [(slot, text) for slot, text in (pob or {}).get("jewels") or []
+            if slot in taken or nodes.get(slot.split()[-1], [""])[0].startswith("Sinister")]
+    return worn, len(taken - {slot for slot, _text in worn})
+
+
+def _jewel_line(text: str) -> str:
+    h, item = core.parse_item_header(text), core.parse_pob_item(text)
+    mods = [l for l in item["head"] if l.startswith("Radius")] + [m["line"] for m in item["mods"]] if item else []
+    base = f" ({h['base']})" if h["rarity"].upper() in ("RARE", "UNIQUE") else ""  # a Magic one's name holds it
+    return f"{h['name']}{base}: {'; '.join(mods) or 'no mods'}"
+
+
+def tree_section(pob: dict | None, data: dict | None, contrib: dict[str, str] | None = None) -> list[str]:
+    """contrib: what PoB says each jewel adds, by its slot (for "What next?")."""
     spec = (pob or {}).get("tree")
     tdata = (data or {}).get("tree") or {}
     nodes = tdata.get("nodes") or {}
@@ -64,7 +84,7 @@ def tree_section(pob: dict | None, data: dict | None) -> list[str]:
         lines.append(f"- The save uses tree version {spec['version']}; names below come from {tdata['version']}.")
     weapon_of = {nid: ws for ws, ids in (spec.get("weapon_sets") or {}).items() for nid in ids}
     who = ((pob or {}).get("class") or "", (pob or {}).get("ascendancy") or "")
-    keystones, notables, asc, sockets, unknown = [], [], [], 0, 0
+    keystones, notables, asc, unknown = [], [], [], 0
     # Only one weapon set is active at a time, so its passives are summed apart from the shared ones ("").
     small: dict[str, dict[tuple[str, str], float]] = {}
     attrs: dict[str, dict[str, int]] = {}
@@ -90,7 +110,7 @@ def tree_section(pob: dict | None, data: dict | None) -> list[str]:
             notables.append(name + tag)
             _add(stats, "", small.setdefault(ws, {}), loose.setdefault(ws, []))
         elif kind == "jewel":
-            sockets += 1
+            pass  # below
         elif kind == "attribute" or (node[0].lower() in ("attribute", "all attributes")):
             a = (spec.get("attributes") or {}).get(nid)
             if a:
@@ -121,8 +141,11 @@ def tree_section(pob: dict | None, data: dict | None) -> list[str]:
     asc_small = [_fmt(t, v) for (scope, t), v in small.get("", {}).items() if scope == "asc"]
     if asc_small:
         lines.append("- Ascendancy small passives: " + "; ".join(asc_small))
-    if sockets:
-        lines.append(f"- Jewel sockets allocated: {sockets}")
+    jewels, empty = jewel_sockets(pob, data)
+    if jewels or empty:
+        lines.append(f"- Jewel sockets allocated: {len(jewels) + empty}, " + (f"{empty} of them EMPTY." if empty else "all filled."))
+    for slot, text in jewels:
+        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {contrib[slot]}" if slot in (contrib or {}) else ""))
     if unknown:
         lines.append(f"- {unknown} allocated node(s) aren't in the tree data (PoB and VISR versions differ).")
     return lines

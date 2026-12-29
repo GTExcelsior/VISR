@@ -30,7 +30,7 @@ sequenceDiagram
    | Build notes | `character.md` |
    | Currently equipped | PoB save |
    | Skills | PoB save |
-   | Passive tree | PoB save |
+   | Passive tree, the jewels in it and how many sockets are empty | PoB save |
    | Location / act | `Client.txt` |
    | PoB save vs the game | sync warnings (level, act penalty, quest rewards, save age) |
    | Affix slots | counted from the item's mod markers |
@@ -43,7 +43,7 @@ sequenceDiagram
    | Item to evaluate | the item text |
 
    **What next?** (`plan_rules.md`) gets the same character sections without an item, plus "Your gear, slot by slot":
-   - for each equipped item, what PoB says it adds (`visr_gear_report` in `visr_pob.lua`: the build vs that slot holding a plain copy of the base),
+   - for each equipped item, what PoB says it adds (`visr_gear_report` in `visr_pob.lua`: the build vs that slot holding a plain copy of the base), and the same for each jewel in the passive tree,
    - its mod tiers (`plain_mod_tiers`): PoB2 0.27 saves name each mod; for plain lines from older saves, the mod whose roll ranges hold the values,
    - better bases, and the skills list,
    - orb prices, the notes for your build and the playbook.

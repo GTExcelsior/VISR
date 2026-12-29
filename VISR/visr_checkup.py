@@ -140,7 +140,7 @@ def wasted_passives(raw: dict, pob: dict, data: dict | None) -> list[str]:
     if not raw["skills"] or any(k.get("dot", k["dps"]) > NO_DOT * k["dps"] for k in raw["skills"]):
         return []
     found: dict[str, int] = {}
-    texts = [line for _slot, text in pob.get("slots") or [] for line in text.splitlines()]
+    texts = [line for _slot, text in (pob.get("slots") or []) + (pob.get("jewels") or []) for line in text.splitlines()]
     for nid in spec.get("nodes") or []:
         if nid not in nodes:
             continue
@@ -166,7 +166,9 @@ def examine(engine, pob: dict, area: dict | None = None, group: int | None = Non
     off = [f"Path of Building counts no damage for {raw['skill']}: {raw['off']}"] if raw.get("off") else []  # even if another is shown
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
         raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: (not k.get("basic"), k["dps"]))["group"], **ask)
-    return Check(raw, causes_of_death(raw, pob), off + damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
+    _jewels, empty = tree.jewel_sockets(pob, data)
+    bare = [f"{empty} jewel socket{'s are' if empty > 1 else ' is'} empty on your passive tree"] if empty else []
+    return Check(raw, causes_of_death(raw, pob), off + bare + damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
 # --------------------------------------------------------------------------- what helps

@@ -105,3 +105,37 @@ def test_weapon_set_passives_are_not_summed_together():
     assert "- Extra while weapon set 1 is active: 20% increased Attack Damage" in out
     assert "- Extra while weapon set 2 is active: 20% increased Attack Damage; attribute nodes (+5 each): 1 Dex" in out
     assert "- Extra while weapon set 3 is active: 20% increased Attack Damage" in out    # Master at Arms
+
+
+def test_jewels_and_empty_sockets(tmp_path):
+    a, b, other = _ids(lambda v: v[0] == "Jewel Socket", 3)
+    sinister = _ids(lambda v: v[0] == "Sinister Jewel Socket", 1)[0]
+    f = tmp_path / "b.xml"
+    f.write_text(f"""<PathOfBuilding2><Build level="90" className="Ranger"/><Items>
+<Item id="1">Rarity: RARE
+Dread Hope
+Emerald
+Item Level: 80
+Implicits: 0
+{{range:0.5}}(8-12)% increased Projectile Damage
+12% increased Damage with Bows</Item>
+<Item id="2">Rarity: MAGIC
+Archer's Emerald
+Item Level: 80
+Implicits: 0
+9% increased Projectile Damage</Item></Items>
+<Tree><Spec treeVersion="1_0" nodes="{a},{b}"><Sockets><Socket nodeId="{a}" itemId="1"/><Socket nodeId="{other}" itemId="1"/>
+<Socket nodeId="{sinister}" itemId="2"/></Sockets></Spec></Tree></PathOfBuilding2>""", encoding="utf-8")
+    pob = core.load_pob_build(f)
+    out = vt.tree_section(pob, DATA, {f"Jewel {a}": "Hit DPS 100 -> 110 (+10.0%)."})
+    at = out.index("- Jewel sockets allocated: 3, 1 of them EMPTY.")          # the unallocated one doesn't count
+    assert out[at + 1:at + 3] == [
+        "  - Dread Hope (Emerald): 10% increased Projectile Damage; 12% increased Damage with Bows. PoB: this jewel adds Hit DPS 100 -> 110 (+10.0%).",
+        "  - Archer's Emerald: 9% increased Projectile Damage"]
+    assert len(out) == at + 3
+    full = dict(pob, tree=dict(pob["tree"], nodes=[a]))
+    assert "- Jewel sockets allocated: 2, all filled." in vt.tree_section(full, DATA)
+    assert not any("Jewel" in line for line in vt.tree_section(dict(full, jewels=[], tree=dict(pob["tree"], nodes=["4"])), DATA))
+    # a jewel put in since the first answer reaches the follow-up
+    before = dict(pob, jewels=[], mtime=1)
+    assert any(line.startswith(f"- Jewel {a}, now:") for line in core.save_changes(before, pob))

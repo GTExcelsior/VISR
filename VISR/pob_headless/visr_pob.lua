@@ -299,6 +299,7 @@ end
 -- plain (no-mod) copy of its base. Small numbers mean a weak slot, i.e. the next upgrade target.
 function visr_gear_report()
 	local itemsTab = build.itemsTab
+	itemsTab:UpdateSockets()
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 	local out, use = {}, {}
@@ -308,7 +309,7 @@ function visr_gear_report()
 			local entry = use_numbers(item)
 			entry.slot_id, entry.better = slotName, better_flask(item)
 			table.insert(use, entry)
-		elseif item and not slot.nodeId and not slot.inactive and item.base
+		elseif item and not slot.inactive and item.base
 			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
 			local blank = new("Item"):Item("Rarity: NORMAL\n" .. (item.baseName or item.base.name or ""))
 			local entry = { slot = slot.label or slotName, slot_id = slotName, name = item.name, rarity = item.rarity, uncounted = uncounted(item) }

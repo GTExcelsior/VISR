@@ -145,6 +145,17 @@ def test_a_skill_the_weapon_cant_use_says_why(engine, character, tmp_path):
     assert not any("counts no damage for" in line for line in character[1].damage)
 
 
+def test_an_empty_jewel_socket_is_named():
+    class Engine:
+        def checkup(self, *a, **k):
+            return raw()
+
+    data = {"tree": {"nodes": {n: ["Jewel Socket", "jewel", [], ""] for n in "12"}}}
+    pob = {"tree": {"nodes": ["1", "2"]}, "jewels": [("Jewel 1", "")]}
+    assert cu.examine(Engine(), pob, data=data).damage == ["1 jewel socket is empty on your passive tree"]
+    assert cu.examine(Engine(), dict(pob, jewels=[("Jewel 1", ""), ("Jewel 2", "")]), data=data).damage == []
+
+
 def test_a_main_skill_left_out_is_named_though_another_is_shown():
     got = [dict(raw(), off="This skill requires a Shield", skill="Shield Wall", dps=0, skills=[{"group": 2, "name": "Lightning Rod", "dps": 9.0}]),
            dict(raw(), skill="Lightning Rod", skills=[])]
