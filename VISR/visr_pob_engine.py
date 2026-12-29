@@ -422,4 +422,9 @@ def contribution_lines(report: dict | None) -> dict[str, str]:
         out[s["slot_id"]] = ("; ".join(changes_lines(ch, limit=8)) + ".") if ch else "almost nothing PoB tracks."
         if s.get("uncounted"):
             out[s["slot_id"]] += " Not in these numbers, PoB can't calculate them: " + "; ".join(s["uncounted"]) + "."
+    for u in (report or {}).get("use") or []:  # flasks and charms: no build stat moves with them
+        better = u.get("better")
+        out[u["slot_id"]] = _use_line(u) + "." + (
+            f" The best base you can use, {better['name']} (level {better['level']}), recovers {_num(better['amount'])} without any mods; "
+            f"this one's base {_num(better['mine'])}." if better else "")
     return out

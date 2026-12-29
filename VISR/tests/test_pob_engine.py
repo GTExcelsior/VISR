@@ -264,6 +264,7 @@ def test_engine_puts_a_flask_next_to_the_worn_one(engine, tmp_path):
     worn = {13: ("Flask 1", "Substantial Grand Life Flask\nGrand Life Flask\nImplicits: 0\n62% increased Amount Recovered\n"),
             14: ("Charm 1", "Thawing Charm\nThawing Charm\nImplicits: 1\nUsed when you become Frozen\n50% increased Duration\n")}
     text = BUILD.read_text(encoding="utf-8").replace("Charm Slots: 0", "Charm Slots: 1")
+    text = text.replace('characterLevelAutoMode="true"', 'characterLevelAutoMode="false"', 1).replace('level="1"', 'level="55"', 1)
     for n, (slot, item) in worn.items():
         text = text.replace('<ItemSet id="1"', f'<Item id="{n}">\nRarity: MAGIC\n{item}</Item>\n<ItemSet id="1"', 1)
         text = text.replace(f'<Slot itemId="0" itemPbURL="" name="{slot}"/>', f'<Slot itemId="{n}" itemPbURL="" name="{slot}"/>')
@@ -289,6 +290,16 @@ def test_engine_puts_a_flask_next_to_the_worn_one(engine, tmp_path):
                  "Item Level: 80\n--------\nUsed when you become Frozen (implicit)\n--------\nUsed automatically when condition is met.\n")
     assert "This one: lasts 3 s; gives Immune to Freeze; uses 40 of 40 charges." in charm
     assert "Worn in Charm 1 (Thawing Charm): lasts 4.5 s; gives" in charm and "can't calculate" not in charm
+    # "What next?" hears what the worn ones do, and the best flask a level 55 character can use
+    lines = pe.contribution_lines(engine.gear_report(pob, timeout=30))
+    assert lines["Flask 1"] == ("recovers 421 Life over 5 s; uses 10 of 75 charges. The best base you can use, Transcendent Life Flask "
+                                "(level 50), recovers 840 without any mods; this one's base 260.")
+    assert lines["Charm 1"].startswith("lasts 4.5 s;") and "best base" not in lines["Charm 1"]
+    import visr_core as core
+    import visr_gems as gems
+    import visr_items as items
+    plan = "\n".join(items.gear_report_section(core.load_pob_build(save), gems.load_pob_data(), lines, 90))
+    assert "- PoB: this item recovers 421 Life" in plan and "- PoB: this item adds " in plan
 
 
 def test_engine_same_item_changes_nothing(engine):
