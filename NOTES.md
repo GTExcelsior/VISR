@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-29 (pull requests 163, 164)
+- Last round: 2026-12-28 night, owner's time (pull requests 165, 166, 167)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-164 (158 and 160 are build notes, already out as game data). A release is worth it now: flasks compared (163, 164), odds on white items (163), uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-167 (158 and 160 are build notes, already out as game data). A release is worth it now: jewels and empty sockets seen (165, 167), Runeforged bases judged with their Ward (166), flasks compared (163, 164), odds on white items (163), uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -28,7 +28,7 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-27 | vulture + pyflakes again after 1.11/1.12: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Not graded yet: a jewel for a socket in use, foci and wands, Runeforged bases, the Check-up's "Ask Claude which first". PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Jewels in the tree were never read from the save (165), Runeforged bases compared without Ward (166), "Ask Claude which first" made up a Life jewel until the socket was measured (167). Wand, focus and staff graded: right, also that a staff costs the focus (8 of 8). Not graded yet: Sinister sockets (Voices), Time-Lost jewels, talismans, sceptres with minions. PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Worldcutter Duelist added, Greentusk line for Cyclone (160); Herald of Ice Ritualist with Fellflight (158). Popular and without notes: Spiral Volley poison Assassin (see ideas), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
@@ -59,6 +59,10 @@ Confirm each one first; drop it if it isn't worth its cost.
 - KALGUURAN_PRICE in visr_gems.py is a dated figure (2026-12-27, eight gems, most listings 0.8 to 5 Exalted Orbs): it ages with the league.
 - When a grader or a tester says an answer "can't tell X", see whether PoB's save or data has X (that found 140).
 
+- What next? and F2 know jewels now; "I equipped this" still doesn't offer jewel sockets (equip_slots skips them), and the Gear page doesn't list jewels.
+- The Check-up doesn't try a better jewel in a socket that is in use, only in an empty one (0.7 s each).
+- One run of a prompt script exited with 1 in ~20 on 2026-12-28, its message lost; 36 repeats with errors shown were fine. Keep stderr when scripting the engine.
+
 ## Proposals for the owner (major new features only; build small ones yourself)
 - None open
 
@@ -87,6 +91,11 @@ Confirm each one first; drop it if it isn't worth its cost.
 - A plain Ctrl+C copy (no mod headers) gets no affix slots and tiers. The page and docs now say so (163); reading them from the text isn't worth code.
 
 ## What works (how to run a round well)
+- Naming a gap without a measured way to close it makes Claude invent one (the Life jewel, 167): after adding a fact, read every prompt that gets it, not only the one you fixed.
+- Look for whole parts of the save VISR never reads: that found the jewels (165). Prompts without a window: subclass visr.App without its __init__ (cfg, engine, current, craft) and call _check_prompt / _plan_prompt; 2 s each.
+- Test in 4 groups at once (smoke; checkup; engine + craft; the rest with -n 2), each in its own copy: 26 s. Export VISR_POB_SRC inside the script: without it 39 engine tests skip and still look green.
+- A branch build that is queued for more than 5 minutes without jobs, with nothing else running, is stuck on GitHub's side (25 minutes lost once): start it again. Give the wait a 12 minute limit; a build takes 4 to 6.
+- 16 `claude -p` answers at once are fine on the session's machine: 8 take 30 s.
 - Try one item of every kind through real answers, not only through the code: a case with one right answer, 6 runs, then
   read the "unsure:" lines. Each named a fact VISR had and didn't send (163, 164). Add a control where the answer must not change.
 - Several Xvfb windows of visr.App at the same moment: one can fail to start. Make the prompts one after the other, then ask in parallel.
@@ -156,6 +165,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-28 night (after 164): upkeep clean. What next? on a save with an empty and a wasted jewel socket: jewels mentioned 0 of 8 before, 8 of 8 after (165). F3 sent players from a Runeforged base to a plain one 5 of 8 before, 0 of 8 after (166). Check-up measures jewels for an empty socket (167).
 - 2026-12-29: upkeep clean. F2 on a flask that heals twice as much: UPGRADE 1 of 12 before, 6 of 6 after; F3 on white items called odds unsure 11 of 12 before, 1 of 12 after (163). What next? on a level 16 flask at level 90: mentioned 0 of 8 before, 8 of 8 after (164).
 - 2026-12-28 late night: upkeep clean. F2, F3 and What next? name the lines PoB can't calculate, on the item and on the one it replaces: rare quiver over Drillneck UPGRADE 8 of 8 before, SIDEGRADE 8 of 8 after; control unchanged (161).
 - 2026-12-28 night: upkeep clean. Worldcutter build notes: replacing Greentusk with a rare sword advised in 7 of 8 answers before, 0 of 8 after (160). Engine memory and start measured per file: nothing worth patching.
@@ -185,4 +195,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-25: upkeep clean. F2 on currency answers at once without Claude; small prices no longer read as 0 (108).
 - 2026-12-25: upkeep clean. Support descriptions are sent whole, and Better supports shows one for every support (107).
 - 2026-12-25: upkeep clean. A failed follow-up no longer shows above the History answer (105); F2 rules use the measured odds (106). Windows start measured: fine.
-- 2026-12-25: upkeep clean. Pages without a verdict are 40 px shorter (104).
