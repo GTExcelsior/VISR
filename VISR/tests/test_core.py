@@ -105,6 +105,7 @@ def test_failures_say_what_to_do():
             ("FileNotFoundError: [Errno 2] No such file or directory", "SOMETHING WENT WRONG", False),
             (core.retry_text(529) + " for 90s without an answer.", "BUSY", False),
             (core.retry_text(429) + " for 90s without an answer.", "BUSY", False),
+            ("There's an issue with the selected model (sonet). It may not exist or you may not have access to it.", "MODEL NOT", False),
             ("No answer within 90s (timeout_s in config.json).", "IN TIME", True),
             ("Claude stopped (code 3) without an answer.", "SOMETHING WENT WRONG", False)):
         got = core.explain_failure(message)

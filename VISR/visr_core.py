@@ -2270,6 +2270,8 @@ FAILURES = (  # (pattern in the message, verdict line, what to do about it, does
      "CAN'T REACH CLAUDE", "Check your internet connection, then try again.", False),
     (r"overloaded|claude is (busy|limiting)|rate.?limit|\b(429|5\d\d)\b", "CLAUDE IS BUSY",
      "This is on Claude's side and usually passes. Try again in a minute.", False),
+    (r"issue with the selected model", "MODEL NOT AVAILABLE",
+     "Claude Code doesn't know this model, or your plan doesn't include it. Set `model` in config.json to sonnet, opus or haiku.", False),
     (r"no answer within", "NO ANSWER IN TIME", "Try again. If it keeps happening, set a faster `model` in config.json, such as haiku.", True),
 )
 
