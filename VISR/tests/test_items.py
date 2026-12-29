@@ -344,6 +344,27 @@ def test_no_percentages_when_many_groups_are_unmeasured():
     assert "Side: prefix" in odds("Iron Ring", Prefix=1, Suffix=1)
 
 
+def test_better_bases_dont_cost_ward_or_other_damage():
+    def names(name, base):
+        return [t.split(" (")[0] for t in vi.better_bases(name, base, IT, 100)]
+    seen = 0
+    for name, base in IT["bases"].items():
+        ward = (base.get("armour") or {}).get("Ward", 0)
+        if ward:
+            seen += 1
+            assert all(max((b.get("armour") or {}).get("Ward", 0) for b in (IT["bases"][n], *IT["bases"][n].get("same_name", ()))) >= ward
+                       for n in names(name, base)), name
+    assert seen > 500
+    assert "Slipstrike Vest" not in names("Runeforged Slipstrike Vest", IT["bases"]["Runeforged Slipstrike Vest"])
+    assert "Guardian Bow" not in names("Adherent Bow", IT["bases"]["Adherent Bow"])       # more physical, less with the fire damage
+    assert "Obliterator Bow" in names("Crude Bow", IT["bases"]["Crude Bow"])
+
+
+def test_base_line_has_the_movement_penalty():
+    for penalty, text in ((0.05, "5%"), (0.03, "3%"), (0.015, "1.5%")):
+        assert f"Armour 285, {text} movement penalty" in vi.base_line("X", {"type": "Shield", "armour": {"Armour": 285.0, "MovementPenalty": penalty}})
+
+
 def test_better_bases_need_the_attributes_too():
     mitts = IT["bases"]["Stocky Mitts"]
     assert "Massive Mitts" in vi.better_bases("Stocky Mitts", mitts, IT, 82)[0]                    # attributes unknown

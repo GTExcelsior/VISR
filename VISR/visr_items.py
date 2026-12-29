@@ -123,7 +123,7 @@ def orbs_can_add(mod: dict, tags: set[str]) -> bool:
 def base_line(name: str, base: dict) -> str:
     parts = [f"{name} ({base['type']}" + (f", {base['sub']}" if base.get("sub") else "") + ")"]
     if base.get("armour"):
-        parts.append(", ".join(f"{k} {int(v)}" for k, v in base["armour"].items()))
+        parts.append(", ".join(f"{v * 100:g}% movement penalty" if k == "MovementPenalty" else f"{k} {int(v)}" for k, v in base["armour"].items()))
     w = base.get("weapon")
     if w and w.get("PhysicalMax"):
         aps = w.get("AttackRateBase") or 1
@@ -139,11 +139,14 @@ def base_line(name: str, base: dict) -> str:
     return "; ".join(parts)
 
 
-def _base_score(base: dict) -> float:
+def _base_score(base: dict) -> tuple[float, float]:
+    """(defences or physical DPS, what a better base must not have less of: Runic Ward or DPS of every type)."""
     if base.get("armour"):
-        return sum(v for k, v in base["armour"].items() if k != "Ward")
+        a = base["armour"]
+        return sum(a.get(k, 0) for k in ("Armour", "Evasion", "EnergyShield")), a.get("Ward", 0)
     w = base.get("weapon") or {}
-    return (w.get("PhysicalMin", 0) + w.get("PhysicalMax", 0)) / 2 * (w.get("AttackRateBase") or 1)
+    every = sum(v for k, v in w.items() if k.endswith(("Min", "Max")))
+    return tuple(d / 2 * (w.get("AttackRateBase") or 1) for d in (w.get("PhysicalMin", 0) + w.get("PhysicalMax", 0), every))
 
 
 ATTR_IN_REACH = 20  # missing Str/Dex/Int that a ring or a few passives can give
@@ -160,7 +163,7 @@ def better_bases(name: str, base: dict, it: dict, max_level: int | None, attrs: 
     need more attributes than the character has come last, or not at all when far out of reach."""
     if not max_level or base["type"] in ("Ring", "Amulet", "Belt", "Jewel", "Charm", "Flask"):
         return []
-    mine = _base_score(base)
+    mine, keep = _base_score(base)
     out = []
     for n, b in ((n, b) for n, first in it["bases"].items() for b in (first, *first.get("same_name", ()))):
         if b["type"] != base["type"] or b.get("sub") != base.get("sub") or b is base:
@@ -172,8 +175,8 @@ def better_bases(name: str, base: dict, it: dict, max_level: int | None, attrs: 
         short = [(k, b[f"req_{k.lower()}"], have) for k, have in (attrs or {}).items() if b.get(f"req_{k.lower()}", 0) > have]
         if any(need - have > ATTR_IN_REACH for _k, need, have in short):
             continue
-        s = _base_score(b)
-        if mine and s >= mine * 1.25 and (s, n) not in [o[1:3] for o in out]:
+        s, other = _base_score(b)
+        if mine and s >= mine * 1.25 and other >= keep and (s, n) not in [o[1:3] for o in out]:
             out.append((not short, s, n, b, "".join(f"; needs {need} {k}, has {have}" for k, need, have in short)))
     out.sort(key=lambda o: o[:3], reverse=True)
     return [f"{n} ({'base DPS' if b.get('weapon') else 'defences'} {s:.0f} vs {mine:.0f}, "
