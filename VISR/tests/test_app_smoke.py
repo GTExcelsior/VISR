@@ -231,7 +231,9 @@ def test_it_moves_though_another_window_is_above_on_linux(app):
         game.attributes("-topmost", True)
         game.update()
         visr.win_show_at(app.root, x, y)
-        app.root.update()
+        until = time.time() + 2
+        while app.root.winfo_rootx() != x and time.time() < until:  # a busy machine is slow to report the move
+            app.root.update()
         got = app.root.winfo_rootx()
         game.destroy()
         assert got == x

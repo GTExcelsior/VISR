@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix: lines that only work at times counted for nothing.** Path of Building takes a condition such as "during any Flask Effect", "while Leeching" or "when on Full Life" as not met until you tick it, so VISR's numbers left such a line out without a word: a ring with 15% elemental penetration during flask effects showed no damage gain on a Lightning Arrow build, while it's worth +27% whenever a flask is active. F2, F3 and What next? now name the line and give the change with it, also when the item you'd replace has one.
+- **Fix:** with a misspelt `model` in config.json, or one your plan doesn't include, VISR only said "Try again". It now says which setting to change.
 - **Fix: a follow-up could show the wrong verdict.** When a follow-up failed and you pressed **Try again**, the red "CLAUDE LIMIT REACHED" or "ANSWER CUT OFF" stayed above the good answer. And when one follow-up had changed the verdict, the first verdict came back after the next one if you had opened another page, such as Gear or History.
 - **Fix: after "I equipped this", Claude was told your Full DPS is 0.** Path of Building's Full DPS stays 0 until you tick a skill for it. VISR now passes on the DPS of your main skill in that case.
 - **Fix:** when Claude couldn't answer, VISR sometimes (5 of 60 tries) missed the reason in Claude Code's error text and said "SOMETHING WENT WRONG" instead.
