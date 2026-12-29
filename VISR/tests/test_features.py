@@ -1157,3 +1157,33 @@ def test_a_support_can_be_traded_for_another_of_its_family_and_tier():
     view = {"supports": [{"name": "Fire Mastery"}], "types": set(), "minion_types": set()}
     got = {c["name"]: c["replaces"] for c in gems.cuttable_supports(view, data, 5)}
     assert got == {"Lightning Mastery": "Fire Mastery"}
+
+
+# --------------------------------------------------------------------------- skills socketed in a meta gem
+def _meta_group(main=2):
+    g = _group("Cast on Critical", "Rapid Casting I")
+    g["gems"][1:1] = [dict(g["gems"][0], name="Comet", level=8)]
+    return dict(g, main=main)
+
+
+def test_skills_in_a_meta_gem_are_owned_skills():
+    """PoB's import puts Cast on Critical, the Comet in it and its supports in one group: only the first was seen."""
+    pob = dict(POB, slots=[], skills=[_meta_group()], main_group=1)
+    meta, comet = gems.skill_views(pob, DATA)
+    assert (meta["name"], comet["name"], comet["host"]) == ("Cast on Critical", "Comet", "Cast on Critical")
+    assert not meta["supports"] and [s["name"] for s in comet["supports"]] == ["Rapid Casting I"]
+    text = "\n".join(gems.gem_sections(gems.gem_item(UNCUT_SKILL.replace("9", "13"), DATA), pob, DATA, 60))
+    assert "Comet (8 -> 13)" in text and "Comet (T" not in text      # to level, not to make again
+    line = next(l for l in text.splitlines() if l.startswith("- Comet (gem level 8"))
+    assert "socketed in Cast on Critical" in line and "[PoB's main skill]" in line
+    main_meta = gems.gem_sections(gems.gem_item(UNCUT_SKILL, DATA), dict(pob, skills=[_meta_group(1)]), DATA, 60)
+    assert any(l.startswith("- Cast on Critical (") and "[PoB's main skill]" in l for l in main_meta)
+
+
+def test_a_support_that_cannot_help_a_triggered_skill_is_not_offered():
+    comet = gems.group_views(_meta_group(), DATA["gems"])[1]
+    alone, = gems.group_views(_group("Comet"), DATA["gems"])
+    offered, normal = ({c["name"] for c in gems.cuttable_supports(v, DATA, 5)} for v in (comet, alone))
+    assert "Unleash" in normal and "Unleash" not in offered and "Magnified Area II" in offered
+    odd = _group("Comet", "Pierce II")                                # one that fits nothing still shows
+    assert [s["name"] for s in gems.group_views(odd, DATA["gems"])[0]["supports"]] == ["Pierce II"]

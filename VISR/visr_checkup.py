@@ -363,7 +363,8 @@ def support_swaps(engine, pob: dict, data: dict, raw: dict) -> list[Fix]:
     also instead of the weakest one that does."""
     all_gems, dps = data["gems"], raw["dps"]
     groups = pob.get("skills") or []
-    view = gems.skill_view(groups[raw["group"] - 1], all_gems) if 0 < raw["group"] <= len(groups) else None
+    views = gems.group_views(groups[raw["group"] - 1], all_gems) if 0 < raw["group"] <= len(groups) else []
+    view = next((v for v in views if v["name"] == raw["skill"]), views[0] if views else None)
     if not dps or not view:
         return []
     names = {g["name"] for g in view["supports"]}

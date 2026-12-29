@@ -965,6 +965,7 @@ def _pob_skill_groups(root) -> list[dict]:
             "label": node.get("label") or "", "slot": node.get("slot") or "",
             "source": node.get("source") or "",
             "enabled": (node.get("enabled") or node.get("active") or "true") == "true",
+            "main": max(1, _int(node.get("mainActiveSkill"), 1)),  # which of its active skills PoB shows
             "gems": gems,
         })
     return groups

@@ -212,6 +212,43 @@ def test_an_empty_jewel_socket_on_a_real_character(engine, tmp_path):
     assert fix.gains[0][1] > 0.05 and " with " in cu.fix_text(fix)
 
 
+def _with_meta_gem(folder, shown, only=False):
+    """The character with a Comet in Cast on Critical, saved like PoB's import does (shown: the skill PoB shows)."""
+    def gem(name, file, skill, level=15):
+        return f'<Gem enabled="true" gemId="Metadata/Items/Gems/{file}" level="{level}" nameSpec="{name}" quality="0" skillId="{skill}"/>'
+    group = (f'<Skill enabled="true" label="" mainActiveSkill="{shown}">' + gem("Cast on Critical", "SkillGemCastOnCritical", "MetaCastOnCritPlayer")
+             + gem("Comet", "SkillGemComet", "CometPlayer") + gem("Rapid Casting I", "SupportGemRapidCasting", "SupportRapidCastingPlayer", 1) + "</Skill>")
+    save, xml = folder / "meta.xml", CHARACTER.read_text(encoding="utf-8")
+    if only:
+        xml = re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", r"\1</SkillSet>", xml, flags=re.S)
+    save.write_text(re.sub(r"<SkillSet [^>]*>", lambda m: m[0] + group, xml, count=1), encoding="utf-8")
+    return core.load_pob_build(save)
+
+
+def test_a_skill_in_a_meta_gem_does_the_damage(engine, tmp_path):
+    """After an import PoB shows the meta gem, which deals nothing: the page said 0 DPS or never named the Comet."""
+    c = cu.examine(engine, _with_meta_gem(tmp_path, 1, only=True), AREA)
+    assert c.raw["skill"] == "Comet" and c.raw["dps"] > 0 and [s["name"] for s in c.raw["skills"]] == ["Comet"]
+    c = cu.examine(engine, _with_meta_gem(tmp_path, 1), AREA)       # a side skill doesn't become the main one
+    assert c.raw["skill"] == "Lightning Arrow" and "Comet" in [s["name"] for s in c.raw["skills"]]
+
+
+def test_supports_of_a_skill_in_a_meta_gem(engine, tmp_path):
+    """The supports tried must fit the Comet, not the Cast on Critical that holds it."""
+    pob, data, tried = _with_meta_gem(tmp_path, 2), gems.load_pob_data(), []
+    c = cu.examine(engine, pob, AREA, data=data)
+    assert c.raw["skill"] == "Comet"
+
+    class Watch:
+        def try_out(self, *args, **arg):
+            tried.extend(arg["names"])
+            return engine.try_out(*args, **arg)
+    cu.support_swaps(Watch(), pob, data, c.raw)
+    comet = data["gems"]["Comet"]
+    assert "Concentrated Area" in tried and "Unleash" not in tried
+    assert all(gems.support_fits(data["gems"][n], {*comet["types"], "Triggered"}) for n in tried)
+
+
 def test_other_checks_never_see_the_check_ups_settings(engine, character):
     """An F2 check in between gets the build as saved, and the check-up carries on afterwards."""
     pob, c = character
