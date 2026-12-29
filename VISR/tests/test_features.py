@@ -1195,3 +1195,18 @@ def test_a_support_that_cannot_help_a_triggered_skill_is_not_offered():
     assert "Unleash" in normal and "Unleash" not in offered and "Magnified Area II" in offered
     odd = _group("Comet", "Pierce II")                                # one that fits nothing still shows
     assert [s["name"] for s in gems.group_views(odd, DATA["gems"])[0]["supports"]] == ["Pierce II"]
+
+
+@pytest.mark.parametrize("name", ["Spectre: Blood Elemental", "Summon Spectre", "Companion: Hungry Wolf", "Tamed Companion"])
+def test_a_captured_monster_is_a_minion_skill(name):
+    """A save names these gems after the monster, and the game data has them as "Spectre: {0}" and "Companion: {0}"."""
+    pob = dict(POB, slots=[], skills=[_group(name, "Heft")], main_group=1)
+    uncut = gems.gem_item(UNCUT_SKILL.replace("9", "20"), DATA)
+    text = "\n".join(gems.gem_sections(uncut, pob, DATA, 90))
+    assert f"{name} ({pob['skills'][0]['gems'][0]['level']} -> 20)" in text
+    assert f"- {name} (gem level" in text and "Minion, a captured monster" in text
+    offered = {c["name"] for c in gems.cuttable_supports(gems.skill_views(pob, DATA)[0], DATA, 5)}
+    assert {"Minion Mastery", "Feeding Frenzy II"} <= offered
+    assert "tagged Minion/" in "\n".join(core.skills_section(pob, DATA))
+    copied = gems.gem_item(f"Item Class: Skill Gems\nRarity: Gem\n{name}\n--------\nLevel: 19\n", DATA)
+    assert copied["data"]["type"] == "Minion"

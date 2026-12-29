@@ -1953,6 +1953,13 @@ def save_changes(old: dict | None, new: dict | None) -> list[str]:
             "and these steps are done: don't advise them again)"] + lines
 
 
+def gem_key(name: str) -> str:
+    """The game data's name for a gem. It has one gem for every captured monster ("Spectre: {0}"); a save and the game
+    name the monster ("Spectre: Blood Elemental"), and Path of Building calls one added by hand "Summon Spectre"."""
+    name = {"Summon Spectre": "Spectre: ", "Tamed Companion": "Companion: "}.get(name, name)
+    return re.sub(r"^(Spectre|Companion|Soul Crystal): .*", r"\1: {0}", name)
+
+
 def spirit_cost(g: dict, level: int = 1) -> int:
     """Spirit this gem reserves at that gem level; 0 where the game data gives no figure."""
     cost = g.get("spirit") or 0
@@ -1984,7 +1991,7 @@ def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
             # A skill's supports raise what it reserves, and the save doesn't say by how much.
             more = ", more with its supports" if sups and not x["support"] else ""
             return (f"{x['name']} (lvl {x['level']}{q}" + (f", reserves {cost} Spirit{more})" if cost else ")")
-                    + ("" if x["support"] else skill_tags(facts.get(x["name"], {}))))
+                    + ("" if x["support"] else skill_tags(facts.get(gem_key(x["name"]), {}))))
         where = f" [{g['slot']}]" if g.get("slot") else ""
         lines.append(f"- {', '.join(name(a) for a in actives)}{where}"
                      + (": " + ", ".join(name(s) for s in sups) if sups else ": no supports")

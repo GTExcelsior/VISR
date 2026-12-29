@@ -67,7 +67,7 @@ def gem_item(text: str, data: dict | None) -> dict | None:
     if h["rarity"] != "Gem" and "gem" not in cls:
         return None
     gems = (data or {}).get("gems", {})
-    g = gems.get(name)
+    g = gems.get(core.gem_key(name))
     if "support" in cls or (g and g.get("support")):
         kind = "support"
     elif g and is_spirit_gem(g):
@@ -203,7 +203,7 @@ def group_views(group: dict, gems: dict) -> list[dict]:
     supports = [g for g in group["gems"] if g["support"]]
     out = []
     for active in actives:
-        info = gems.get(active["name"], {})
+        info = gems.get(core.gem_key(active["name"]), {})
         granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
         if granted:
             info = dict(info, **granted)
@@ -254,6 +254,12 @@ def support_capacity(pob: dict | None, data: dict | None) -> dict[str, dict]:
 def _spirit(g: dict, level: int = 1) -> str:
     cost = core.spirit_cost(g, level)
     return f", {cost} Spirit" if cost else ""
+
+
+def is_captured(name: str) -> bool:
+    """A Spectre or Companion gem. No uncut gem makes one, but one can raise its level (GGG staff on Spectres in
+    forum thread 3741818, Maxroll's Huntress guide on Companions)."""
+    return core.gem_key(name) in ("Spectre: {0}", "Companion: {0}")
 
 
 def is_spirit_gem(g: dict) -> bool:
@@ -335,7 +341,8 @@ def _col(c: str) -> str:
 
 def _skill_line(v: dict, gems: dict) -> str:
     info = v["info"]
-    tier = f"tier {info['tier']}" if info.get("tier") else "not cuttable (granted by a weapon or ascendancy)"
+    tier = (f"tier {info['tier']}" if info.get("tier") else "a captured monster" if is_captured(v["name"])
+            else "not cuttable (granted by a weapon or ascendancy)")
     sups = ", ".join(f"{s['name']} ({_col(gems.get(s['name'], {}).get('colour', ''))}, "
                      f"tier {gems.get(s['name'], {}).get('tier', '?')})" for s in v["supports"]) or "none"
     kind = info.get("type") or "?"
@@ -485,7 +492,7 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                   f"- It makes a new skill gem of tier {lvl} or lower at level {lvl}, or raises an existing "
                   f"skill gem below level {lvl} to level {lvl}. A level-{lvl} gem needs character level {req}."]
         lvlable = [v for v in views if v["info"].get("type") and not is_spirit_gem(v["info"]) and v["level"] < lvl
-                   and v["info"].get("tier", 0) >= 1 and not v.get("from_notes")]
+                   and (v["info"].get("tier", 0) >= 1 or is_captured(v["name"])) and not v.get("from_notes")]
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
         have = weapon_types(pob, data)

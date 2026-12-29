@@ -820,3 +820,52 @@ def test_supports_for_skills_in_meta_gems_match_pob(engine, tmp_path):
         view = gems.group_views(pob["skills"][i - 1], all_gems)[1]
         mine = {n for n, g in supports.items() if gems.support_fits(g, view["types"], view["minion_types"])}
         assert mine == {n for at, skill, n in theirs if (at, skill) == (str(i), name) and n in supports}, name
+
+
+def test_supports_for_a_captured_monster_match_pob(engine, tmp_path):
+    """A save calls the gem "Spectre: Hungry Wolf", which the game data doesn't know: the Check-up had no support to try."""
+    import visr_checkup as checkup
+    import visr_gems as gems
+    data, base = gems.load_pob_data(), (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    supports = {n: g for n, g in data["gems"].items() if g.get("support")}
+    for kind, gem_id, skill in (("Spectre", "SummonSpectre", "SummonSpectrePlayer"), ("Companion", "SummonBeast", "SummonBeastPlayer")):
+        monster = engine._call(lambda: engine.lua.execute(
+            "local r = {} for id in pairs(data.spectres) do if (data.minions[id] or {}).name == 'Hungry Wolf' then table.insert(r, id) end end "
+            "table.sort(r) return r[1]"), timeout=30)
+        group = (f'<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" gemId="Metadata/Items/Gems/SkillGem{gem_id}" level="19" '
+                 f'nameSpec="{kind}: Hungry Wolf" quality="0" skillId="{skill}" skillMinion="{monster}"/>'
+                 '<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemHeft" level="1" nameSpec="Heft" quality="0" skillId="SupportHeftPlayer"/></Skill>')
+        xml = re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", lambda m: m[1] + group + "</SkillSet>", base, count=1, flags=re.S)
+        save = tmp_path / f"{kind}.xml"
+        save.write_text(re.sub(r"(<Build [^>]*>)", lambda m: f'{m[1]}<Spectre id="{monster}"/><BeastCompanion id="{monster}"/>', xml, count=1), encoding="utf-8")
+        pob = core.load_pob_build(save)
+        engine.ensure_loaded(pob, timeout=30)
+        theirs = engine._call(lambda: engine.lua.execute("""
+            local r = {}
+            for _, g in pairs(data.gems) do
+                local e = g.grantedEffect
+                if e and e.support and calcLib.canGrantedEffectSupportActiveSkill(e, build.calcsTab.mainEnv.player.mainSkill) then table.insert(r, g.name) end
+            end
+            return table.concat(r, "\\n")"""), timeout=30)
+        view, = gems.group_views(pob["skills"][0], data["gems"])
+        mine = {n for n, g in supports.items() if gems.support_fits(g, view["types"], view["minion_types"])}
+        assert mine and mine == set(theirs.split("\n")) & set(supports)
+        assert checkup.support_swaps(engine, pob, data, engine.checkup(pob, timeout=30))
+
+
+def test_two_companions_keep_their_own_names(engine, tmp_path):
+    """The Check-up called the first one by the second one's name."""
+    names = ["Hungry Wolf", "Vile Vulture"]
+    ids = engine._call(lambda: engine.lua.execute(
+        "local r = {} for id in pairs(data.spectres) do r[(data.minions[id] or {}).name or ''] = id end "
+        f"return r['{names[0]}'] .. ' ' .. r['{names[1]}']"), timeout=30).split(" ")
+    groups = "".join(f'<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSummonBeast" level="19" '
+                     f'nameSpec="Companion: {n}" quality="0" skillId="SummonBeastPlayer" skillMinion="{i}"/></Skill>' for n, i in zip(names, ids))
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    xml = re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", lambda m: m[1] + groups + "</SkillSet>", xml, count=1, flags=re.S)
+    beasts = "".join(f'<BeastCompanion id="{i}"/>' for i in ids)
+    save = tmp_path / "two.xml"
+    save.write_text(re.sub(r"(<Build [^>]*>)", lambda m: m[1] + beasts, xml, count=1), encoding="utf-8")
+    for i, name in enumerate(names, 1):
+        raw = engine.checkup(core.load_pob_build(save), group=i, timeout=30)
+        assert raw["dps"] > 0 and raw["skill"] == f"Companion: {name}" and [x["name"] for x in raw["skills"]] == [f"Companion: {n}" for n in names]

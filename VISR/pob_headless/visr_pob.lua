@@ -237,9 +237,13 @@ local function show_damage_skill()
 	end
 end
 
+-- All Spectres share one skill in PoB, which is named after the last of them (Companions too): take this one's monster.
 local function skill_name()
 	local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-	return skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name or nil
+	local name = skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name
+	local monster = skill and skill.minion and skill.minion.minionData and skill.minion.minionData.name
+	local kind = name and monster and (name:match("^Spectre: ") or name:match("^Companion: "))
+	return kind and kind .. monster or name
 end
 
 local KEY_STATS = { "Life", "EnergyShield", "Mana", "Spirit", "FireResist", "ColdResist", "LightningResist",

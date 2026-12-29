@@ -4,6 +4,7 @@ Releases have a version number; builds between releases are named by commit. The
 
 ## Unreleased
 - **Fix: poison and ignite counted for nothing on Viper Strike, traps, Flameblast and other skills** that Path of Building rates by one use instead of by the second. The Check-up said their poison supports add no damage and told you to replace them; F2, F3 and What next? missed what an item does for them. They now count like every other skill.
+- **Fix: VISR didn't recognise Spectre and Companion gems**, because a save names them after the monster. Gem advice offered them only a few general supports and no way to level them, and the Check-up never found a better support. Both now treat them like every other minion skill: build notes for spectre and companion builds are found, and of two Spectres or Companions the right one is named.
 - **Fix: F2 called a plain life flask an UPGRADE when your flask feeds your damage**, as with The Lethal Draw quiver. It now says how much damage the swap costs.
 - **Radiant Grief build notes** now apply to every ascendancy that plays it, and know that Light Radius, Fireflower and Solerai's Radiance are part of the damage.
 - **Fix:** with a mistyped hotkey in config.json the start screen still told you to press it, and a single key such as `f22x`, or any typo on Linux, did nothing without a word. VISR now names the setting to correct.
