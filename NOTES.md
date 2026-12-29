@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-29 evening UTC (pull requests 177, 178, 179)
+- Last round: 2026-12-29 night UTC (pull requests 182, 183, 184)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.13.0 (2026-12-29, holds everything up to 181). Waiting: nothing.
+- Latest release: 1.13.0 (2026-12-29, holds everything up to 181). Waiting: 182 to 184. 183 is a serious fix (Viper Strike, traps), so a release is worth it.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -28,21 +28,19 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-29 | vulture + pyflakes after 170: nothing new worth removing |
 | Simpler screens: clutter, unclear words, too many clicks | 2026-12-29 | All pages looked at again: clean; F3 "If it lands" was only true at 2 m (178). History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Jewels in the tree were never read from the save (165), Runeforged bases compared without Ward (166), "Ask Claude which first" made up a Life jewel until the socket was measured (167). Wand, focus and staff graded: right, also that a staff costs the focus (8 of 8). Sceptre on a minion build: the minions' damage was never passed on (170), nor any damage for a skill in a meta gem (171). Talisman on a shapeshifter: maximum Rage counted as nothing (172). Lines with a condition ("during any Flask Effect") counted as nothing without a word (175). Time-Lost jewels: PoB mixed in the last jewel's numbers (173), answers themselves right 12 of 12. PoB puts the enemy 2 m away until the player types a distance: "further than 6m" was worth nothing and "within 2m" always counted (177), and the Check-up told archers to replace Longshot (179). Not graded yet: Sinister sockets (Voices). PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Jewels in the tree were never read from the save (165), Runeforged bases compared without Ward (166), "Ask Claude which first" made up a Life jewel until the socket was measured (167). Wand, focus and staff graded: right, also that a staff costs the focus (8 of 8). Sceptre on a minion build: the minions' damage was never passed on (170), nor any damage for a skill in a meta gem (171). Talisman on a shapeshifter: maximum Rage counted as nothing (172). Lines with a condition ("during any Flask Effect") counted as nothing without a word (175). Time-Lost jewels: PoB mixed in the last jewel's numbers (173), answers themselves right 12 of 12. PoB puts the enemy 2 m away until the player types a distance: "further than 6m" was worth nothing and "within 2m" always counted (177), and the Check-up told archers to replace Longshot (179). Skills PoB rates by one use (Viper Strike, traps, Flameblast) had no poison or ignite in VISR's damage figure, so the Check-up called poison supports useless and F3 aimed a poison dagger at elemental damage (183). A flask that feeds The Lethal Draw was judged by recovery alone (184). Not graded yet: Sinister sockets (Voices). PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left. The window-moving test waits for the move now (176) |
-| Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
-| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Worldcutter Duelist added, Greentusk line for Cyclone (160); Herald of Ice Ritualist with Fellflight (158). Popular and without notes: Spiral Volley poison Assassin (see ideas), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
+| Documentation: README, docs, pictures against what the app does today | 2026-12-29 | using.md read again after 1.13.0: current. 12-27: using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
+| Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-29 | Every 1.0 build on poebuilds.cc compared with our `Applies:` lines: Radiant Grief was covered for 1 of 9 ascendancies (184). Without notes by views: Ice Strike Invoker (rares, Maligaro's Virtuosity), Comet and Spark Stormweaver, Lightning Arrow Deadeye, Demon Form Infernalist with Reverie (its pages show planned gear), Sandblast Master at Arms. Earlier: Worldcutter (160), Fellflight Ritualist (158) |
 | Other PoE2 tools: what players like about them that fits VISR | 2026-12-27 | Status lines of a copy (Sanctified, Mirrored, Fractured Item) checked: handled. Map-mod warnings are done (121). Nothing new |
 
 ## Small ideas, ready to try
 Confirm each one first; drop it if it isn't worth its cost.
 - A unique that grants a keystone the tree doesn't have reaches Claude as a bare name. PoB2's
   src/Data/KeywordPopups.lua says what it does (that settled Feral). Only Feral, Chaos Incarnate, Wayfarer found: a build note was enough.
-- Spiral Volley Assassin has no notes: poebuilds.cc builds _COrgU822r4, KZy705iS1oY (Barczi), y2M0JJuDBbE (CyclonDefinitiv). All three wear The Lethal Draw and the Opportunity life flask (the quiver turns the flask's recovery into damage; PoB calculates that, so first show an answer going wrong), two carry a Greentusk in the other weapon set.
 - 161 names the lines PoB can't calculate for items in the active weapon set. A unique worn only in the other set (a Greentusk for Parried) isn't compared, so those builds still need their notes.
 - Passives have the same gap (PoB marks a node's uncounted lines too), but the tree section already gives Claude every keystone's and ascendancy's text. Only worth a look if an answer goes wrong.
-- With a misspelt key combination (`ctrl+shfit+d`) the start screen says it does nothing, but its text and the footer still say to press it, and visr.log only says "hotkeys registered". Seen on real Windows with 1.13.0. Name the wrong one in the log, and don't tell the player to press it.
-- BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
+- BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file).
 - Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
   one Xvfb. Never in serial runs (CI) nor in 360 openings of the real app. Worth fixing only with a way to reproduce it.
@@ -74,6 +72,9 @@ Confirm each one first; drop it if it isn't worth its cost.
 - The Check-up doesn't try a better jewel in a socket that is in use, only in an empty one (0.7 s each).
 - One run of a prompt script exited with 1 in ~20 on 2026-12-28, its message lost; 36 repeats with errors shown were fine. Keep stderr when scripting the engine.
 
+- Demon Form with Reverie (it makes the life flask work all the time): F2 on a rare body armour praises losing "Reverie's flask restrictions". Every Demon Form page seen shows planned gear, one Fireball Infernalist (IvIOcBXj0VA) a real Reverie: write notes once a played one turns up.
+- The Check-up's skill list still counts a triggered skill without a known rate by its average hit (Flamewalker, Heart of Ice), next to damage a second for the rest.
+
 ## Proposals for the owner (major new features only; build small ones yourself)
 - None open
 
@@ -103,6 +104,11 @@ Confirm each one first; drop it if it isn't worth its cost.
 - A plain Ctrl+C copy (no mod headers) gets no affix slots and tiers. The page and docs now say so (163); reading them from the text isn't worth code.
 
 ## What works (how to run a round well)
+- Make a test save of any popular build in 5 minutes: a Lua script through `engine.lua.execute` with `build=main.modes.BUILD`: spec:SelectClass / SelectAscendClass,
+  AllocNode by a notable's name, `new("Item"):Item(text)` + BuildModList + itemsTab:AddItem + slots[name]:SetSelItemId, gem groups + skillsTab:ProcessSocketGroup,
+  then build:SaveDB("x"). Run the Check-up, F2 and F3 on it and ask whether a player of that build would agree: that found 183 in one look.
+- Which popular builds lack notes: poebuilds.cc/poe2/skills lists every build by skill (portrait alt = ascendancy, view count); compare with visr_builds.load_builds(). A build's own page has the worn gear.
+- Before writing a build note, check whether PoB can measure the fact: a measured line (184's flask) helps every build and never gets old.
 - Try a kind of build nobody has tried (minions, meta gem, totem), not only a kind of item: compare what PoB's own tooltip shows (Build.lua AddStatComparesToTooltip) with what VISR passes on. That found 170. A minion save: swap the SkillSet in pob_checkup_build.xml for one Skeletal Arsonist and empty both weapons (test in test_pob_engine.py).
 - Compare the same item twice, and in another order, in one engine: numbers that change show leftovers from the last check (173).
 - To find such gaps in bulk: put every rollable line on a ring and compare its damage in PoB with and without one setting (177: distance, shock,
@@ -189,6 +195,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-29 night: upkeep clean. A mistyped hotkey is named and no screen says to press it (182). Check-up on a poison Viper Strike build: 153 DPS with every poison support "useless" before, 4,176 and poison supports +15 to +21% after (183). F2: plain flask over Opportunity UPGRADE 6 of 6 before, 0 of 8 after; rare belt over Solerai's Radiance UPGRADE 5 of 12 before, 0 of 13 after; control ring UPGRADE both times (184).
 - 2026-12-29 evening: upkeep clean. F2 on a quiver good only beyond 6 m: DOWNGRADE 5 of 8 before, 0 of 8 after; one good only within 2 m: UPGRADE 4 of 8 before, 0 of 8 after; control UPGRADE 8 of 8 both times (177). F3 "If it lands" says the same, a failed F3 step keeps its reason, tests leave history.json alone (178). Check-up: Longshot II +0% before, +27% after (179).
 - 2026-12-29 afternoon: upkeep clean. Four items with a line that only works at times: its damage named in 0 of 32 F2 answers before, 32 of 32 after; control without leech DOWNGRADE 8 of 8 both times; What next? 0 of 8 to 7 of 8 (175). A misspelt `model` says so (176).
 - 2026-12-29 midday: upkeep clean. F2 on a talisman with +18 maximum Rage (+11% damage at full Rage): DOWNGRADE 8 of 8 before, 0 of 8 after (172). Two Time-Lost jewels checked in a row: +2.0% shown for one worth +3.4%, now right (173).
@@ -218,4 +225,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-26: upkeep clean. Crafting facts list desecrated mods only while the item can still get or reveal one (115); `claude -p` already coped, so a small gain.
 - 2026-12-25: upkeep clean. Tiered unidentified items answer at once; a craft from an Exceptional base is kept (114).
 - 2026-12-25: upkeep clean. Items you can't use yet are recognised again (112); unidentified items answer at once (113).
-- 2026-12-25: upkeep clean. F2 on map fragments, keys, Baryas, Ultimatums, Logbooks shows their price without Claude (111).
