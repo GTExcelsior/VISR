@@ -145,7 +145,10 @@ def tree_section(pob: dict | None, data: dict | None, contrib: dict[str, str] | 
     if jewels or empty:
         lines.append(f"- Jewel sockets allocated: {len(jewels) + len(empty)}, " + (f"{len(empty)} of them EMPTY." if empty else "all filled."))
     for slot, text in jewels:
-        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {contrib[slot]}" if slot in (contrib or {}) else ""))
+        adds = (contrib or {}).get(slot)
+        if adds and re.search(r"\bAllocate", text):  # From Nothing, Voices: PoB keeps those passives without the jewel
+            adds = "what it lets you allocate, which PoB can't put a number on. Don't call it weak."
+        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {adds}" if adds else ""))
     if unknown:
         lines.append(f"- {unknown} allocated node(s) aren't in the tree data (PoB and VISR versions differ).")
     return lines
