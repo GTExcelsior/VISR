@@ -24,13 +24,14 @@ RING = "Item Class: Rings\nRarity: Rare\nTempest Whorl\nTopaz Ring\n--------\nIt
 
 
 @pytest.fixture(scope="module")
-def app():
+def app(tmp_path_factory):
     # One HUD for the whole module: CI's Tk can fail to start a second interpreter.
     import time
     with pytest.MonkeyPatch.context() as mp:
         def reraise(*_a):
             raise   # VISR logs an error in its loops and goes on; a test must see it  # noqa: PLE0704
         mp.setattr(visr.log, "exception", reraise)
+        mp.setattr(core, "HISTORY_PATH", tmp_path_factory.mktemp("visr") / "history.json")   # not a developer's own
         mp.setattr(visr.plat, "start_hotkeys", lambda on_key, combos: None)
         mp.setattr(visr.plat, "hotkeys_available", lambda: None)
         mp.setattr(visr.plat, "start_tray", lambda *a, **k: None)
@@ -891,6 +892,7 @@ def test_a_follow_up_keeps_the_verdict_that_counts(app, monkeypatch):
     app.try_again()
     assert app.verdict_lbl.cget("text") == "UPGRADE"
     finish(app, "Yes.")
+    assert "failed" not in app.history[0]
     assert app.verdict_lbl.cget("text") == "UPGRADE" and body(app).startswith("Q: good for maps?")
     app.start_followup("and with no life on it?")
     finish(app, "VERDICT: DOWNGRADE\nThen no.")
@@ -2631,3 +2633,28 @@ def test_a_hotkey_with_an_unknown_key_is_named(app, monkeypatch):
     monkeypatch.setitem(app.cfg, "hotkey_check", "ctrl+shfit+d")
     app._register_hotkeys()
     assert "ctrl+shfit+d" in app._update_lines()
+
+
+def test_a_failed_crafting_step_stays_there_after_a_choice(crafting, monkeypatch):
+    """Going to the list of budgets and back left an empty page: no reason, no "Try again"."""
+    import test_craft
+    app = crafting
+    app.begin_craft(test_craft._item("Boots", "Lizardscale Boots", "Magic", 82, "MovementVelocity5"))
+    _settle(app)
+    app.q.put(("error", app.gen, "usage limit reached"))
+    app._pump()
+    failed = body(app)
+    assert "usage limit reached" in failed and "Try again" in failed
+    app._choose_budget()
+    _click(app, "Back")
+    assert body(app) == failed and app.verdict_lbl.cget("text") == "CLAUDE LIMIT REACHED" and _panel(app)
+    app.set_budget(50)                                            # another plan: still the same failure, and the next try uses it
+    _settle(app)
+    assert "usage limit reached" in body(app) and "BUDGET 50 Ex" in _panel(app)
+    app.try_again()
+    _settle(app)
+    finish(app, "PLAN: SLAM\nGo.")
+    app._choose_budget()
+    _click(app, "Back")
+    assert "usage limit" not in body(app) and "Go." in body(app)
+    app.end_craft()

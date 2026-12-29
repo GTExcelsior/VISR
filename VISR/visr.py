@@ -1582,10 +1582,12 @@ class App:
         if not cur:
             return
         self.set_header(*cur["header"])
-        self._show_last_verdict()
-        self._render_answer(getattr(self, "_last_text", "") if cur.get("answer") else "", partial=False)
         if cur.get("answer"):
+            self._show_last_verdict()
+            self._render_answer(self._last_text, partial=False)
             self.show_ask()
+        elif cur.get("failed"):
+            self._show_failure(*cur["failed"])
         self.show_plan()
 
     def _show_choices(self, rows: list[tuple]) -> None:
@@ -1816,6 +1818,8 @@ class App:
         marked as cut off and isn't kept in History."""
         self.working = False
         self._back_to_answer()
+        if self.current is not None:
+            self.current["failed"] = (message, partial)  # to show again after a list of crafting choices
         asked = (self.current or {}).get("followups")
         self.followup_q = asked[-1][0] if asked else None  # the last one answered, not the one that failed
         title, advice, setup = core.explain_failure(message)
@@ -1937,6 +1941,7 @@ class App:
             src = f"PoB Lv {pob['level']} < Lv {lvl}: re-import"
         self.set_status(f"{self.model_name} · {secs:.1f}s · {src}")
         if self.current is not None:
+            self.current.pop("failed", None)
             q = self.followup_q
             if q:
                 self.current.setdefault("followups", []).append((q, text))
