@@ -104,7 +104,7 @@ Cold resistance is 34% after the Act 3 penalty: your biggest gap.
 ```
 
 For this, VISR gives Claude, on top of what it gets for an item check:
-- **What each equipped item adds**: Path of Building compares your build with that slot holding a plain copy of the same base. A slot that adds little is the cheapest place to gain.
+- **What each equipped item adds**: Path of Building compares your build with that slot holding a plain copy of the same base. A slot that adds little is the cheapest place to gain. For flasks it's what they recover, and the best flask base you can use.
 - **Every mod's tier** on your equipped items, the best tier that exists, and the best you can find at your current area level. An item already at the best tier that drops now isn't worth chasing yet.
 - **Stronger bases** you can already wear, and your skills and supports.
 

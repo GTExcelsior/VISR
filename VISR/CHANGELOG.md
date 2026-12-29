@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **What next? now notices an outdated flask.** It knew neither what your flasks recover nor that a better one exists: with a level 16 Life Flask on a level 90 character, 0 of 8 test answers mentioned it. Now 8 of 8 suggest the Ultimate Life Flask, a cheap step with 3.5 times the base recovery.
 - **F2 and F3 on a flask now compare it with the one you wear.** VISR knew what the new flask recovers but not your own, so for a flask that heals twice as much, only 1 of 12 test answers said UPGRADE and most said your flask's recovery wasn't known. Now 6 of 6 say UPGRADE, with both amounts. Charms get the same: how long each lasts, what it gives and its charges.
 - **Fix: F3 on a Normal (white) item had no odds.** VISR told Claude neither which mods it can get nor their chances, so 11 of 12 test answers called the odds unsure, some because "this base has no measured weights". Now 9 of 12 give real odds, and 1 of 12 is unsure. F2 gets the same facts.
 - **Fix:** on flasks, charms and items without mods, F2 and F3 listed help text such as "Right click to drink" as lines Path of Building can't calculate.

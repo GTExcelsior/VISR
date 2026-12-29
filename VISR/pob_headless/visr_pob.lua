@@ -118,6 +118,20 @@ local function use_compared(item)
 	return { this = use_numbers(item), worn = worn }
 end
 
+-- The strongest flask base of the same kind the character can use, if it recovers clearly more than this one's.
+local function better_flask(item)
+	local kind = item.base.flask and item.rarity ~= "UNIQUE" and (item.base.flask.life and "life" or "mana")
+	local best
+	for _, base in pairs(kind and data.itemBases or {}) do
+		local amount = base.type == "Flask" and not base.hidden and base.flask[kind]
+		if amount and (base.req.level or 0) <= build.characterLevel and amount >= item.base.flask[kind] * 1.25
+			and amount > (best and best.amount or 0) then
+			best = { name = base.name, amount = amount, mine = item.base.flask[kind], level = base.req.level }
+		end
+	end
+	return best
+end
+
 -- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
 -- "I equipped this" buttons.
 local function equip_slots(item)
@@ -287,10 +301,14 @@ function visr_gear_report()
 	local itemsTab = build.itemsTab
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
-	local out = {}
+	local out, use = {}, {}
 	for slotName, slot in pairs(itemsTab.slots) do
 		local item = itemsTab.items[slot.selItemId]
-		if item and not slot.nodeId and not slot.inactive and item.base and not item.base.flask and not item.base.charm
+		if item and item.base and (item.base.flask or item.base.charm) and not slot.nodeId and not slot.inactive and slot.shown() then
+			local entry = use_numbers(item)
+			entry.slot_id, entry.better = slotName, better_flask(item)
+			table.insert(use, entry)
+		elseif item and not slot.nodeId and not slot.inactive and item.base
 			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
 			local blank = new("Item"):Item("Rarity: NORMAL\n" .. (item.baseName or item.base.name or ""))
 			local entry = { slot = slot.label or slotName, slot_id = slotName, name = item.name, rarity = item.rarity, uncounted = uncounted(item) }
@@ -306,7 +324,7 @@ function visr_gear_report()
 		end
 	end
 	table.sort(out, function(a, b) return a.slot_id < b.slot_id end)
-	return { slots = out, unset = unset_stages() }
+	return { slots = out, use = use, unset = unset_stages() }
 end
 
 -- ---------------------------------------------------------------------------------------------- check-up

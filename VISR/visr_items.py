@@ -816,7 +816,7 @@ def gear_report_section(pob: dict | None, data: dict | None, contrib: dict[str, 
             title += " [marked as equipped in VISR; not in the PoB save]"
         lines.append(title)
         if contrib and slot in contrib:
-            lines.append("- PoB: this item adds " + contrib[slot])
+            lines.append("- PoB: this item " + ("" if base and base["type"] in MAGIC_ONLY else "adds ") + contrib[slot])
         if base:
             lines.append(f"- Base: {base_line(name, base)}")
             if h["rarity"].lower() != "unique":
