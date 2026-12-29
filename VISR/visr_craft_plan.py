@@ -312,7 +312,9 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
             return None  # half an answer could be the wrong one
         res = compare(text) or {}
         now = res.get("vitals")
-        tried = [(_worth(now, r["vitals"]), r["vitals"]) for r in res.get("results") or [] if r.get("vitals")] if now else []
+        after = [dict(r["vitals"], dps=now["dps"] * (1 + r["rage"]["with"] / 100), rage=True) if r.get("rage") else r["vitals"]
+                 for r in res.get("results") or [] if r.get("vitals")] if now else []
+        tried = [(_worth(now, v), v) for v in after]
         if not tried:
             return None
         best = max(tried, key=lambda x: x[0])
@@ -330,6 +332,8 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
     better = worth > 0.01 and bool(ups)
     shown = ups[:2] + downs[:1] if better else downs[:2] + ups[:1]
     text = ", ".join(f"{checkup._pct(v)} {what}" for what, v in shown)
+    if new.get("rage") and "damage" in text:
+        text += " (at full Rage)"
     return better, text + " (with its quality raised to 20%)" * (bool(text) and raises_quality(item_text, data))
 
 

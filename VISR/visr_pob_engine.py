@@ -360,6 +360,11 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
         if r.get("lost"):
             lines.append("  - PoB can't calculate these lines of the item it replaces, so their loss is NOT in the numbers: "
                          + "; ".join(r["lost"]) + ".")
+        if r.get("rage"):
+            g = r["rage"]
+            most = f"{_num(g['max_before'])} -> {_num(g['max_after'])}" if g["max_before"] != g["max_after"] else _num(g["max_after"])
+            lines.append(f"  - These count your Rage as 0, as Path of Building does until it's typed in. At full Rage (maximum {most}) this "
+                         f"item changes your damage by {g['with']:+.1f}%, not {g['without']:+.1f}%.")
         if r.get("quality"):
             lines.append("  - These count the item's own quality. Raising it to 20% would add: "
                          + "; ".join(changes_lines(r["quality"], limit=4)) + ".")

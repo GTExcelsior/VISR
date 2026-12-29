@@ -533,6 +533,38 @@ def test_a_minion_build_sees_its_minions_damage(engine, tmp_path):
     assert aims and any(word in aims[0].keys[0][1] for word in ("Minion", "AlliesInPresence"))
 
 
+def test_an_item_that_raises_rage_counts_at_full_rage(engine):
+    """PoB counts Rage as 0 until it's typed in, so +18 to maximum Rage was no damage at all and the answer a DOWNGRADE."""
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_checkup_build.xml")
+    item = "Item Class: %s\nRarity: Rare\nWoe Song\n%s\n--------\nItem Level: 82\n--------\n%s\n"
+    angry = item % ("Amulets", "Gold Amulet", "Gain 3 Rage when Hit by an Enemy")
+    calm = item % ("Amulets", "Gold Amulet", "+20 to maximum Life")
+    belt = item % ("Belts", "Fine Belt", "+18 to Maximum Rage")
+
+    def compare(text, *worn):
+        res = engine.compare(pob, text, timeout=30, swaps=[{"slot_id": "Amulet", "item": t} for t in worn])
+        return res["results"][0], "\n".join(pe.compare_section(res))
+    r, said = compare(belt, angry)
+    assert r["rage"]["without"] == pytest.approx(0, abs=0.5) and 13 < r["rage"]["with"] < 16  # 148 / 130 = +13.8%, and its ignites
+    assert "At full Rage (maximum 30 -> 48)" in said and ", not +0.0%" in said
+    unset = engine.gear_report(pob, [{"slot_id": "Amulet", "item": angry}], timeout=30)["unset"]
+    assert '"Rage" as 0' in "\n".join(pe.unset_lines(unset)) and "maximum of 30" in "\n".join(pe.unset_lines(unset))
+    assert "maximum 0 -> 30" in compare(angry)[1]          # the item that gives the build its Rage
+    assert "maximum 30 -> 0" in compare(calm, angry)[1]    # and the one that takes it away
+    assert "Rage" not in compare(belt)[1]                  # nothing gains Rage: more of it is worth nothing
+
+
+def test_the_finished_item_counts_at_full_rage():
+    import test_craft as tc
+    import visr_craft_plan as cp
+    text = tc._item("Boots", "Lizardscale Boots", "Magic", 82, "MovementVelocity5", "ColdResist2")
+    plan = cp.make_plan(text, tc.DATA, None, tc.FEED, 25, 0.0, [cp.Aim((("Prefix", "IncreasedLife"),))])
+    now = {"dps": 100.0, "ehp": 1000.0, "hits": {}}
+    res = {"vitals": now, "results": [{"vitals": dict(now, dps=96.0), "rage": {"with": 11.0, "without": -4.0}}]}
+    better, words = cp.try_finished(plan, text, lambda t: res, tc.DATA)
+    assert better and "+11% damage (at full Rage)" in words
+
+
 def test_engine_tries_the_finished_item(engine):
     """The crafting panel's "if it lands" line: PoB gets the finished item as VISR writes it."""
     import test_craft as tc
