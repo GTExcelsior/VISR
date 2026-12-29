@@ -404,6 +404,29 @@ def test_engine_gear_report_has_the_jewels(engine, tmp_path):
     assert "DPS" in adds[f"Jewel {socket}"] and f"Jewel {away}" not in adds
 
 
+@pytest.mark.parametrize("name, line", [
+    ("Undying Hate\nTimeless Jewel", "Passives in radius are Conquered by the Abyssals"),
+    ("From Nothing\nDiamond", "Passives in radius of Pain Attunement can be Allocated without being connected to your tree"),
+    ("Split Personality\nRuby", "Can Allocate Passive Skills from the Shadow's starting point"),
+    ("Voices\nSapphire", None), ("Megalomaniac\nDiamond", None)])  # PoB counts these two
+def test_a_jewel_that_changes_the_tree_is_no_empty_socket(engine, tmp_path, name, line):
+    """Trying another jewel in its socket leaves PoB's tree as it is: the numbers showed only gains, and no loss was named."""
+    mods = line or ("Allocates 3 Sinister Jewel sockets" if name.startswith("Voices") else "Allocates Kite Runner")
+    save = tmp_path / "tree.xml"
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    item = f'<Item id="20">Rarity: UNIQUE\n{name}\nRadius: Large\nImplicits: 0\n{mods}</Item>'
+    xml = xml.replace('nodes="1221,', 'nodes="60735,61104,28268,29941,18882,24045,1221,', 1).replace("<ItemSet ", item + "<ItemSet ", 1)
+    save.write_text(xml.replace("<Sockets/>", '<Sockets><Socket nodeId="60735" itemId="20"/></Sockets>'), encoding="utf-8")
+    pob = core.load_pob_build(save)
+    other = "Item Class: Jewels\nRarity: Magic\nEmerald\n--------\nItem Level: 80\n--------\n15% increased Projectile Damage\n"
+    res = engine.compare(pob, other, timeout=30)
+    worn = next(r for r in res["results"] if (r.get("replacing") or "").startswith(name.split("\n")[0]))
+    assert worn["lost"] == ([line] if line else [])
+    if line:  # and when it's the jewel you look at, copied from the game, where a long mod takes two lines
+        text = f"Item Class: Jewels\nRarity: Unique\n{name}\n--------\nRadius: Large\n--------\nItem Level: 80\n--------\n" + line.replace(" without", "\nwithout")
+        assert engine.compare(pob, text, timeout=30)["uncounted"] == [line]
+
+
 def test_a_radius_jewel_gets_its_own_numbers(engine, tmp_path):
     """PoB gave the first passive in the radius what the jewel checked before this one grants."""
     save = tmp_path / "radius.xml"

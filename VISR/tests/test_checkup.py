@@ -202,6 +202,16 @@ def test_another_skill_and_another_penalty(engine, character):
     assert early["enemy"]["normal"] < c.enemy["normal"] / 3
 
 
+@pytest.mark.parametrize("gem", ["", '<Gem enabled="false" level="1" nameSpec="Spark" quality="0" skillId="SparkPlayer"/>'])
+def test_a_socket_group_without_a_skill_is_no_skill(engine, tmp_path, gem):
+    """PoB calculates a bare attack for it, and the page offered "<No active skills>" with that damage."""
+    save = tmp_path / "group.xml"
+    xml = CHARACTER.read_text(encoding="utf-8")
+    save.write_text(xml.replace("</SkillSet>", f'<Skill enabled="true" label="" mainActiveSkill="1">{gem}</Skill></SkillSet>', 1), encoding="utf-8")
+    raw = cu.examine(engine, core.load_pob_build(save), AREA).raw
+    assert [s["name"] for s in raw["skills"]] == ["Lightning Arrow", "Lightning Rod"]
+
+
 def test_an_empty_jewel_socket_on_a_real_character(engine, tmp_path):
     save = tmp_path / "socket.xml"  # the same character with the way to a jewel socket allocated
     save.write_text(CHARACTER.read_text(encoding="utf-8").replace('nodes="1221,', 'nodes="60735,61104,28268,29941,18882,24045,1221,', 1), encoding="utf-8")

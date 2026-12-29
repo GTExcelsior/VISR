@@ -360,6 +360,14 @@ LEVEL_LOG = """2026/12/13 19:10:00 4 d [DEBUG Client 1] Generating level 33 area
 """
 
 
+def test_thorns_have_a_name(tmp_path):
+    """PoB saves them as a gem without a name, in a group with a label."""
+    f = tmp_path / "thorns.xml"
+    f.write_text("""<PathOfBuilding2><Build level="90"/><Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true" label="Thorns" source="Thorns">
+<Gem enabled="true" level="1" nameSpec="" quality="0" skillId="ThornsPlayer"/></Skill></SkillSet></Skills></PathOfBuilding2>""", encoding="utf-8")
+    assert "- Thorns (lvl 1): no supports" in core.skills_section(core.load_pob_build(f))
+
+
 def test_pob_skills_and_quests(tmp_path):
     f = tmp_path / "ExileOne.xml"
     f.write_text(POB_SKILLS_XML, encoding="utf-8")
