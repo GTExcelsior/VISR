@@ -2,6 +2,10 @@
 -- visr_load(xml) loads the player's build; visr_compare(itemText) reports what equipping the item
 -- (or toggling a flask/charm) changes, using PoB's display stats exactly like its item tooltips.
 
+-- PoB's weapon list has no sceptres (0.28.1), so trying one in the main hand counted as a two-handed weapon and took the
+-- shield or focus off. They have no weapon damage, so nothing else in the calculations looks them up there.
+data.weaponTypeInfo.Sceptre = data.weaponTypeInfo.Sceptre or { oneHand = true, melee = false, flag = "Sceptre" }
+
 local function actor_changes(out, list, actor, base, new, whose)
 	local flags = actor.mainSkill and actor.mainSkill.activeEffect and actor.mainSkill.activeEffect.statSet
 		and actor.mainSkill.activeEffect.statSet.skillFlags or {}

@@ -404,6 +404,23 @@ def test_engine_gear_report_has_the_jewels(engine, tmp_path):
     assert "DPS" in adds[f"Jewel {socket}"] and f"Jewel {away}" not in adds
 
 
+def test_another_sceptre_leaves_the_shield_on(engine, tmp_path):
+    """PoB's weapon list has no sceptres: trying one counted as a two-handed weapon, and the shield's loss as the sceptre's."""
+    save = tmp_path / "sceptre.xml"
+    save.write_text("""<PathOfBuilding2><Build className="Witch" level="80" targetVersion="0_1"/><Items activeItemSet="1">
+<Item id="1">Rarity: RARE\nDoom Song\nRattling Sceptre\nItem Level: 80\nImplicits: 0\n+10 to Intelligence</Item>
+<Item id="2">Rarity: RARE\nDread Ward\nPainted Tower Shield\nItem Level: 80\nImplicits: 0\n+100 to maximum Life</Item>
+<ItemSet id="1"><Slot name="Weapon 1" itemId="1"/><Slot name="Weapon 2" itemId="2"/></ItemSet></Items></PathOfBuilding2>""", encoding="utf-8")
+    pob = core.load_pob_build(save)
+    text = ("Item Class: Sceptres\nRarity: Rare\nFoe Chant\nRattling Sceptre\n--------\nItem Level: 80\n--------\n+30 to Intelligence\n")
+    main = next(r for r in engine.compare(pob, text, timeout=30)["results"] if r["slot_id"] == "Weapon 1")
+    changes = {c["stat"]: c["diff"] for c in main["changes"]}
+    assert changes["Int"] == 20 and "Life" not in changes and "Armour" not in changes
+    staff = text.replace("Sceptres", "Staves").replace("Rattling Sceptre", "Ashen Staff")  # two-handed: the shield does come off
+    main = next(r for r in engine.compare(pob, staff, timeout=30)["results"] if r["slot_id"] == "Weapon 1")
+    assert {c["stat"]: c["diff"] for c in main["changes"]}["Life"] < -90
+
+
 @pytest.mark.parametrize("name, line", [
     ("Undying Hate\nTimeless Jewel", "Passives in radius are Conquered by the Abyssals"),
     ("From Nothing\nDiamond", "Passives in radius of Pain Attunement can be Allocated without being connected to your tree"),

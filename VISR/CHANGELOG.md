@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: F2 on a sceptre took your shield or focus off.** Path of Building's weapon list has no sceptres, so it counted one as two-handed: every sceptre looked much worse than it is (the one you hold, checked against itself, lost up to 30% of your effective hit pool), and What next? gave your sceptre the credit for your shield.
 - **Fix: F2 could tell you to replace a jewel your passive tree depends on.** Path of Building's numbers for another jewel in that socket leave out what From Nothing, Controlled Metamorphosis and Split Personality let you allocate, and what a Timeless Jewel (Heroic Tragedy, Undying Hate) does to the passives around it. VISR showed only the gains: a plain rare jewel over one of these was an UPGRADE in 8 of 12 test answers, now 0 of 12. F2 names the loss, and What next? no longer says a Timeless Jewel adds "almost nothing".
 - **Fix:** What next? now gets the numbers Path of Building does have for Megalomaniac and Voices, instead of "can't put a number on".
 - **Fix:** the Check-up listed an empty socket group, or one with its gem switched off, as a skill called "<No active skills>" with the damage of a bare attack.
