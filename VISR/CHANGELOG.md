@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: Time-Lost jewels got part of the previous jewel's numbers.** After a change of jewel, Path of Building still gives one passive in the radius what the last jewel granted, so checking two jewels one after the other mixed them up: in a test with two passives in the radius, a jewel worth +3.4% damage showed +2.0%, and one worth nothing showed +1.4%.
 - **Fix: Rage counted for nothing.** Each point of Rage gives 1% more attack damage, but Path of Building counts it as 0 until you type a number in, so VISR told Claude that +18 to Maximum Rage does nothing for your damage. A talisman with 11% more damage at full Rage was called a DOWNGRADE in 8 of 8 test answers; now in 0 of 8. F2 and F3 give the change at full Rage too, also for an item that is your only source of Rage, and the Check-up and What next? say how much damage your Rage adds.
 - **Fix: item checks said nothing about damage when your skill sits in a meta gem.** After an import, Path of Building shows Cast on Critical itself, which deals none, so F2 on an amulet with +3 to Spell Skills left out that your Comet hits 53% harder. F2, F3 and What next? now measure the skill that does the most damage in that case, as the Check-up does. F2 and F3 also tell Claude which skill the damage figures are for.
 - **Fix:** F2 and F3 gave Claude your free Spirit, life and mana twice under one name, once as a percentage without a % sign.
