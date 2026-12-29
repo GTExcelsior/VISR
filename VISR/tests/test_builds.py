@@ -63,6 +63,8 @@ def test_the_build_is_matched_by_ascendancy_and_skill():
     # a skill that isn't the main one still finds the build
     assert title(save("Titan", group("Infernal Cry"), group("Sunder"))) == "Slam Titan"
     assert title(save("Spirit Walker", group("Explosive Spear"), group("Wild Protector"))) == "Companion Spirit Walker"
+    # a save names a captured monster's gem after the monster
+    assert title(save("Infernalist", group("Spectre: Blood Elemental"))) == "Minion Infernalist"
     # a Knight who swings himself gets the sword notes, one whose Squire does the work gets the Squire's
     assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=2)) == "Charged Slash Duelist"
     assert title(save("Knight", group("Summon Squire"), group("Charged Slash"), main=1)) == "Squire Knight"

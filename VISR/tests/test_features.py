@@ -373,8 +373,9 @@ def test_pob_skills_and_quests(tmp_path):
     f.write_text(POB_SKILLS_XML, encoding="utf-8")
     pob = core.load_pob_build(f)
     assert pob["main_group"] == 2
-    assert [g["gems"][0]["name"] for g in pob["skills"]] == ["Dagger Stab", "Blade of Night"]
-    stab, bon = pob["skills"]
+    # a removed group is gone and an empty one stays, as in Path of Building, whose main group is a place in this list
+    assert [[x["name"] for x in g["gems"]][:1] for g in pob["skills"]] == [["Dagger Stab"], ["Blade of Night"], []]
+    stab, bon, _empty = pob["skills"]
     assert stab["source"].startswith("Item:") and stab["enabled"] and not bon["enabled"]
     assert [g["support"] for g in stab["gems"]] == [False, True]
     assert bon["gems"][0]["corrupted"] and bon["gems"][0]["quality"] == 5
@@ -1195,3 +1196,25 @@ def test_a_support_that_cannot_help_a_triggered_skill_is_not_offered():
     assert "Unleash" in normal and "Unleash" not in offered and "Magnified Area II" in offered
     odd = _group("Comet", "Pierce II")                                # one that fits nothing still shows
     assert [s["name"] for s in gems.group_views(odd, DATA["gems"])[0]["supports"]] == ["Pierce II"]
+
+
+@pytest.mark.parametrize("name", ["Spectre: Blood Elemental", "Summon Spectre", "Companion: Hungry Wolf", "Tamed Companion"])
+def test_a_captured_monster_is_a_minion_skill(name):
+    """A save names these gems after the monster, and the game data has them as "Spectre: {0}" and "Companion: {0}"."""
+    pob = dict(POB, slots=[], skills=[_group(name, "Heft")], main_group=1)
+    uncut = gems.gem_item(UNCUT_SKILL.replace("9", "20"), DATA)
+    text = "\n".join(gems.gem_sections(uncut, pob, DATA, 90))
+    assert f"{name} ({pob['skills'][0]['gems'][0]['level']} -> 20)" in text
+    assert f"- {name} (gem level" in text and "Minion, a captured monster" in text
+    offered = {c["name"] for c in gems.cuttable_supports(gems.skill_views(pob, DATA)[0], DATA, 5)}
+    assert {"Minion Mastery", "Feeding Frenzy II"} <= offered
+    assert "tagged Minion/" in "\n".join(core.skills_section(pob, DATA))
+    copied = gems.gem_item(f"Item Class: Skill Gems\nRarity: Gem\n{name}\n--------\nLevel: 19\n", DATA)
+    assert copied["data"]["type"] == "Minion"
+
+
+def test_measured_supports_are_said_in_both_directions():
+    gains = {"Spark": {"Pure Brutality": -0.83, "Heft": 0.031, "Hit and Run": 0.4, "Longshot II": 0.0}}
+    text = "\n".join(gems.measured_lines(gains, DATA))
+    assert "- Spark: more damage: Hit and Run +40% (without its wait between uses), Heft +3%. Less damage: Pure Brutality -83%." in text
+    assert "No change from the others" in text and gems.measured_lines({}, DATA) == []

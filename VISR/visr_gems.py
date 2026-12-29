@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import visr_core as core
@@ -20,6 +21,12 @@ GEM_LEVEL_REQ = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72
 UNCUT_RE = re.compile(r"\bUncut (Skill|Support|Spirit|Buff Skill) Gem(?:\s*\(Level (\d+)\))?", re.I)
 GEM_LEVEL_RE = re.compile(r"^Level:\s*(\d+)", re.M)
 COLOUR_NAMES = {"str": "Str", "dex": "Dex", "int": "Int"}
+
+# Supports with a wait between uses: Path of Building counts what they add, but not the wait.
+LIMITED = re.compile(r"can only be used|cannot be used|unusable", re.I)
+MEASURED_SKILLS = 3   # gem advice measures supports on this many of your skills
+SIDE_SKILL = 0.2      # and on none with less of the best one's damage than this
+MEASURE_S = 3.0       # a slow build: no further skill after this long
 
 _cache: dict = {}
 
@@ -67,7 +74,7 @@ def gem_item(text: str, data: dict | None) -> dict | None:
     if h["rarity"] != "Gem" and "gem" not in cls:
         return None
     gems = (data or {}).get("gems", {})
-    g = gems.get(name)
+    g = gems.get(core.gem_key(name))
     if "support" in cls or (g and g.get("support")):
         kind = "support"
     elif g and is_spirit_gem(g):
@@ -203,7 +210,7 @@ def group_views(group: dict, gems: dict) -> list[dict]:
     supports = [g for g in group["gems"] if g["support"]]
     out = []
     for active in actives:
-        info = gems.get(active["name"], {})
+        info = gems.get(core.gem_key(active["name"]), {})
         granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
         if granted:
             info = dict(info, **granted)
@@ -256,6 +263,12 @@ def _spirit(g: dict, level: int = 1) -> str:
     return f", {cost} Spirit" if cost else ""
 
 
+def is_captured(name: str) -> bool:
+    """A Spectre or Companion gem. No uncut gem makes one, but one can raise its level (GGG staff on Spectres in
+    forum thread 3741818, Maxroll's Huntress guide on Companions)."""
+    return core.gem_key(name) in ("Spectre: {0}", "Companion: {0}")
+
+
 def is_spirit_gem(g: dict) -> bool:
     """Whether an Uncut Spirit Gem makes it, not an Uncut Skill Gem. PoB types heralds, banners and the like by
     what they do (Herald of Ash is an "Attack"), so reserving Spirit counts too; minions are skill gems."""
@@ -299,25 +312,77 @@ def what_it_does(desc: str) -> str:
     return short[:1].upper() + short[1:]
 
 
+def best_cuts(view: dict, data: dict, lvl: int) -> list[dict]:
+    """The supports worth listing for this skill: the best tier of each family that fits it. Those of the same tier are
+    different choices (Fire and Lightning Mastery), and another skill's better one (spells only) doesn't count here."""
+    if view["info"].get("unsupportable"):
+        return []
+    cands = cuttable_supports(view, data, lvl)
+    top: dict[str, int] = {}
+    for c in cands:
+        c["family"] = data["gems"][c["name"]].get("family") or c["name"]
+        top[c["family"]] = max(top.get(c["family"], 0), c["tier"])
+    return [c for c in cands if c["tier"] == top[c["family"]]]
+
+
+def _same_family(g: dict, view: dict, gems: dict) -> str | None:
+    """The support on this skill that this one would push out."""
+    return next((s["name"] for s in view["supports"] if families(gems.get(s["name"], {})) & families(g)), None)
+
+
+def measure(engine, pob: dict, data: dict, gem: dict) -> dict[str, dict[str, float]]:
+    """What each support this gem can become (or this support itself) does to the damage of the skills that matter,
+    by Path of Building: {skill: {support: 0.1 for 10% more}}."""
+    out: dict[str, dict[str, float]] = {}
+    stop_at = time.time() + MEASURE_S
+    skills = sorted((s for s in engine.damage_skills(pob, pob.get("swaps")) if not s.get("basic")), key=lambda s: -s["dps"])
+    for s in [s for s in skills if s["dps"] >= SIDE_SKILL * skills[0]["dps"]][:MEASURED_SKILLS]:
+        if time.time() > stop_at:
+            break
+        group = pob["skills"][s["group"] - 1]
+        views = group_views(group, data["gems"])
+        view = next((v for v in views if v["name"] == s.get("name")), views[0] if views else None)
+        if not view or view["name"] in out:
+            continue
+        if gem["kind"] == "uncut_support":
+            cands = best_cuts(view, data, gem.get("level") or 1)
+        else:
+            g = gem.get("data") or {}
+            fits = g and not view["info"].get("unsupportable") and support_fits(g, view["types"], view["minion_types"])
+            cands = [{"name": gem["name"], "replaces": _same_family(g, view, data["gems"])}] if fits else []
+        names = [g["name"] for g in group["gems"]]
+        tries = [{"name": c["name"], "at": names.index(c["replaces"]) + 1 if c["replaces"] else None} for c in cands
+                 if c["name"] not in {x["name"] for x in view["supports"]}]
+        gains = engine.support_gains(pob, pob.get("swaps"), s, tries) if tries else []
+        out[view["name"]] = {t["name"]: v for t, v in zip(tries, gains) if v is not None}
+    return {skill: gains for skill, gains in out.items() if gains}
+
+
+def measured_lines(gains: dict[str, dict[str, float]], data: dict) -> list[str]:
+    if not gains:
+        return []
+    lines = ["", "## What Path of Building measured",
+             "(this skill's damage with the support in a free socket, or instead of the one it replaces. It leaves out effects that "
+             "need a condition, and what isn't damage: area, more targets, defence)"]
+    for skill, by in gains.items():
+        def said(names):
+            return ", ".join(f"{n} {by[n]:+.0%}" + (" (without its wait between uses)" if LIMITED.search(data["gems"][n].get("desc", "")) else "")
+                             for n in names)
+        order = sorted(by, key=lambda n: -by[n])
+        up, down = [n for n in order if by[n] >= 0.005], [n for n in reversed(order) if by[n] <= -0.005]
+        lines.append(f"- {skill}: more damage: {said(up) or 'none'}. Less damage: {said(down) or 'none'}."
+                     + (" No change from the others listed for it." if len(up) + len(down) < len(by) else ""))
+    return lines
+
+
 def candidate_lines(views: list[dict], data: dict, lvl: int) -> list[str]:
     """Each cuttable support once, under the skills it fits (most widely useful first). All of them:
     Claude may only name what is listed here, and a heading per set of skills keeps the list short."""
-    gems = data["gems"]
     merged: dict[str, dict] = {}
     for v in views:
-        if v["info"].get("unsupportable"):
-            continue
-        cands = cuttable_supports(v, data, lvl)
-        fam = {c["name"]: gems[c["name"]].get("family") or c["name"] for c in cands}
-        top: dict[str, int] = {}
-        for c in cands:
-            top[fam[c["name"]]] = max(top.get(fam[c["name"]], 0), c["tier"])
-        for c in cands:
-            # The best tier of each family that fits this skill. Supports of that tier are different choices
-            # (Fire and Lightning Mastery), and another skill's better one (spells only) doesn't count here.
-            if c["tier"] == top[fam[c["name"]]]:
-                m = merged.setdefault(c["name"], dict(c, skills=[]))
-                m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
+        for c in best_cuts(v, data, lvl):
+            m = merged.setdefault(c["name"], dict(c, skills=[]))
+            m["skills"].append(v["name"] + (f" (replaces {c['replaces']})" if c["replaces"] else ""))
     cands = sorted(merged.values(), key=lambda c: (-any("replaces" in s for s in c["skills"]),
                                                   -len(c["skills"]), -c["tier"], c["name"]))
     if not cands:
@@ -335,7 +400,8 @@ def _col(c: str) -> str:
 
 def _skill_line(v: dict, gems: dict) -> str:
     info = v["info"]
-    tier = f"tier {info['tier']}" if info.get("tier") else "not cuttable (granted by a weapon or ascendancy)"
+    tier = (f"tier {info['tier']}" if info.get("tier") else "a captured monster" if is_captured(v["name"])
+            else "not cuttable (granted by a weapon or ascendancy)")
     sups = ", ".join(f"{s['name']} ({_col(gems.get(s['name'], {}).get('colour', ''))}, "
                      f"tier {gems.get(s['name'], {}).get('tier', '?')})" for s in v["supports"]) or "none"
     kind = info.get("type") or "?"
@@ -478,14 +544,14 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
                   "skill's type; for each skill only the best tier of each family; \"replaces X\" = same family already on "
                   "that skill. Each \"For ...:\" line names the skills that the supports below it fit, "
                   "as name [colour, tier]: what it does)"]
-        lines += candidate_lines(views, data, lvl)
+        lines += candidate_lines(views, data, lvl) + measured_lines(gem.get("gains") or {}, data)
     elif kind == "uncut_skill":
         req = gem_level_req(lvl)
         lines += ["", f"## Uncut Skill Gem level {lvl}",
                   f"- It makes a new skill gem of tier {lvl} or lower at level {lvl}, or raises an existing "
                   f"skill gem below level {lvl} to level {lvl}. A level-{lvl} gem needs character level {req}."]
         lvlable = [v for v in views if v["info"].get("type") and not is_spirit_gem(v["info"]) and v["level"] < lvl
-                   and v["info"].get("tier", 0) >= 1 and not v.get("from_notes")]
+                   and (v["info"].get("tier", 0) >= 1 or is_captured(v["name"])) and not v.get("from_notes")]
         lines.append("- Your skill gems it can level: " + (", ".join(
             f"{v['name']} ({v['level']} -> {lvl})" for v in lvlable) or "none") + ".")
         have = weapon_types(pob, data)
@@ -528,12 +594,13 @@ def gem_sections(gem: dict, pob: dict | None, data: dict | None, char_level: int
             for v in views:
                 if v["info"].get("unsupportable") or v in on or not support_fits(g, v["types"], v["minion_types"]):
                     continue
-                same = next((s["name"] for s in v["supports"] if families(gems.get(s["name"], {})) & families(g)), None)
+                same = _same_family(g, v, gems)
                 fits.append(v["name"] + (f" (would replace {same})" if same else ""))
             lines.append("- Fits: " + (", ".join(fits) or "none of your skills") + ".")
             if on:
                 lines.append(f"- Already on: {', '.join(v['name'] for v in on)}."
                              + ("" if g.get("lineage") else " Other skills can have a copy too."))
+            lines += measured_lines(gem.get("gains") or {}, data)
         else:
             lines.append("- Not in the gem data; judge from its text.")
     else:  # a cut skill or spirit gem

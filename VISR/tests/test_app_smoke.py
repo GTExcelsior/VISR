@@ -441,6 +441,30 @@ def test_welcome_and_gem_check(app):
     assert f"· {app.history[0]['name']}: CUT CLOSE COMBAT I ON DAGGER STAB\n" in body(app)
 
 
+def test_gem_advice_waits_for_what_the_supports_do(app, monkeypatch):
+    """Measured in the background, then asked; without Path of Building's engine, or when it fails, asked all the same."""
+    save, gem = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_checkup_build.xml"), gems.gem_item(UNCUT, gems.load_pob_data())
+    monkeypatch.setattr(app, "_load_pob", lambda: save)
+    monkeypatch.setattr(app.engine, "state", "ready")
+    monkeypatch.setitem(app.cfg, "pob_engine", True)
+
+    def ask(measure):
+        monkeypatch.setattr(gems, "measure", measure)
+        asked, end = len(app.prompts), time.time() + 5
+        app.start_check(UNCUT, mode="gem", gem=gem)
+        while len(app.prompts) == asked and time.time() < end:
+            app.root.update()
+            time.sleep(0.01)
+        assert len(app.prompts) == asked + 1
+        return app.prompts[-1][1]
+    assert "Lightning Arrow: more damage: Heft +12%" in ask(lambda *_a: {"Lightning Arrow": {"Heft": 0.12}})
+
+    def broken(*_a):
+        raise RuntimeError("PoB engine took too long")
+    assert "measured" not in ask(broken) and "## Gem facts" in app.prompts[-1][1]
+    app._finish("VERDICT: SAVE IT\nNothing fits.\n> keep it", {})
+
+
 def test_every_check_of_an_item_names_the_skills(app, monkeypatch):
     """Without them Claude couldn't say whether "+2 to Level of all Melee Skills" does anything."""
     save = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")

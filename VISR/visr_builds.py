@@ -46,7 +46,7 @@ def load_builds(path: Path | None = None) -> list[dict]:
 def _skill_names(pob: dict) -> tuple[str, set[str]]:
     """(main skill, every enabled active skill) of a PoB save, in lower case."""
     groups = pob.get("skills") or []
-    names = [[g["name"].lower() for g in grp["gems"] if not g["support"] and g.get("enabled", True)]
+    names = [[core.gem_key(g["name"]).lower() for g in grp["gems"] if not g["support"] and g.get("enabled", True)]
              if grp.get("enabled", True) else [] for grp in groups]
     idx = (pob.get("main_group") or 1) - 1
     main = names[idx][0] if 0 <= idx < len(names) and names[idx] else ""

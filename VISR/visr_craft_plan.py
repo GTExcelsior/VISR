@@ -206,7 +206,7 @@ def _by_skill(item: Item, pob: dict | None, data: dict | None) -> list[Aim]:
     for g in (pob or {}).get("skills") or []:
         for x in g.get("gems") or []:
             if not x.get("support") and x.get("enabled", True):
-                tags.update(re.split(r",\s*", (gems.get(x["name"]) or {}).get("tags") or ""))
+                tags.update(re.split(r",\s*", (gems.get(core.gem_key(x["name"])) or {}).get("tags") or ""))
     element = max(("Fire", "Cold", "Lightning"), key=lambda e: tags[e])
     wanted = [[f"Local{element}Damage", f"{element}Damage"]] if tags[element] else []
     wanted += [["LocalPhysicalDamagePercent", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating", "PhysicalDamage"],

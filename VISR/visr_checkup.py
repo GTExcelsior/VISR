@@ -26,8 +26,6 @@ NO_DOT = 0.02        # less damage over time than this share: the build does non
 SIDE_SKILL = 0.05    # a skill with less of your best one's damage isn't there for its damage
 MAX_SKILLS = 5       # better supports are looked for on this many
 TOP = 12             # the best ones in one socket are tried in a second
-# Supports with a wait between uses: Path of Building counts what they add, but not the wait.
-LIMITED = re.compile(r"can only be used|cannot be used|unusable", re.I)
 PATIENCE_S = 20.0    # for trying out fixes
 GOOD_TIER = 2        # tried mods are the third best tier you can find: a good item, not a perfect one
 # How much of a fix's gain counts, by how hard it is to get.
@@ -383,7 +381,7 @@ def support_swaps(engine, pob: dict, data: dict, raw: dict) -> list[Fix]:
     room = gems.support_capacity(pob, data)
     best: dict[str, dict] = {}  # the highest tier of each
     for c in gems.cuttable_supports(view, data, max(1, tier)):
-        if not LIMITED.search(c["desc"]) and c["tier"] > best.get(_usual(c["name"]), c | {"tier": 0})["tier"]:
+        if not gems.LIMITED.search(c["desc"]) and c["tier"] > best.get(_usual(c["name"]), c | {"tier": 0})["tier"]:
             best[_usual(c["name"])] = c
     def fits(c: dict, old: dict) -> bool:
         others = set().union(*(gems.families(all_gems.get(n, {})) for n in names - {old["name"]}))

@@ -937,7 +937,8 @@ def _pob_tree(root) -> dict | None:
 
 
 def _pob_skill_groups(root) -> list[dict]:
-    """Socket groups of the active skill set: each active skill with its supports."""
+    """Socket groups of the active skill set: each active skill with its supports. An empty group stays in the list:
+    Path of Building counts it too when it says which group is the main one."""
     sk = root.find("Skills")
     if sk is None:
         return []
@@ -959,8 +960,6 @@ def _pob_skill_groups(root) -> list[dict]:
                 "skill_id": skill_id,
                 "corrupted": g.get("corrupted") == "true",
             })
-        if not gems:
-            continue
         groups.append({
             "label": node.get("label") or "", "slot": node.get("slot") or "",
             "source": node.get("source") or "",
@@ -1953,6 +1952,13 @@ def save_changes(old: dict | None, new: dict | None) -> list[str]:
             "and these steps are done: don't advise them again)"] + lines
 
 
+def gem_key(name: str) -> str:
+    """The game data's name for a gem. It has one gem for every captured monster ("Spectre: {0}"); a save and the game
+    name the monster ("Spectre: Blood Elemental"), and Path of Building calls one added by hand "Summon Spectre"."""
+    name = {"Summon Spectre": "Spectre: ", "Tamed Companion": "Companion: "}.get(name, name)
+    return re.sub(r"^(Spectre|Companion|Soul Crystal): .*", r"\1: {0}", name)
+
+
 def spirit_cost(g: dict, level: int = 1) -> int:
     """Spirit this gem reserves at that gem level; 0 where the game data gives no figure."""
     cost = g.get("spirit") or 0
@@ -1971,11 +1977,13 @@ def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
     """The skills in the save. data: the game data, to say what each gem reserves."""
     facts = (data or {}).get("gems") or {}
     groups = (pob or {}).get("skills") or []
-    if not groups:
+    if not any(g["gems"] for g in groups):
         return []
     lines = ["## Skills and supports (PoB save)"] + [l for l in [skill_gem_line(pob)] if l]
     for g in groups:
         gems = [x for x in g["gems"] if x.get("enabled", True)]
+        if not g["gems"]:
+            continue
         actives = [x for x in gems if not x["support"]] or gems[:1]
         sups = [x for x in gems if x["support"]]
         def name(x):
@@ -1984,7 +1992,7 @@ def skills_section(pob: dict | None, data: dict | None = None) -> list[str]:
             # A skill's supports raise what it reserves, and the save doesn't say by how much.
             more = ", more with its supports" if sups and not x["support"] else ""
             return (f"{x['name']} (lvl {x['level']}{q}" + (f", reserves {cost} Spirit{more})" if cost else ")")
-                    + ("" if x["support"] else skill_tags(facts.get(x["name"], {}))))
+                    + ("" if x["support"] else skill_tags(facts.get(gem_key(x["name"]), {}))))
         where = f" [{g['slot']}]" if g.get("slot") else ""
         lines.append(f"- {', '.join(name(a) for a in actives)}{where}"
                      + (": " + ", ".join(name(s) for s in sups) if sups else ": no supports")

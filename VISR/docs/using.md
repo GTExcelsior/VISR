@@ -161,8 +161,10 @@ Press **F2** on a gem:
 | Gem | What VISR works out |
 |---|---|
 | **Uncut support gem** | Every support of that tier or lower that fits each of your skills by the game's skill-type rules and isn't on that skill yet (for each skill, only the best tier of each family). The same support can go on several skills. Same-family upgrades (e.g. Magnified Area I → II) and other kinds of the same tier (e.g. Fire for Lightning Mastery) are flagged as replacements. |
-| **Uncut skill / spirit gem** | Which of your gems it can level, and the character level that gem level needs; new skills or persistent buffs it can make for your weapon. |
+| **Uncut skill / spirit gem** | Which of your gems it can level (Spectres and Companions too), and the character level that gem level needs; new skills or persistent buffs it can make for your weapon. |
 | **Support gem** | Which of your skills it fits and what it would replace. |
+
+For support gems, cut or uncut, Path of Building calculates what each one does to the damage of up to three of your skills, the ones that deal the most: in a free socket, or instead of the one it replaces. The advice names that figure. It leaves out what isn't damage, such as area or more targets, and effects that need a condition.
 
 You always get your support capacity per colour (one support per 5 Str/Dex/Int), and your Spirit with how much of it is still free. Gems that reserve Spirit are listed with what they reserve, so the advice doesn't suggest one you have no room for (minion gems reserve per minion and are listed without a figure).
 
