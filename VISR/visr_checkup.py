@@ -106,6 +106,15 @@ def causes_of_death(raw: dict, pob: dict | None = None) -> list[str]:
     return out
 
 
+def _supports_dps(raw: dict) -> float:
+    """The damage to compare supports with: a projectile attack's are measured at a distance."""
+    return raw.get("supports_dps") or raw["dps"]
+
+
+def _range(raw: dict) -> str:
+    return f" with enemies {raw['supports_range']:g} m away" if raw.get("supports_range") else ""
+
+
 def damage_leaks(raw: dict) -> list[str]:
     s, out = raw["stats"], []
     if 0 < s.get("HitChance", 100) < 95:
@@ -117,7 +126,7 @@ def damage_leaks(raw: dict) -> list[str]:
         lasts = s["ManaUnreserved"] / (cost - back)
         if lasts < 20:
             out.append(f"Using it nonstop empties your mana in {lasts:.0f} seconds ({_n(cost)} a second spent, {_n(back)} recovered)")
-    idle = [x["name"] for x in raw["supports"] if raw["dps"] and 1 - x["without"] / raw["dps"] < USELESS]
+    idle = [x["name"] for x in raw["supports"] if raw["dps"] and 1 - x["without"] / _supports_dps(raw) < USELESS]
     if idle:
         out.append(f"No damage from {' or '.join(idle)} in Path of Building (it may still do something useful)" if len(idle) == 1
                    else f"No damage from {', '.join(idle)} in Path of Building (they may still do something useful)")
@@ -361,7 +370,7 @@ def support_swaps(engine, pob: dict, data: dict, raw: dict) -> list[Fix]:
     """The best other support for one skill (raw: its measurements), among the tiers the player already uses:
     instead of the one that adds least and, when that one adds no damage but may be there for something else,
     also instead of the weakest one that does."""
-    all_gems, dps = data["gems"], raw["dps"]
+    all_gems, dps = data["gems"], _supports_dps(raw)
     groups = pob.get("skills") or []
     views = gems.group_views(groups[raw["group"] - 1], all_gems) if 0 < raw["group"] <= len(groups) else []
     view = next((v for v in views if v["name"] == raw["skill"]), views[0] if views else None)
@@ -490,7 +499,7 @@ def _enemies(check: Check) -> list[tuple[str, str]]:
 
 def adds(check: Check) -> list[tuple[str, float]]:
     """What each support adds to the skill without it, best first."""
-    dps = check.raw["dps"]
+    dps = _supports_dps(check.raw)
     got = [(x["name"], dps / x["without"] - 1 if x["without"] > 0 else math.inf) for x in check.raw["supports"]] if dps > 0 else []
     return sorted(got, key=lambda x: -x[1])
 
@@ -536,7 +545,7 @@ def report_rows(check: Check, searching: bool = False, notes: list[str] | None =
     rows.append([("WHY YOUR DAMAGE IS LOW", "head", None), (f"   {raw['skill'] or 'Main skill'}, {_n(raw['dps'])} DPS", "text", None), *more])
     got = [(n, v) for n, v in adds(check) if v >= USELESS]
     if got:
-        rows.append([("Supports add: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
+        rows.append([(f"Supports add{_range(raw)}: " + ", ".join(f"{n} {_pct(v)}" for n, v in got), "text", None)])
     rows += [[("\u2212 " + c, "text", None)] for c in check.damage + pob_engine.unset_lines(raw.get("unset"))]
     if not searching and any(n for n, _v in adds(check)):
         rows.append([("Better supports for all your skills", "link", ("supports",))])
@@ -594,7 +603,7 @@ def prompt_section(check: Check) -> list[str]:
     if check.killer:
         out.append(f"- The player just died, and the game's Death Recap showed mostly {check.killer.lower()} damage. The changes below were picked against that.")
     out.append(f"- Main skill: {raw['skill']}, {_n(raw['dps'])} damage a second."
-               + (" Damage each support adds: " + ", ".join(f"{n} {_pct(v)}" for n, v in adds(check)) + "." if raw["supports"] else ""))
+               + (f" Damage each support adds{_range(raw)}: " + ", ".join(f"{n} {_pct(v)}" for n, v in adds(check)) + "." if raw["supports"] else ""))
     out += [f"- {c}." for c in check.damage + pob_engine.unset_lines(raw.get("unset"))]
     if check.fixes:
         out.append("### Changes VISR tried, with their measured gains")

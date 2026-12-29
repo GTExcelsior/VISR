@@ -616,6 +616,19 @@ local CHECK_STATS = { "Life", "LifeUnreserved", "EnergyShield", "Ward", "Mana", 
 	"Cooldown", "AverageHit", "AverageDamage", "TotalDPS", "TotalDotDPS", "CombinedDPS", "StunThreshold",
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
+-- Supports of a projectile attack are measured with the enemy 6 metres away, unless the player typed a distance in: at PoB's
+-- 2 metres Longshot adds nothing and Close Combat a lot. Returns the distance in metres, or nil when PoB's own counts.
+local function at_range(fn)
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags or {}
+	if flags.projectile and flags.attack and not flags.melee
+		and build.configTab.configSets[build.configTab.activeConfigSetId].input[DISTANCE] == nil then
+		with_settings({ [DISTANCE] = FAR }, fn)
+		return FAR / 10
+	end
+	fn()
+end
+
 -- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
 -- level = enemy level or nil, group = socket group to look at or nil (PoB's main skill) }
 function visr_checkup(argJson)
@@ -681,18 +694,20 @@ function visr_checkup(argJson)
 	res.unset = unset_stages()
 
 	-- What each support of this skill adds: the skill without it
-	local base = damage_of(calcFunc({}, false, nil, true))
-	res.dps = base
+	res.dps = damage_of(calcFunc({}, false, nil, true))
 	local group = groups[picked]
-	for i, gem in ipairs(group and group.gemList or {}) do
-		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
-		if effect and effect.support and gem.enabled then
-			gem.enabled = false
-			local ok, o = pcall(calcFunc, {}, false, nil, true)
-			gem.enabled = true
-			if ok then table.insert(res.supports, { gem = i, name = effect.name or gem.nameSpec, without = damage_of(o) }) end
+	res.supports_range = at_range(function()
+		res.supports_dps = damage_of(calcFunc({}, false, nil, true))
+		for i, gem in ipairs(group and group.gemList or {}) do
+			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			if effect and effect.support and gem.enabled then
+				gem.enabled = false
+				local ok, o = pcall(calcFunc, {}, false, nil, true)
+				gem.enabled = true
+				if ok then table.insert(res.supports, { gem = i, name = effect.name or gem.nameSpec, without = damage_of(o) }) end
+			end
 		end
-	end
+	end)
 	return res
 end
 
@@ -720,15 +735,17 @@ function visr_try_supports(argJson)
 	local group = skillsTab.socketGroupList[build.mainSocketGroup]
 	local old = group and group.gemList[arg.gem]
 	if not old then return { results = out } end
-	for i, name in ipairs(arg.names) do
-		local gem = { nameSpec = name, level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
-		group.gemList[arg.gem] = gem
-		local ok, o = pcall(function()
-			skillsTab:ProcessSocketGroup(group)
-			return calcFunc({}, false, nil, true)
-		end)
-		out[i] = ok and not gem.errMsg and damage_of(o) or false
-	end
+	at_range(function()
+		for i, name in ipairs(arg.names) do
+			local gem = { nameSpec = name, level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+			group.gemList[arg.gem] = gem
+			local ok, o = pcall(function()
+				skillsTab:ProcessSocketGroup(group)
+				return calcFunc({}, false, nil, true)
+			end)
+			out[i] = ok and not gem.errMsg and damage_of(o) or false
+		end
+	end)
 	group.gemList[arg.gem] = old
 	skillsTab:ProcessSocketGroup(group)
 	return { results = out }

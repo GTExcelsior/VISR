@@ -132,7 +132,7 @@ def test_examine_a_real_character(character):
     assert e["level"] == 80 and e["boss"] == pytest.approx(4 * e["normal"], rel=0.01) and e["endgame"] == pytest.approx(8 * e["normal"], rel=0.01)
     s = c.raw["stats"]
     assert s["LightningResist"] < 75 == s["LightningResistMax"]
-    adds = {x["name"]: 1 - x["without"] / c.raw["dps"] for x in c.raw["supports"]}
+    adds = {x["name"]: 1 - x["without"] / c.raw["supports_dps"] for x in c.raw["supports"]}
     assert adds["Rapid Attacks II"] > 0.05 and adds["Pierce II"] == pytest.approx(0)
 
 
@@ -641,3 +641,28 @@ def test_stages_you_set_yourself_are_left_alone(engine, tmp_path):
     path.write_text(mine, encoding="utf-8")
     c = cu.examine(engine, core.load_pob_build(path), AREA)
     assert not [x for x in c.raw["unset"] if "Wind Dancer" in x["setting"]]
+
+
+def test_supports_of_a_bow_skill_are_measured_at_a_distance(engine, tmp_path):
+    """At Path of Building's 2 metres Longshot adds nothing, and it was named as a support to replace."""
+    text = CHARACTER.read_text(encoding="utf-8")
+    text, n = re.subn(r"<Gem [^>]*Living Lightning II[^>]*>", lambda m: m[0].replace("Living Lightning II", "Longshot II")
+                      .replace("SupportLivingLightningPlayerTwo", "SupportFarCombatPlayerTwo")
+                      .replace("SupportGemLivingLightningTwo", "SupportGemLongshotTwo"), text)
+    assert n == 1
+    save = tmp_path / "longshot.xml"
+    save.write_text(text, encoding="utf-8")
+    c = cu.examine(engine, core.load_pob_build(save), AREA)
+    added = dict(cu.adds(c))
+    assert added["Longshot II"] > 0.2 and c.raw["supports_range"] == 6
+    assert not any("Longshot" in d for d in c.damage) and any("Pierce II" in d for d in c.damage)
+    assert "Supports add with enemies 6 m away: " in text_of(cu.report_rows(c))
+    gem = next(x["gem"] for x in c.raw["supports"] if x["name"] == "Pierce II")
+    close, near = engine.try_out(core.load_pob_build(save), None, c.raw, "supports", gem=gem, names=["Close Combat II", "No Such Gem"])
+    assert not near and close == pytest.approx(c.raw["supports_dps"])       # nothing at that distance
+    typed, n = re.subn(r"(<ConfigSet [^>]*>)", r'\1<Input name="enemyDistance" number="20"/>', text, count=1)  # the player's own number counts
+    assert n == 1
+    save.write_text(typed, encoding="utf-8")
+    c = cu.examine(engine, core.load_pob_build(save), AREA)
+    assert "supports_range" not in c.raw and any("Longshot II" in d for d in c.damage)
+    assert c.raw["supports_dps"] == c.raw["dps"]
