@@ -302,6 +302,23 @@ def test_engine_puts_a_flask_next_to_the_worn_one(engine, tmp_path):
     assert "- PoB: this item recovers 421 Life" in plan and "- PoB: this item adds " in plan
 
 
+def test_a_flask_that_feeds_the_quiver_counts_as_damage(engine):
+    """The Lethal Draw turns the life flask's recovery into damage: F2 called a weaker flask an upgrade."""
+    pob = core.load_pob_build(HERE / "e2e" / "pob_checkup_build.xml")                # it has a bow
+
+    def flask(more):
+        return ("Item Class: Life Flasks\nRarity: Magic\nUltimate Life Flask of the Foliage\n--------\nItem Level: 81\n--------\n"
+                f"{more}% increased Amount Recovered\n")
+    quiver = ("Item Class: Quivers\nRarity: Unique\nThe Lethal Draw\nSacral Quiver\n--------\nItem Level: 80\n--------\nBow Attacks consume 10% of "
+              "your maximum Life Flask Charges if possible to deal added Physical damage equal to 10% of Flask's Life Recovery amount\n")
+    worn = {"slot_id": "Flask 1", "slot": "Flask 1", "item": flask(80)}
+    swaps = [worn, {"slot_id": "Weapon 2", "slot": "Weapon 2", "item": quiver}]
+    said = "\n".join(pe.compare_section(engine.compare(pob, flask(20), timeout=30, swaps=swaps)))
+    assert re.search(r"Worn in Flask 1 .*\n    With this one there instead, your damage changes by -\d", said), said
+    assert "your damage changes" not in "\n".join(pe.compare_section(engine.compare(pob, flask(80), timeout=30, swaps=swaps)))
+    assert "your damage changes" not in "\n".join(pe.compare_section(engine.compare(pob, flask(20), timeout=30, swaps=[worn])))
+
+
 def test_engine_same_item_changes_nothing(engine):
     import visr_core as core
     pob = core.load_pob_build(BUILD)

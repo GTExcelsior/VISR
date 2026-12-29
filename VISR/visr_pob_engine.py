@@ -329,7 +329,10 @@ def _use_lines(use: dict) -> list[str]:
     """This flask or charm next to the worn ones."""
     out = ["- What it does by itself, before bonuses from the tree and other gear:",
            f"  - This one: {_use_line(use['this'])}."]
-    out += [f"  - Worn in {w['slot']} ({w['name']}): {_use_line(w)}." for w in use["worn"]]
+    for w in use["worn"]:
+        out.append(f"  - Worn in {w['slot']} ({w['name']}): {_use_line(w)}.")
+        if w.get("damage"):
+            out.append(f"    With this one there instead, your damage changes by {w['damage']:+.1f}%, because your gear or passives use what is in that slot.")
     return out if use["worn"] else out + ["  - Worn: none of this kind."]
 
 
