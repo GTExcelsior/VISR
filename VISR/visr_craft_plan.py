@@ -50,6 +50,7 @@ class Plan:
     spent: float = 0.0
     picked: bool = False     # the player chose the goal
     why_not: str = ""        # why nothing can be calculated
+    stuck: str = ""          # why no route gets to the goal, whatever the budget
     item: Item | None = None
     lands: tuple[bool, str] | None = None  # the finished item against the one you wear: (better, in words)
 
@@ -70,6 +71,12 @@ class Plan:
 
 
 # --------------------------------------------------------------------------- goals
+def _has_odds(item: Item, w: Want) -> bool:
+    """Can a route give this: an orb with known odds, or an essence while the item isn't Rare yet?"""
+    return any(w.met_by(craft.Mod(*e[:3])) for e in item.odds.entries if e[3] > 0) \
+        or (item.rarity != "Rare" and any(w.met_by(m) for m in item.essences.values()))
+
+
 def low_text(m: dict) -> str:
     """The lowest roll: '+(100-119) to maximum Life' -> '+100 to maximum Life'."""
     return re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", " / ".join(m["text"]))
@@ -78,6 +85,18 @@ def low_text(m: dict) -> str:
 def _tier(item: Item, key: tuple[str, str], tier: int) -> dict:
     tiers = item.groups[key]
     return tiers[max(0, min(tier, len(tiers) - 1))]
+
+
+def _stuck(item: Item, left: list[Want]) -> str:
+    """Why no budget gets to the goal, or "" when enough money could."""
+    for w in left:
+        if not _has_odds(item, w):
+            return f"nobody has measured the odds for {w.label}"
+    # Chaos Orbs swap any mod of a Rare that isn't fractured; the routes from a Magic item only add mods
+    stay = [m for m in item.mods if m.fixed or item.rarity != "Rare"]
+    if craft.reachable(left, stay, item.odds.limits):
+        return ""
+    return "a mod it already has is in the way" if stay else "it has no room for all these goals"
 
 
 def want_of(item: Item, aim: Aim) -> Want:
@@ -160,6 +179,7 @@ def _by_damage(item: Item, damage: Callable[[list[str]], float | None]) -> list[
     free = {s: n - sum(m.side == s for m in item.mods) for s, n in item.odds.limits.items()}
     if not any(n > 0 for n in free.values()):  # full: Chaos Orbs can still swap the bad mods
         free = {s: n - sum(k[0] == s for k in chosen) for s, n in item.odds.limits.items()}
+    known = {k for k in item.groups if _has_odds(item, want_of(item, Aim((k,))))}  # without odds a goal has no route
     first, enough = 0.0, max(2, len(aims) + 1)
     while len(aims) < enough:
         used = {k for a in aims for k in a.keys}
@@ -168,7 +188,7 @@ def _by_damage(item: Item, damage: Callable[[list[str]], float | None]) -> list[
             if key not in used and free[key[0]] > 0:
                 got = damage(lines(chosen + [key]))
                 gains[key] = (got or 0) - now
-        top = max(gains, key=gains.get, default=None)
+        top = max((k for k in gains if k in known), key=gains.get, default=None)
         if top is None or gains[top] <= max(now * 0.005, first * WORTH_A_SLOT):
             break
         first = first or gains[top]
@@ -448,7 +468,9 @@ def _find_routes(plan: Plan, prices: dict[str, float]) -> None:
     item = plan.item
     plan.wants = [want_of(item, a) for a in plan.aims]
     plan.left = missing(plan.wants, item.mods)
-    plan.routes = craft.best_routes(item.mods, item.rarity, plan.wants, item.odds, prices, plan.money_left, item.essences) if plan.left else []
+    plan.stuck = _stuck(item, plan.left)
+    plan.routes = craft.best_routes(item.mods, item.rarity, plan.wants, item.odds, prices, plan.money_left, item.essences) \
+        if plan.left and not plan.stuck else []
 
 
 def trust_text(plan: Plan) -> str:
@@ -478,6 +500,9 @@ def prompt_section(plan: Plan | None, before: float | None = None) -> list[str]:
     if plan.lands:
         lines.append("- If it lands, against the equipped item (Path of Building, every goal at its lowest roll that counts): "
                      f"{lands_text(plan)}.")
+    if plan.stuck:
+        return lines + [f"- VISR has no route to this goal, and a bigger budget doesn't change that: {plan.stuck}. "
+                        "Don't give a chance for a whole plan; keep to rough odds per step."]
     if not plan.routes:
         return lines + ["- No route with orbs, essences and Exaltation omens gets there within the budget that's left."]
     lines.append(f"- Each route was played {craft.FINAL_RUNS:,} times, with every step's real price, stopping as soon as the goal is met "
@@ -542,6 +567,9 @@ def panel_rows(plan: Plan, before: float | None = None, pick: int | None = None)
         return rows + [[("\u2713 The item has everything you aimed for", "good", None)]]
     if not plan.wants:
         return rows
+    if plan.stuck:
+        return rows + [[("No route, whatever the budget: ", "head", None),
+                        (plan.stuck + ". Change a goal.", "bad", None)]]
     if not plan.routes:
         why = "The budget is used up" if plan.money_left <= 0 else "No route fits this budget"
         return rows + [[(why + ": raise it, or lower a minimum roll", "bad", None)]]

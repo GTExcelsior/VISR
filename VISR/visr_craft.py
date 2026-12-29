@@ -396,7 +396,9 @@ def read_item(item_text: str, data: dict | None) -> tuple[Item | None, str]:
         s = e["slots"].get(slot)
         if not s or e["name"].startswith("Perfect ") or items.corrupted_essence(e):
             continue  # Perfect and corrupted essences work on Rares, by replacing a mod
-        m = next((m for m in pool.values() if m["type"] == s["type"] and m["level"] == s["level"] and m["text"] == s["text"]), None)
+        same = [m for m in pool.values() if m["type"] == s["type"] and m["level"] == s["level"] and m["text"] == s["text"]]
+        # accuracy on a weapon and on a ring read the same but are different mods: this base's own counts
+        m = next((m for m in same if items.can_roll(m, tags)), same[0] if same else None)
         if m and items.TIER_PREFIX_RE.sub("", e["name"]).startswith("Essence of "):
             essences[e["name"]] = Mod(m["type"], m["group"], m["level"], crafted=True)
     limits = {side.capitalize(): n for side, n in core.affix_limits(item_text, "Rare").items()}
