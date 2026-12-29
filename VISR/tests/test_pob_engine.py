@@ -573,6 +573,39 @@ def test_an_item_that_raises_rage_counts_at_full_rage(engine):
     assert "Rage" not in compare(belt)[1]                  # nothing gains Rage: more of it is worth nothing
 
 
+def test_a_line_with_a_condition_counts_while_it_is_met(engine, tmp_path):
+    """PoB counts "during any Flask Effect" as not met until it's ticked, so the line was worth nothing and nobody said so."""
+    build = Path(__file__).parent / "e2e" / "pob_checkup_build.xml"
+    pob = core.load_pob_build(build)
+    ring = "Item Class: Rings\nRarity: Rare\nWoe Song\nRuby Ring\n--------\nItem Level: 82\n--------\n%s\n"
+    line = "Damage Penetrates 15% Elemental Resistances"
+    flask, always = ring % (line + " during any Flask Effect"), ring % line
+    worn = [{"slot_id": "Ring 1", "item": flask}]
+
+    def compare(text, swaps=None, pob=pob):
+        res = engine.compare(pob, text, timeout=30, swaps=swaps)
+        return res["results"][0], "\n".join(pe.compare_section(res))
+    r, said = compare(flask)
+    plain, quiet = compare(always)
+    assert "conditions" not in plain and "Not in these numbers" not in quiet
+    real = plain["vitals"]["dps"] / engine.compare(pob, always, timeout=30)["vitals"]["dps"] * 100 - 100
+    assert r["conditions"][0]["dps"]["with"] == pytest.approx(real, abs=0.1) and real > 20
+    assert f'"{line} during any Flask Effect". Path of Building' in said and f"your damage by {real:+.1f}%, not -2.6%" in said
+    assert compare(flask)[0] == r and compare(always)[0] == plain      # the setting is off again
+    assert "conditions" not in compare(ring % "50% increased Rarity of Items found when on Low Life")[0]  # no line of the item's changes these
+    assert compare(ring % "{range:0.5}(10-20)% increased Damage while Leeching")[0]["conditions"]  # a line as PoB saves it
+    r, said = compare(ring % "+20 to maximum Life", worn)              # the loss of a worn one's
+    assert r["conditions"][0]["dps"]["with"] < -15 and "(on the item it replaces)" in said
+    report = engine.gear_report(pob, worn, timeout=30)
+    assert 'Not in these numbers: "' + line in pe.contribution_lines(report)["Ring 1"]
+    ticked = tmp_path / "ticked.xml"                                   # the player said it's met: PoB's numbers hold it
+    text, n = re.subn(r"(<ConfigSet [^>]*>)", r'\1<Input name="conditionUsingFlask" boolean="true"/>', build.read_text(encoding="utf-8"), count=1)
+    assert n == 1
+    ticked.write_text(text, encoding="utf-8")
+    r, _ = compare(flask, pob=core.load_pob_build(ticked))
+    assert "conditions" not in r and r["vitals"]["dps"] == pytest.approx(plain["vitals"]["dps"])
+
+
 def test_the_finished_item_counts_at_full_rage():
     import test_craft as tc
     import visr_craft_plan as cp

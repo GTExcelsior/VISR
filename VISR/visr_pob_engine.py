@@ -333,6 +333,19 @@ def _use_lines(use: dict) -> list[str]:
     return out if use["worn"] else out + ["  - Worn: none of this kind."]
 
 
+def _condition_lines(entry: dict, does: str) -> list[str]:
+    """Lines such as "... during any Flask Effect", which PoB leaves out until the player ticks the condition."""
+    out = []
+    for c in entry.get("conditions") or []:
+        which = "; ".join(f'"{line}"' + whose for k, whose in (("this", ""), ("worn", " (on the item it replaces)"))
+                          for line in c.get(k) or [])
+        change = " and ".join(f"your {label} by {c[k]['with']:+.1f}%, not {c[k]['without']:+.1f}%"
+                              for k, label in (("dps", "damage"), ("ehp", "effective hit pool")) if c.get(k))
+        out.append(f"Not in these numbers: {which}. Path of Building counts the condition as not met. While it is met, "
+                   f"{does} {change}.")
+    return out
+
+
 def compare_section(result: dict | None, error: str | None = None) -> list[str]:
     if error:
         return ["## Path of Building calculation", f"- Not available: {error}"]
@@ -366,6 +379,7 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
             most = f"{_num(g['max_before'])} -> {_num(g['max_after'])}" if g["max_before"] != g["max_after"] else _num(g["max_after"])
             lines.append(f"  - These count your Rage as 0, as Path of Building does until it's typed in. At full Rage (maximum {most}) this "
                          f"item changes your damage by {g['with']:+.1f}%, not {g['without']:+.1f}%.")
+        lines += [f"  - {c}" for c in _condition_lines(r, "this item changes")]
         if r.get("quality"):
             lines.append("  - These count the item's own quality. Raising it to 20% would add: "
                          + "; ".join(changes_lines(r["quality"], limit=4)) + ".")
@@ -430,6 +444,7 @@ def contribution_lines(report: dict | None) -> dict[str, str]:
         out[s["slot_id"]] = ("; ".join(changes_lines(ch, limit=8)) + ".") if ch else "almost nothing PoB tracks."
         if s.get("uncounted"):
             out[s["slot_id"]] += " Not in these numbers, PoB can't calculate them: " + "; ".join(s["uncounted"]) + "."
+        out[s["slot_id"]] = " ".join([out[s["slot_id"]], *_condition_lines(s, "its mods change")])
     for u in (report or {}).get("use") or []:  # flasks and charms: no build stat moves with them
         better = u.get("better")
         out[u["slot_id"]] = _use_line(u) + "." + (
