@@ -869,3 +869,26 @@ def test_two_companions_keep_their_own_names(engine, tmp_path):
     for i, name in enumerate(names, 1):
         raw = engine.checkup(core.load_pob_build(save), group=i, timeout=30)
         assert raw["dps"] > 0 and raw["skill"] == f"Companion: {name}" and [x["name"] for x in raw["skills"]] == [f"Companion: {n}" for n in names]
+
+
+def test_gem_advice_measures_supports_like_the_checkup(engine):
+    """By its text Claude can't tell that Pure Brutality costs a lightning bow 83% of its damage."""
+    import visr_gems as gems
+    pob, data = core.load_pob_build(HERE / "e2e" / "pob_checkup_build.xml"), gems.load_pob_data()
+    before = engine.compare(pob, GLOVES, timeout=30)
+    uncut = gems.gem_item("Item Class: Uncut Support Gems\nRarity: Currency\nUncut Support Gem (Level 5)\n", data)
+    gains = gems.measure(engine, pob, data, uncut)
+    assert engine.compare(pob, GLOVES, timeout=30) == before                       # the build is as it was
+    mine = gains["Lightning Arrow"]
+    assert mine["Pure Brutality"] < -0.5 < 0.1 < mine["Elemental Penetration"] and "Lightning Rod" in gains
+    listed = "\n".join(gems.gem_sections(uncut, pob, data, 90))
+    assert all(f"- {n} [" in listed for n in mine)                                  # only what the advice may name
+    # the Check-up measures the same in the socket of one it replaces
+    raw = engine.checkup(pob, timeout=30)
+    at, names = raw["supports"][-1]["gem"], list(mine)[:12]
+    theirs = engine.try_out(pob, None, raw, "supports", gem=at, names=names)
+    skill = next(s for s in engine.damage_skills(pob) if s["name"] == "Lightning Arrow")
+    ours = engine.support_gains(pob, None, skill, [{"name": n, "at": at} for n in names], timeout=30)
+    assert ours == pytest.approx([v / raw["supports_dps"] - 1 for v in theirs])
+    cut = {"kind": "support", "name": "Pure Brutality", "level": None, "data": data["gems"]["Pure Brutality"]}
+    assert gems.measure(engine, pob, data, cut)["Lightning Arrow"] == pytest.approx({"Pure Brutality": mine["Pure Brutality"]})

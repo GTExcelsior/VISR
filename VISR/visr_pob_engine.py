@@ -249,6 +249,22 @@ class PobEngine:
             out += self._try_batch(pob, swaps, check, what, timeout, dict(arg, **{many: arg[many][i:i + size]}))
         return out
 
+    def damage_skills(self, pob: dict, swaps: list[dict] | None = None, timeout: float = 15.0) -> list[dict]:
+        """The skills that do damage: [{group, name, dps, shown, basic}]."""
+        self.ensure_loaded(pob, swaps, timeout=timeout)
+        return self._call(self._json_call, "visr_damage_skills", "", timeout=timeout)["skills"]
+
+    def support_gains(self, pob: dict, swaps: list[dict] | None, skill: dict, tries: list[dict], timeout: float = 5.0) -> list[float | None]:
+        """What each support does to the damage of one of damage_skills() (0.1 = 10% more), None where PoB can't tell.
+        tries: [{name, at: which gem of the group it replaces, or none}]"""
+        out: list[float | None] = []
+        for i in range(0, len(tries), SUPPORT_BATCH):  # an F2 pressed meanwhile only waits for one batch
+            self.ensure_loaded(pob, swaps, timeout=timeout)
+            res = self._call(self._json_call, "visr_support_gains", json.dumps(
+                {"group": skill["group"], "shown": skill["shown"], "tries": tries[i:i + SUPPORT_BATCH]}), timeout=timeout)
+            out += [v / res["now"] - 1 if v is not False and res["now"] else None for v in res["results"]]
+        return out
+
     def _try_batch(self, pob: dict, swaps: list[dict] | None, check: dict, what: str, timeout: float, arg: dict) -> list:
         for again in (False, True):
             if self.loaded_key != self._key(pob, swaps, check["setup"]) or again:

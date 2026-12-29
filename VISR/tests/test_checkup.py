@@ -212,6 +212,19 @@ def test_a_socket_group_without_a_skill_is_no_skill(engine, tmp_path, gem):
     assert [s["name"] for s in raw["skills"]] == ["Lightning Arrow", "Lightning Rod"]
 
 
+def test_an_empty_socket_group_in_front_shifts_nothing(engine, tmp_path):
+    """VISR left it out and Path of Building counts it: the main skill was the next one, and its supports were tried."""
+    save, xml = tmp_path / "front.xml", CHARACTER.read_text(encoding="utf-8")
+    first = re.sub(r"(<SkillSet [^>]*>)", r'\1<Skill enabled="true" label="" mainActiveSkill="1"></Skill>', xml, count=1)
+    save.write_text(re.sub(r'mainSocketGroup="1"', 'mainSocketGroup="2"', first, count=1), encoding="utf-8")
+    pob, plain, data = core.load_pob_build(save), core.load_pob_build(CHARACTER), gems.load_pob_data()
+    raw = engine.checkup(pob, timeout=30)
+    assert raw["skill"] == gems._main_skill(pob, data["gems"]) == "Lightning Arrow"
+    assert [g["name"] for g in pob["skills"][raw["group"] - 1]["gems"]][0] == "Lightning Arrow"
+    assert core.skills_section(pob, data) == core.skills_section(plain, data)
+    assert [f.do for f in cu.support_swaps(engine, pob, data, raw)] == [f.do for f in cu.support_swaps(engine, plain, data, engine.checkup(plain, timeout=30))] != []
+
+
 def test_an_empty_jewel_socket_on_a_real_character(engine, tmp_path):
     save = tmp_path / "socket.xml"  # the same character with the way to a jewel socket allocated
     save.write_text(CHARACTER.read_text(encoding="utf-8").replace('nodes="1221,', 'nodes="60735,61104,28268,29941,18882,24045,1221,', 1), encoding="utf-8")

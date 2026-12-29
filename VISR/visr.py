@@ -957,6 +957,9 @@ class App:
             self.root.after(200, self._ask_claude, gen, item_text, mode, gem)
             return
         self.holdup = ""
+        if gem and gem["kind"] in ("uncut_support", "support") and "gains" not in gem and self.engine.state in ("starting", "ready"):
+            threading.Thread(target=self._measure_gem, args=(gen, item_text, gem, self._load_pob()), daemon=True).start()
+            return  # back here with what Path of Building says each support does
         try:
             prompt = self._check_prompt(item_text, mode, gem)
         except Exception as exc:  # noqa: BLE001 - say so, or the window would wait forever
@@ -965,6 +968,16 @@ class App:
             return
         self.current["prompt"] = prompt
         threading.Thread(target=self._run_claude, args=(gen, prompt, mode), daemon=True).start()
+
+    def _measure_gem(self, gen: int, item_text: str, gem: dict, pob: dict | None) -> None:
+        t0, gains, data = time.time(), {}, gems.load_pob_data()
+        try:
+            if data and self._pob_compare(pob, wait=True):
+                gains = gems.measure(self.engine, pob, data, gem)
+                log.info("supports measured in %.1fs", time.time() - t0)
+        except Exception as exc:  # noqa: BLE001 - never block an answer on PoB
+            log.warning("measuring supports failed: %s", exc)
+        self.q.put(("gem", gen, item_text, dict(gem, gains=gains)))
 
     @staticmethod
     def _is_waystone(item_text: str) -> bool:
@@ -1827,6 +1840,8 @@ class App:
             self._on_prices()
         elif msg[1] != self.gen:
             return  # stale answer from an older check
+        elif kind == "gem":
+            self._ask_claude(msg[1], msg[2], "gem", msg[3])
         elif kind == "holdup":
             self.holdup = msg[2]
         elif kind == "done":

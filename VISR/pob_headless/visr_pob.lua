@@ -651,8 +651,8 @@ local CHECK_STATS = { "Life", "LifeUnreserved", "EnergyShield", "Ward", "Mana", 
 
 -- Supports of a projectile attack are measured with the enemy 6 metres away, unless the player typed a distance in: at PoB's
 -- 2 metres Longshot adds nothing and Close Combat a lot. Returns the distance in metres, or nil when PoB's own counts.
-local function at_range(fn)
-	local skill = build.calcsTab.mainEnv.player.mainSkill
+local function at_range(fn, skill)
+	skill = skill or build.calcsTab.mainEnv.player.mainSkill
 	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags or {}
 	if flags.projectile and flags.attack and not flags.melee
 		and build.configTab.configSets[build.configTab.activeConfigSetId].input[DISTANCE] == nil then
@@ -660,6 +660,33 @@ local function at_range(fn)
 		return FAR / 10
 	end
 	fn()
+end
+
+local function has_support(group)
+	for _, gem in ipairs(group.gemList) do
+		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+		if effect and effect.support and gem.enabled then return true end
+	end
+end
+
+-- Every skill that does damage, to choose from; the basic attack only when it has supports
+local function damage_skills(calcFunc)
+	local picked, out = build.mainSocketGroup, {}
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled and group.slotEnabled ~= false and has_skill(group) and (group.source ~= "Default Attack" or has_support(group)) then
+			build.mainSocketGroup = i
+			local shown = group.mainActiveSkill
+			local socketed = show_socketed_skill(calcFunc, group) and group.displaySkillList[group.mainActiveSkill].activeEffect.grantedEffect.name
+			local ok, o = pcall(calcFunc, {}, false, nil, true)
+			if ok and damage_of(o) > 0 then
+				table.insert(out, { group = i, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack", shown = group.mainActiveSkill,
+					name = socketed or i == picked and skill_name() or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
+			end
+			group.mainActiveSkill = shown
+		end
+	end
+	build.mainSocketGroup = picked
+	return out
 end
 
 -- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
@@ -701,28 +728,8 @@ function visr_checkup(argJson)
 	res.enemy = { level = level, normal = round(whole * data.misc.normalEnemyDPSMult), boss = round(whole * data.misc.stdBossDPSMult),
 		endgame = round(whole * data.misc.pinnacleBossDPSMult) }
 
-	-- Every skill that does damage, to choose from; the basic attack only when it has supports
-	local function has_support(group)
-		for _, gem in ipairs(group.gemList) do
-			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
-			if effect and effect.support and gem.enabled then return true end
-		end
-	end
 	local picked = build.mainSocketGroup
-	for i, group in ipairs(groups) do
-		if group.enabled and group.slotEnabled ~= false and has_skill(group) and (group.source ~= "Default Attack" or has_support(group)) then
-			build.mainSocketGroup = i
-			local shown = group.mainActiveSkill
-			local socketed = show_socketed_skill(calcFunc, group) and group.displaySkillList[group.mainActiveSkill].activeEffect.grantedEffect.name
-			local ok, o = pcall(calcFunc, {}, false, nil, true)
-			group.mainActiveSkill = shown
-			if ok and damage_of(o) > 0 then
-				table.insert(res.skills, { group = i, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack",
-					name = socketed or i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
-			end
-		end
-	end
-	build.mainSocketGroup = picked
+	res.skills = damage_skills(calcFunc)
 
 	res.unset = unset_stages()
 
@@ -760,28 +767,53 @@ function visr_try_items(argJson)
 	return { results = out }
 end
 
+-- The shown skill's damage with another support in one of its sockets (or, past the last gem, in a free one).
+local function with_support(calcFunc, group, at, name)
+	local old = group.gemList[at]
+	group.gemList[at] = { nameSpec = name, level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+	local ok, o = pcall(function()
+		build.skillsTab:ProcessSocketGroup(group)
+		return calcFunc({}, false, nil, true)
+	end)
+	local dps = ok and not group.gemList[at].errMsg and damage_of(o) or false
+	group.gemList[at] = old
+	return dps
+end
+
 -- Another support in one of the skill's sockets. arg: { setup, gem = place in the group, names = [...] }
 function visr_try_supports(argJson)
 	local arg = require("dkjson").decode(argJson)
 	check_setup(arg)
-	local skillsTab, calcFunc, out = build.skillsTab, build.calcsTab:GetMiscCalculator(), {}
-	local group = skillsTab.socketGroupList[build.mainSocketGroup]
-	local old = group and group.gemList[arg.gem]
-	if not old then return { results = out } end
+	local calcFunc, out = build.calcsTab:GetMiscCalculator(), {}
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	if not (group and group.gemList[arg.gem]) then return { results = out } end
 	at_range(function()
-		for i, name in ipairs(arg.names) do
-			local gem = { nameSpec = name, level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
-			group.gemList[arg.gem] = gem
-			local ok, o = pcall(function()
-				skillsTab:ProcessSocketGroup(group)
-				return calcFunc({}, false, nil, true)
-			end)
-			out[i] = ok and not gem.errMsg and damage_of(o) or false
-		end
+		for i, name in ipairs(arg.names) do out[i] = with_support(calcFunc, group, arg.gem, name) end
 	end)
-	group.gemList[arg.gem] = old
-	skillsTab:ProcessSocketGroup(group)
+	build.skillsTab:ProcessSocketGroup(group)
 	return { results = out }
+end
+
+function visr_damage_skills()
+	return { skills = damage_skills(build.calcsTab:GetMiscCalculator()) }
+end
+
+-- For gem advice: a skill's damage with each of these supports, on the build as it is loaded.
+-- arg: { group, shown, tries = [{ name, at = the place of the gem it replaces, or none for a free socket }] }
+function visr_support_gains(argJson)
+	local arg = require("dkjson").decode(argJson)
+	local calcFunc, out = build.calcsTab:GetMiscCalculator(), {}
+	local group, picked = build.skillsTab.socketGroupList[arg.group], build.mainSocketGroup
+	local shown, now = group.mainActiveSkill, 0
+	build.mainSocketGroup, group.mainActiveSkill = arg.group, arg.shown
+	local ok, err = pcall(at_range, function()
+		now = damage_of(calcFunc({}, false, nil, true))
+		for i, t in ipairs(arg.tries) do out[i] = with_support(calcFunc, group, t.at or #group.gemList + 1, t.name) end
+	end, (group.displaySkillList or {})[arg.shown])
+	build.mainSocketGroup, group.mainActiveSkill = picked, shown
+	build.skillsTab:ProcessSocketGroup(group)
+	if not ok then error(err, 0) end
+	return { now = now, results = out }
 end
 
 -- Notable passives within reach (keystones change how you play, so they're no quick fix). arg: { setup, points = most points one may cost,

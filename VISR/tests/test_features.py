@@ -373,8 +373,9 @@ def test_pob_skills_and_quests(tmp_path):
     f.write_text(POB_SKILLS_XML, encoding="utf-8")
     pob = core.load_pob_build(f)
     assert pob["main_group"] == 2
-    assert [g["gems"][0]["name"] for g in pob["skills"]] == ["Dagger Stab", "Blade of Night"]
-    stab, bon = pob["skills"]
+    # a removed group is gone and an empty one stays, as in Path of Building, whose main group is a place in this list
+    assert [[x["name"] for x in g["gems"]][:1] for g in pob["skills"]] == [["Dagger Stab"], ["Blade of Night"], []]
+    stab, bon, _empty = pob["skills"]
     assert stab["source"].startswith("Item:") and stab["enabled"] and not bon["enabled"]
     assert [g["support"] for g in stab["gems"]] == [False, True]
     assert bon["gems"][0]["corrupted"] and bon["gems"][0]["quality"] == 5
@@ -1210,3 +1211,10 @@ def test_a_captured_monster_is_a_minion_skill(name):
     assert "tagged Minion/" in "\n".join(core.skills_section(pob, DATA))
     copied = gems.gem_item(f"Item Class: Skill Gems\nRarity: Gem\n{name}\n--------\nLevel: 19\n", DATA)
     assert copied["data"]["type"] == "Minion"
+
+
+def test_measured_supports_are_said_in_both_directions():
+    gains = {"Spark": {"Pure Brutality": -0.83, "Heft": 0.031, "Hit and Run": 0.4, "Longshot II": 0.0}}
+    text = "\n".join(gems.measured_lines(gains, DATA))
+    assert "- Spark: more damage: Hit and Run +40% (without its wait between uses), Heft +3%. Less damage: Pure Brutality -83%." in text
+    assert "No change from the others" in text and gems.measured_lines({}, DATA) == []

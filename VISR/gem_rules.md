@@ -18,6 +18,7 @@ A "Passive tree" section, when present, lists the character's allocated keystone
 
 Decide the single best use of this gem for THIS character now:
 1. Damage on the skill the build relies on most (PoB's main skill, the build notes' main skills, highest gem level) usually beats utility on minor skills; say why when you pick a minor skill instead (e.g. a support that conflicts with the main skill's supports). Defensive or sustain supports win when the build notes or stats show a problem (low life, mana issues).
+   When "What Path of Building measured" is there, trust it over what a support's text suggests: never call one that lowers a skill's damage a damage gain, and give the measured figure in a "+" line. A support it sees no change from can still be right for what it does besides damage; say what that is.
 2. Prefer a swap within a family ("replaces": a higher tier, or another kind of the same tier that suits the build better) or filling an empty socket over spreading supports onto skills that barely get used.
 3. If nothing listed is a real improvement, say SAVE IT (keep for a later skill or for a higher-level uncut) or SELL (uncut gems trade well).
 4. If a "Market value" section is given, one line says what the gem is worth, with the figure as given there and called an estimate where it is one. Weigh it: a gem worth a lot that the player can't use soon is better sold than kept. Never make up a price.
