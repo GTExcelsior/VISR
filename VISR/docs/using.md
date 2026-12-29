@@ -31,11 +31,11 @@ Hover any item in your inventory, stash or a vendor window, then press **F2**. A
 
 ### What VISR gives Claude for each check
 - **The item** as the game copies it (advanced copy, with mod tiers).
-- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates. Lines PoB can't calculate, such as "Attack Projectiles Return" on Drillneck, are named separately, for this item and the one it would replace, because the numbers leave them out. The item counts with the quality it really has. If a weapon or armour has less than 20%, a second line says what raising it would add.
+- **Path of Building's own calculation**: your saved build with this item swapped into each slot it fits (flasks and charms toggled on). For example: Total Life 1,042 → 1,091, Cold Resistance 75 → 68, Full DPS −1.2%. Claude is told to trust these numbers over its own estimates. Lines PoB can't calculate, such as "Attack Projectiles Return" on Drillneck, are named separately, for this item and the one it would replace, because the numbers leave them out. The item counts with the quality it really has. If a weapon or armour has less than 20%, a second line says what raising it would add. For a flask or charm, VISR passes on how much it recovers or how long it lasts, next to the ones you wear.
 - **Item facts** from the game's tables:
   - the base's defences or damage, requirements and implicit, and stronger bases of the same kind you can already wear,
   - each mod's tier on this base ("Tier 7 of 9, 1 = best") and the best this item level could roll,
-  - what can still roll in the open prefix and suffix slots.
+  - what can still roll in the open prefix and suffix slots (on a Normal item, in all it can get).
   - whether it holds a **socket-bound** rune (Kolr's Hunt, the Legacy runes and others). Such a rune can never be replaced, so VISR counts that socket as gone. The same goes for the gear you wear.
 - **Your character** from the PoB save: level, attributes, life and defences, resistances, equipped gear, skills and supports (with each skill's tags, so "+ to Level of all Melee Skills" is judged right), and the passive tree (keystones, notables, ascendancy, what the notables and small passives add up to, attribute nodes, and what each weapon set adds).
 - **Your act** from the game log, so resistances are judged with the right penalty.

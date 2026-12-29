@@ -50,7 +50,7 @@ There's no need to restart VISR after saving. It reads the save again on every F
 ## "No item copied"
 - **Item in a crafting window:** the game doesn't copy items placed in the Reforging Bench slot (tested in 1.0: even a plain Ctrl+C copies nothing). Move the item to your inventory, check it there, then put it back.
 - Raise `copy_timeout_ms`, e.g. to `1500`.
-- If your client doesn't support the advanced copy, set `copy_keys` to `"ctrl+c"`.
+- If your client doesn't support the advanced copy, set `copy_keys` to `"ctrl+c"`. VISR then can't see mod tiers and open slots.
 - If Alt seems "stuck" in game afterwards, raise `modifier_release_ms`, or try `"copy_method": "spaced"`.
 
 ## Claude doesn't answer

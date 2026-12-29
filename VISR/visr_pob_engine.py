@@ -306,6 +306,32 @@ def swap_stats_line(res: dict | None) -> str | None:
     return "PoB with these swaps: " + ", ".join(parts) + "."
 
 
+def _use_line(d: dict) -> str:
+    """What a flask or charm does per use, e.g. "recovers 421 Life over 5 s; uses 10 of 75 charges"."""
+    parts = []
+    instant = d.get("instant") or 0
+    for amount, what in ((d.get("life"), "Life"), (d.get("mana"), "Mana")):
+        if amount:
+            parts.append(f"recovers {_num(round(amount))} {what} " + (
+                "instantly" if instant >= 100 else
+                (f"({_num(instant)}% of it instantly) " if instant else "") + f"over {d['duration']:g} s"))
+    if not parts and d.get("duration"):
+        parts.append(f"lasts {d['duration']:g} s")
+    if d.get("buff"):
+        parts.append("gives " + ", ".join(d["buff"]))
+    if d.get("used") and d.get("max"):
+        parts.append(f"uses {_num(d['used'])} of {_num(int(d['max']))} charges")
+    return "; ".join(parts)
+
+
+def _use_lines(use: dict) -> list[str]:
+    """This flask or charm next to the worn ones."""
+    out = ["- What it does by itself, before bonuses from the tree and other gear:",
+           f"  - This one: {_use_line(use['this'])}."]
+    out += [f"  - Worn in {w['slot']} ({w['name']}): {_use_line(w)}." for w in use["worn"]]
+    return out if use["worn"] else out + ["  - Worn: none of this kind."]
+
+
 def compare_section(result: dict | None, error: str | None = None) -> list[str]:
     if error:
         return ["## Path of Building calculation", f"- Not available: {error}"]
@@ -317,13 +343,16 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
              "numbers over estimates)"]
     if result.get("uncounted"):
         lines.append("- Lines of this item PoB can't calculate, so NOT in the numbers below: " + "; ".join(result["uncounted"]) + ".")
+    if result.get("use"):
+        lines += _use_lines(result["use"])
     for r in result.get("results") or []:
         where = r.get("slot") or "?"
         what = (f"replacing {r['replacing']}" if r.get("replacing") else
                 r.get("action") or "empty slot")
         ch = r.get("changes") or []
         if not ch:
-            lines.append(f"- In {where} ({what}): no change to any stat PoB tracks.")
+            if not result.get("use"):  # a flask's recovery is no such stat, so this would read as "does nothing"
+                lines.append(f"- In {where} ({what}): no change to any stat PoB tracks.")
         else:
             lines.append(f"- In {where} ({what}): " + "; ".join(changes_lines(ch)) + ".")
         if r.get("lost"):

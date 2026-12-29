@@ -66,14 +66,24 @@ local function with_full_quality(item, itemText)
 end
 
 -- The item's lines PoB has no calculation for (red in its own item window), so no number here holds them.
--- The skill an item grants is no such line: PoB lists it as a skill.
+-- The skill an item grants is no such line: PoB lists it as a skill. Nor are the item's help text and what a
+-- flask or charm says about its use, which PoB takes for mods on an item copied without any.
+local NOT_MODS = { "^Grants Skill:", "^Lasts ", "^Consumes %d", "^Currently has ", "^Used when ", "^Used automatically ",
+	"^Right click ", "^Place into ", "^Can only be equipped " }
+local function is_mod(text)
+	for _, pattern in ipairs(NOT_MODS) do
+		if text:find(pattern) then return false end
+	end
+	return true
+end
+
 local function uncounted(item)
 	local out = {}
 	for _, lines in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
 		for _, modLine in ipairs(lines) do
 			local text = modLine.extra and item:CheckModLineVariant(modLine) and itemLib.formatModLine(modLine, false, true)
-			if text and not text:find("Grants Skill:", 1, true) then
-				text = text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+			text = text and text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+			if text and is_mod(text) then
 				if text:find("^%l") and out[1] then -- the rest of a mod that takes two lines
 					out[#out] = out[#out] .. " " .. text
 				else
@@ -83,6 +93,29 @@ local function uncounted(item)
 		end
 	end
 	return out
+end
+
+-- What a flask or charm does by itself. PoB's build stats hold none of it, and a worn one's text in the save
+-- (unlike the game's copy) doesn't say it either.
+local function use_numbers(item)
+	local d = item.base.flask and item.flaskData or item.charmData
+	return { name = item.name, life = d.lifeTotal, mana = d.manaTotal, instant = d.instantPerc, duration = d.duration,
+		used = d.chargesUsed, max = d.chargesMax, buff = item.base.charm and item.base.charm.buff or nil }
+end
+
+-- The same for this flask or charm and for each one worn where it could go.
+local function use_compared(item)
+	local itemsTab, worn = build.itemsTab, {}
+	for slotName, slot in pairs(itemsTab.slots) do
+		local selItem = itemsTab.items[slot.selItemId]
+		if selItem and not slot.nodeId and not slot.inactive and slot.shown() and itemsTab:IsItemValidForSlot(item, slotName) then
+			local entry = use_numbers(selItem)
+			entry.slot = slotName
+			table.insert(worn, entry)
+		end
+	end
+	table.sort(worn, function(a, b) return a.slot < b.slot end)
+	return { this = use_numbers(item), worn = worn }
 end
 
 -- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
@@ -164,7 +197,7 @@ function visr_compare(itemText)
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local finished = with_full_quality(item, itemText)
 	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase),
-		uncounted = uncounted(item) }
+		uncounted = uncounted(item), use = (item.base.flask or item.base.charm) and use_compared(item) or nil }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
 		table.insert(res.results, { slot = "Flask", action = build.calcsTab.mainEnv.flasks[item] and "deactivating" or "using",

@@ -21,7 +21,7 @@ VISR's settings live in **`config.json`** in the VISR folder. It's created on fi
 | `game_window_title` | `"Path of Exile 2"` | The game window's exact title. Hotkeys and the inventory key only work while that window is focused; other windows that merely mention the game (a browser tab, a chat) don't count. |
 | `require_game_focus` | `true` | Set `false` to allow hotkeys in any window (not recommended) |
 | `hide_when_game_unfocused` | `true` | The HUD hides while another program is in front and comes back with the game. VISR's own windows don't count, and it only starts once the game has been in front. |
-| `copy_keys` | `"ctrl+alt+c"` | The game's item-copy shortcut. `ctrl+alt+c` is the advanced copy with mod tiers. Use `"ctrl+c"` if your client lacks it. |
+| `copy_keys` | `"ctrl+alt+c"` | The game's item-copy shortcut. `ctrl+alt+c` is the advanced copy with mod tiers. Use `"ctrl+c"` if your client lacks it; VISR then can't see mod tiers and open slots. |
 | `copy_delay_ms` | `60` | Pause before sending the copy keystroke |
 | `copy_timeout_ms` | `800` | How long to wait for the game to put the item on the clipboard. Raise it (e.g. 1500) if you see "No item copied". |
 | `copy_method` | `"burst"` | `"spaced"` sends the keys of the copy shortcut one by one, with `key_gap_ms` between them; for machines where the game misses the burst |
