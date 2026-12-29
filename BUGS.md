@@ -10,8 +10,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
 |---|---|---|
 | F2 on every kind of item | 2026-12-28 | 197 made-up items (2 bases of every kind in the game data, Rare, Magic and Normal) and 42 hand-written ones (currency, omens, runes, gems, uncut gems, waystones, tablets, relics, unidentified, corrupted, sanctified, mirrored, unmet requirements, CRLF, plain Ctrl+C copy) through the app's own F2/F3 path with the real engine and price list: no error, pages and prompts right. Fixed (159): totem, warcry and mark skills were listed without that tag |
 | F3 crafting over several steps | 2026-12-28 | 25,000 random steps on every base: spent currency and session read right. Fixed (162): "raise the budget" for goals no budget reaches (no odds, or a weak mod in the way), minutes of calculating them with a huge budget, Essence of Battle on weapons. Earlier (123): corrupted essences on Magic items, unused orbs in routes, life with CI |
-| Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
-| Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
+| Gems | 2026-12-29 | Fixed (168): skills inside a meta gem (Cast on Critical, Spell Totem, Blasphemy) were invisible: owned gems offered again, no level or support advice, Check-up at 0 DPS. 5,160 gem texts (every gem, every uncut level, 4 saves): no error. Which supports fit a socketed skill matches PoB. Earlier: Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
+| Check-up and What next? | 2026-12-29 (jewels, flasks, meta gems) | Empty-socket jewels (167) and flask lines (163, 164) fine: every flask, charm, their mods and unique flasks and charms. 168 above. 2026-12-27: Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
 | Follow-ups and history | 2026-12-27 | With the gem prices: fixed (145) a prices-off follow-up on a rare promised a price. Earlier (137): follow-ups ran at the low F2 effort |
 | Setup, settings, damaged or old settings files | 2026-12-27 | Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". Setup's Check and Create build profile not driven |
 | Prices on, off, old, unreachable | 2026-12-27 | Fixed (145): a gem worn with bonus levels/quality was priced as a higher uncut gem. Prices of uniques, stacks, currency match 1.11.0 exactly.  Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
@@ -26,14 +26,18 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - A damaged newest .xml in the builds folder hides the good ones: VISR says it needs your character (visr.log names
   the file). PoB writes it in one go, so it's unlikely.
 - Linux CI once warned "main thread is not in main loop" (a tkinter Variable freed off the main thread,
-  test_setup_asks_before_closing_stops_the_profile). Seen on the 132 branch build and locally; harmless so far.
+  test_setup_asks_before_closing_stops_the_profile and test_finished_answer_still_counts). Seen again on 2026-12-29. Seen on the 132 branch build and locally; harmless so far.
 - A hand-edited history.json still breaks History (found by the improvement loop, left as unlikely).
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of about 10 full test runs with 4 workers
   on one Xvfb; never in serial runs, nor in 360 openings of the real app. Needs a way to reproduce it.
 - A single-key hotkey with a typo ("f22x", "f 2") does nothing without a word, on both systems; on Linux an unknown
   key in a combination is silent too (the start screen note is Windows only).
 
+- F2 on an item doesn't show damage changes for a build whose skill sits in a meta gem while PoB shows the meta gem: PoB's
+  own numbers do the same until the player picks the skill in PoB's main skill box. The Check-up handles it since 168.
+
 ## Not bugs
+- 1.12.1 fails "a typed follow-up reaches Claude" with main's linux_e2e.py: that's 155, not released yet. Use the tag's own e2e script for a release.
 - "VISR price feed" runs that stand at "waiting": a 50 minute timer, not a stuck job.
 - A flavour line named as a line PoB can't calculate: only on made-up unique texts without any mod.
 - "No route fits this budget" on a full Rare: true, Chaos Orbs get there with more money.
@@ -51,6 +55,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - tests/e2e/pob_checkup_build.xml has 97 Dex under a bow that needs 163: real answers on it say CAN'T USE for bows.
 
 ## Testing hints
+- Ask PoB which supports fit a skill: `calcLib.canGrantedEffectSupportActiveSkill(effect, activeSkill)` over `mainEnv.player.activeSkillList` (test in test_pob_engine.py).
 - F3 in the real app: config needs `live_prices` true, prices.json copied to prices_cache.json; `_after_copy("craft")`, then read `app.plan_box`.
 - Random crafting: play steps on mods from `items.mod_pool`, then compare `cp.used_between` with what was really used. Magic items need their affixes in the name.
 - F2 on many items: a script that copies the bundle to a work folder, starts visr.App under Xvfb with `claude_path` = tests/e2e/fake_claude.py,
@@ -61,6 +66,9 @@ Take the one tested longest ago. Changes merged since the last round come first.
   `_NET_ACTIVE_WINDOW` doesn't for VISR's window. openbox, xfwm4, mutter and metacity all install with apt.
 
 ## Ideas for the improvement loop
+- "56% more Recovery if used while on Low Life" on a flask is neither in the recovery figure nor named as left out.
+- Check-up fixes read "add Adds 2 to 44 Lightning damage to Attacks": drop the doubled word.
+- The build profile prompt lists a skill socketed in a meta gem as one of its supports.
 - F2 on a flask or charm lists "Consumes 40 of 40 Charges on use" and "Currently has 40 Charges" as lines PoB can't calculate (161): noise.
 - F3 has no routes from a Magic item with a weak mod in the way (Regal, then Chaos Orbs), nor for a suggested goal there: suggest one the item can reach.
 - A plain Ctrl+C copy (`copy_keys` "ctrl+c", which the "No item copied" page suggests) gets no affix slots and no mod tiers, and nothing tells Claude or the player why.
@@ -70,6 +78,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-29: build (68f0b0d) and 1.12.1 pass end to end. Gems and the new jewel, flask and base code (163-167): skills inside meta gems were left out, fixed (168).
 - 2026-12-28 night: build (ba20a81) and 1.12.1 pass end to end. F3 over several steps: route messages, weapon suggestions and an accuracy essence fixed (162). 161 (lines PoB can't calculate) tried on 285 uniques: fine.
 - 2026-12-28 evening: build (a33c225) passes end to end; 1.12.1 unchanged since the last round. F2 on every kind of item: one small bug in 157's skill tags fixed (159).
 - 2026-12-28: build (12387cb) and 1.12.1 pass end to end. Screens and hotkeys: the Linux follow-up box was unusable, fixed (155) with a chat-state bug.
