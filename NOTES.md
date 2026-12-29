@@ -16,7 +16,7 @@ Don't build or propose it again. Rares stay without a price.
 ## State
 - Last round: 2026-12-29 evening UTC (pull requests 177, 178, 179)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-179 (158 and 160 are build notes, already out as game data). A release is worth it now: numbers no longer only for an enemy 2 m away (177, 179), lines that only work at times counted (175), Rage counted (172), Time-Lost jewels no longer mixed up (173), minion builds judged with their minions' damage (170), skills in a meta gem measured (168, 171), jewels and empty sockets seen (165, 167), Runeforged bases judged with their Ward (166), flasks compared (163, 164), odds on white items (163), uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
+- Latest release: 1.13.0 (2026-12-29, holds everything up to 181). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -41,6 +41,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Spiral Volley Assassin has no notes: poebuilds.cc builds _COrgU822r4, KZy705iS1oY (Barczi), y2M0JJuDBbE (CyclonDefinitiv). All three wear The Lethal Draw and the Opportunity life flask (the quiver turns the flask's recovery into damage; PoB calculates that, so first show an answer going wrong), two carry a Greentusk in the other weapon set.
 - 161 names the lines PoB can't calculate for items in the active weapon set. A unique worn only in the other set (a Greentusk for Parried) isn't compared, so those builds still need their notes.
 - Passives have the same gap (PoB marks a node's uncounted lines too), but the tree section already gives Claude every keystone's and ascendancy's text. Only worth a look if an answer goes wrong.
+- With a misspelt key combination (`ctrl+shfit+d`) the start screen says it does nothing, but its text and the footer still say to press it, and visr.log only says "hotkeys registered". Seen on real Windows with 1.13.0. Name the wrong one in the log, and don't tell the player to press it.
 - BUGS.md "two monitors on Linux" is fixed by 156 (the bug hunt owns that file). Still open there: a mistyped single-key hotkey says nothing; left, as checking names needs per-OS code for a hand-edit typo.
 - Two real monitors on Windows not tried (156). The install window at the first start still centres across both on Linux.
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of ~10 full test runs with 4 workers on
