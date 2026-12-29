@@ -433,6 +433,7 @@ class App:
         self.followup_q = question
         self.show()
         self.hide_ask()
+        self._show_last_verdict()  # not the title of a try that failed
         self.set_body(f"Q: {question}")
         self._start_working(lambda: self.start_followup(question))
         prompt = core.build_followup_prompt(cur["prompt"], cur["answer"], cur.setdefault("followups", []),
@@ -461,13 +462,21 @@ class App:
         self.set_verdict("")
         self.set_status("")  # what it said belongs to the page before
 
+    def _show_last_verdict(self) -> None:
+        """The verdict that counts for the current answer: most follow-ups have none, but one can change it."""
+        cur = self.current or {}
+        texts = [cur.get("answer") or "", *(a for _q, a in cur.get("followups") or [])]
+        verdict = next((v for v in (core.split_verdict(t)[0] for t in reversed(texts)) if v), "")
+        self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)] if verdict else GOLD)
+
     def _back_to_answer(self) -> None:
         """From another page to the check that is (or was) running."""
         if self.viewing and self.current:
             self.set_header(*self.current["header"])
-            verdict = core.split_verdict(self.current["answer"])[0] if self.followup_q else None
-            self.set_verdict(verdict or core.MODES[self.mode][2],
-                             VERDICT_COLOURS[core.verdict_kind(verdict)] if verdict else GOLD)
+            if self.followup_q:
+                self._show_last_verdict()
+            else:
+                self.set_verdict(core.MODES[self.mode][2], GOLD)
             self.set_body(f"Q: {self.followup_q}" if self.followup_q else "")
             self.show_plan()
         self.viewing = False
@@ -1573,7 +1582,7 @@ class App:
         if not cur:
             return
         self.set_header(*cur["header"])
-        self.set_verdict("")
+        self._show_last_verdict()
         self._render_answer(getattr(self, "_last_text", "") if cur.get("answer") else "", partial=False)
         if cur.get("answer"):
             self.show_ask()
@@ -1689,7 +1698,8 @@ class App:
             return
         self.proc = proc
         err: list[bytes] = []
-        threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True).start()
+        reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
+        reader.start()
         timed_out = []
 
         def _timeout() -> None:
@@ -1738,7 +1748,8 @@ class App:
             return
         text = final if final else streamed
         if error or final is None or not text:   # without a final message, the text is only the first part
-            stderr = b"".join(err).decode("utf-8", "replace").strip()
+            reader.join(2)  # it may still be reading what Claude said
+            stderr = core.redact_secrets(b"".join(err).decode("utf-8", "replace").strip())  # before a cut hides what it is
             msg = error or stderr[-400:] or (f"Claude stopped (code {proc.returncode}) "
                                              f"{'before the end of' if streamed else 'without'} an answer.")
             if timed_out:
@@ -2049,9 +2060,7 @@ class App:
         self.open_page(*self.current["header"])
         if self.craft and self.mode in ("craft", "craft_next"):
             self.show_plan()
-        verdict = core.split_verdict(self.current["answer"])[0]  # a follow-up's reply has none of its own
-        if verdict:
-            self.set_verdict(verdict, VERDICT_COLOURS[core.verdict_kind(verdict)])
+        self._show_last_verdict()
         self._render_answer(self._last_text, partial=False)
         self.show_ask()
         self.set_status("From history \u00b7 " + _when(entry))
