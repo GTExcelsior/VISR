@@ -262,6 +262,88 @@ function visr_load(xmlText)
 		life = out.Life, es = out.EnergyShield, dps = out.FullDPS or out.CombinedDPS or out.TotalDPS }
 end
 
+-- Rage, and stages, stacks and the like of the build's own skills, that PoB counts as 0 until the player types a number
+-- (e.g. "# of Wind Dancer Stacks"): the build now and with the most it can have. Settings without a maximum
+-- (overkill damage, say) are left out, and so are those that change neither damage nor defences.
+local PLENTY = 1000
+local STAGES -- PoB's settings that count something for one skill or support, and Rage
+local RAGE = "multiplierRage"
+
+local function same_vitals(a, b)
+	local function near(x, y) return math.abs((x or 0) - (y or 0)) <= 1e-6 * math.max(1, math.abs(x or 0)) end
+	if not near(a.dps, b.dps) or not near(a.ehp, b.ehp) then return false end
+	for _, t in ipairs(HIT_TYPES) do
+		if not near(a.hits[t], b.hits[t]) then return false end
+	end
+	return true
+end
+
+local function is_unset(var)
+	local tab = build.configTab
+	local control, set = tab.varControls[var], tab.configSets[tab.activeConfigSetId]
+	return control and control:IsShown() and not set.input[var] and (set.placeholder[var] or 0) == 0
+end
+
+local function unset_stages()
+	if not STAGES then
+		STAGES = {}
+		for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do
+			if (o.ifSkill or o.var == RAGE) and (o.type == "count" or o.type == "countAllowZero") then table.insert(STAGES, o) end
+		end
+	end
+	local tab, calcFunc, out = build.configTab, nil, {}
+	for _, o in ipairs(STAGES) do
+		if is_unset(o.var) then
+			local set = tab.configSets[tab.activeConfigSetId]
+			calcFunc = calcFunc or build.calcsTab:GetMiscCalculator()
+			local function at(n)
+				set.input[o.var] = n
+				tab:BuildModList()
+				return vitals(calcFunc({}, false))
+			end
+			local ok, found = pcall(function()
+				local now, most = at(nil), at(PLENTY)
+				if same_vitals(now, most) or not same_vitals(at(PLENTY / 2), most) then return nil end
+				local low, high = 0, 1 -- the smallest number that does as much as plenty
+				while not same_vitals(at(high), most) do low, high = high, high * 2 end
+				while high - low > 1 do
+					local mid = math.floor((low + high) / 2)
+					if same_vitals(at(mid), most) then high = mid else low = mid end
+				end
+				return { setting = o.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("%s*:%s*$", ""), most = high, now = now, full = most }
+			end)
+			set.input[o.var] = nil
+			tab:BuildModList()
+			if ok and found then table.insert(out, found) end
+		end
+	end
+	return out
+end
+
+-- Rage gives 1% more attack damage a point, so with PoB's 0 an item that raises its maximum (or is what gives it)
+-- seems to do nothing: each slot's change in damage at full Rage too, where that makes a difference.
+local function add_full_rage(results, item, calcFunc, now)
+	local tab = build.configTab
+	local input = tab.configSets[tab.activeConfigSetId].input
+	if input[RAGE] then return end
+	input[RAGE] = PLENTY
+	tab:BuildModList()
+	pcall(function()
+		local base = calcFunc({})
+		local full, most = damage_of(base), base.MaximumRage or 0
+		if now <= 0 or full <= 0 then return end
+		for _, r in ipairs(results) do
+			local output = calcFunc({ repSlotName = r.slot_id, repItem = item })
+			local without, with = r.vitals.dps / now * 100 - 100, damage_of(output) / full * 100 - 100
+			if math.abs(with - without) >= 1 then
+				r.rage = { max_before = most, max_after = output.MaximumRage or 0, without = without, with = with }
+			end
+		end
+	end)
+	input[RAGE] = nil
+	tab:BuildModList()
+end
+
 function visr_compare(itemText)
 	local item = new("Item"):Item(itemText)
 	if not item or not item.base then
@@ -291,69 +373,21 @@ function visr_compare(itemText)
 			end
 		end
 		table.sort(names)
+		local rage = calcBase.MaximumRage -- only there when the build gains Rage
 		for _, slotName in ipairs(names) do
 			local slot = itemsTab.slots[slotName]
 			local selItem = itemsTab.items[slot.selItemId]
 			local output = calcFunc({ repSlotName = slotName, repItem = item })
 			local vit = vitals(output) -- before the next calculation
+			rage = rage or output.MaximumRage
 			local quality = finished and stat_changes(output, calcFunc({ repSlotName = slotName, repItem = finished })) or nil
 			table.insert(res.results, { slot = slot.label or slotName, slot_id = slotName,
 				replacing = selItem and selItem.name or nil, changes = stat_changes(calcBase, output), vitals = vit, quality = quality,
 				lost = selItem and uncounted(selItem) or nil })
 		end
+		if rage then add_full_rage(res.results, item, calcFunc, res.vitals.dps) end
 	end
 	return res
-end
-
--- Stages, stacks and the like of the build's own skills that PoB counts as 0 until the player types a number
--- (e.g. "# of Wind Dancer Stacks"): the build now and with the most it can have. Settings without a maximum
--- (overkill damage, say) are left out, and so are those that change neither damage nor defences.
-local PLENTY = 1000
-local STAGES -- PoB's settings that count something for one skill or support
-
-local function same_vitals(a, b)
-	local function near(x, y) return math.abs((x or 0) - (y or 0)) <= 1e-6 * math.max(1, math.abs(x or 0)) end
-	if not near(a.dps, b.dps) or not near(a.ehp, b.ehp) then return false end
-	for _, t in ipairs(HIT_TYPES) do
-		if not near(a.hits[t], b.hits[t]) then return false end
-	end
-	return true
-end
-
-local function unset_stages()
-	if not STAGES then
-		STAGES = {}
-		for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do
-			if o.ifSkill and (o.type == "count" or o.type == "countAllowZero") then table.insert(STAGES, o) end
-		end
-	end
-	local tab, calcFunc, out = build.configTab, nil, {}
-	for _, o in ipairs(STAGES) do
-		local control, set = tab.varControls[o.var], tab.configSets[tab.activeConfigSetId]
-		if control and control:IsShown() and not set.input[o.var] and (set.placeholder[o.var] or 0) == 0 then
-			calcFunc = calcFunc or build.calcsTab:GetMiscCalculator()
-			local function at(n)
-				set.input[o.var] = n
-				tab:BuildModList()
-				return vitals(calcFunc({}, false))
-			end
-			local ok, found = pcall(function()
-				local now, most = at(nil), at(PLENTY)
-				if same_vitals(now, most) or not same_vitals(at(PLENTY / 2), most) then return nil end
-				local low, high = 0, 1 -- the smallest number that does as much as plenty
-				while not same_vitals(at(high), most) do low, high = high, high * 2 end
-				while high - low > 1 do
-					local mid = math.floor((low + high) / 2)
-					if same_vitals(at(mid), most) then high = mid else low = mid end
-				end
-				return { setting = o.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("%s*:%s*$", ""), most = high, now = now, full = most }
-			end)
-			set.input[o.var] = nil
-			tab:BuildModList()
-			if ok and found then table.insert(out, found) end
-		end
-	end
-	return out
 end
 
 -- What each equipped item adds to the build: the build with that item vs the same slot holding a
