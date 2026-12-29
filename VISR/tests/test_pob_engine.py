@@ -510,6 +510,29 @@ def test_engine_ranks_weapon_mods(engine):
     assert 1 <= len(aims) <= 2 and aims[0].keys[0][0] == "Prefix" and "Damage" in aims[0].keys[0][1]
 
 
+def test_a_minion_build_sees_its_minions_damage(engine, tmp_path):
+    """F2 said a sceptre that doubles the minions' damage changes nothing but Spirit, and F3 found no goal for one."""
+    import visr_craft as craft
+    import visr_craft_plan as cp
+    import visr_gems as gems
+    xml = (Path(__file__).parent / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    gem = ('<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSkeletalArsonist" level="19" '
+           'nameSpec="Skeletal Arsonist" quality="0" skillId="SummonSkeletalArsonistsPlayer"/></Skill>')
+    xml = re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", lambda m: m[1] + gem + "</SkillSet>", xml, count=1, flags=re.S)
+    xml = re.sub(r'itemId="\d+"( itemPbURL="" name="Weapon [12]")', r'itemId="0"\1', xml)
+    save = tmp_path / "minions.xml"
+    save.write_text(xml, encoding="utf-8")
+    pob, data = core.load_pob_build(save), gems.load_pob_data()
+    head = "Item Class: Sceptres\nRarity: %s\nRattling Sceptre\n--------\nItem Level: 82\n--------\n"
+    res = engine.compare(pob, head % "Rare\nWoe Song" + "Allies in your Presence deal 80% increased Damage\n", timeout=30)
+    got = {c["stat"]: c for c in res["results"][0]["changes"]}
+    assert got["MinionTotalDPS"]["pct"] > 20 and "One minion's Hit DPS" in "\n".join(pe.compare_section(res))
+    white = head % "Normal"
+    damage = cp.damage_by_pob(lambda t: engine.compare(pob, t, timeout=20), white, data)
+    aims = cp.suggest_aims(craft.read_item(white, data)[0], pob, data, damage)
+    assert aims and any(word in aims[0].keys[0][1] for word in ("Minion", "AlliesInPresence"))
+
+
 def test_engine_tries_the_finished_item(engine):
     """The crafting panel's "if it lands" line: PoB gets the finished item as VISR writes it."""
     import test_craft as tc
