@@ -181,34 +181,51 @@ def support_fits(sup: dict, types: set[str], minion_types: set[str] | None = Non
     return type_expr_match(sup["req"], types, None if sup.get("ignore_minion") else minion_types)
 
 
-def skill_view(group: dict, gems: dict) -> dict | None:
-    """The active skill of a PoB socket group, its supports and its effective skill types."""
+# Skill gems socketed in one of these get these skill types from it (PoB's hidden support of the meta gem), which
+# decides what can support them: a triggered Comet can't be Unleashed. Any other meta gem that triggers skills: Triggered.
+SOCKETED_ADDS = {"Blasphemy": {"Triggered", "HasReservation", "Aura", "AuraAffectsEnemies"},
+                 "Ezomyte Standard": {"Triggered", "Aura", "AuraAffectsEnemies"},
+                 "Ferocious Roar": {"Triggered", "UsableWhileShapeshifted"}}
+SOCKETED_ADDS |= dict.fromkeys(("Spell Totem", "Ancestral Warrior Totem", "Mortar Cannon", "Demon Magus", "Dead Ringer"),
+                               {"UsedByTotem", "UsedByProxy"})
+SOCKETED_ADDS |= dict.fromkeys(("Projected Mirage", "Mirage Deadeye", "Hollow Form", "Feral Invocation", "Animus Splinters"),
+                               {"UsedByClone", "UsedByProxy"})
+
+
+def socketed_adds(host: str, gems: dict) -> set[str]:
+    return SOCKETED_ADDS.get(host) or ({"Triggered"} if "TriggersOtherSkill" in gems.get(host, {}).get("types", ()) else set())
+
+
+def group_views(group: dict, gems: dict) -> list[dict]:
+    """The active skills of a PoB socket group, each with its supports and effective skill types. A meta gem such as
+    Cast on Critical comes first in its group, then the skill gems socketed in it; the supports are for whichever they fit."""
     actives = [g for g in group["gems"] if not g["support"]]
-    if not actives:
-        return None
-    active = actives[0]
-    info = gems.get(active["name"], {})
-    granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
-    if granted:
-        info = dict(info, **granted)
     supports = [g for g in group["gems"] if g["support"]]
-    types = set(info.get("types", []))
-    for s in supports:
-        types |= set(gems.get(s["name"], {}).get("add", []))
-    return {"name": active["name"], "level": active["level"], "quality": active["quality"],
-            "info": info, "supports": supports, "types": types,
-            "minion_types": set(info.get("minion_types", [])),
-            "enabled": group["enabled"], "source": group.get("source", ""), "granted": bool(granted)}
+    out = []
+    for active in actives:
+        info = gems.get(active["name"], {})
+        granted = info.get("by_skill", {}).get(active.get("skill_id"))  # same name, e.g. the Spark a unique triggers
+        if granted:
+            info = dict(info, **granted)
+        host = actives[0]["name"] if active is not actives[0] and "Meta" in gems.get(actives[0]["name"], {}).get("types", ()) else ""
+        types, minions = set(info.get("types", [])) | socketed_adds(host, gems), set(info.get("minion_types", []))
+        mine = [s for s in supports if len(actives) == 1 or support_fits(gems.get(s["name"], {}), types, minions)]
+        for s in mine:
+            types |= set(gems.get(s["name"], {}).get("add", []))
+        out.append({"name": active["name"], "level": active["level"], "quality": active["quality"],
+                    "info": info, "supports": mine, "types": types, "minion_types": minions,
+                    "enabled": group["enabled"], "source": group.get("source", ""), "granted": bool(granted), "host": host})
+    if out:  # what fits none of them still takes a socket
+        out[0]["supports"] += [s for s in supports if not any(s in v["supports"] for v in out)]
+    return out
 
 
 def skill_views(pob: dict | None, data: dict | None) -> list[dict]:
     if not pob or not data:
         return []
-    gems = data["gems"]
     out: dict[str, dict] = {}
-    for g in pob.get("skills", []):
-        v = skill_view(g, gems)
-        if v and (v["name"] not in out or out[v["name"]]["granted"] and not v["granted"]):
+    for v in (v for g in pob.get("skills", []) for v in group_views(g, data["gems"])):
+        if v["name"] not in out or out[v["name"]]["granted"] and not v["granted"]:
             out[v["name"]] = v
     return list(out.values())
 
@@ -323,7 +340,8 @@ def _skill_line(v: dict, gems: dict) -> str:
                      f"tier {gems.get(s['name'], {}).get('tier', '?')})" for s in v["supports"]) or "none"
     kind = info.get("type") or "?"
     off = "" if v["enabled"] else " [disabled in PoB]"
-    return (f"- {v['name']} (gem level {v['level']}, {kind}, {tier}{_spirit(info, v['level'])}){off}: {len(v['supports'])} supports: "
+    inside = f" [socketed in {v['host']}, whose sockets hold its supports]" if v.get("host") else ""
+    return (f"- {v['name']} (gem level {v['level']}, {kind}, {tier}{_spirit(info, v['level'])}){inside}{off}: {len(v['supports'])} supports: "
             f"{sups}")
 
 
@@ -535,7 +553,7 @@ def _main_skill(pob: dict | None, gems: dict) -> str | None:
     idx = (pob or {}).get("main_group", 1) - 1
     if 0 <= idx < len(groups):
         actives = [g["name"] for g in groups[idx]["gems"] if not g["support"]]
-        return actives[0] if actives else None
+        return actives[min(groups[idx].get("main", 1), len(actives)) - 1] if actives else None
     return None
 
 

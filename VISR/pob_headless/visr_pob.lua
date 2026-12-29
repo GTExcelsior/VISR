@@ -351,6 +351,25 @@ local CHECK_STATS = { "Life", "LifeUnreserved", "EnergyShield", "Ward", "Mana", 
 	"Cooldown", "AverageHit", "AverageDamage", "TotalDPS", "TotalDotDPS", "CombinedDPS", "StunThreshold",
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
+-- PoB shows one skill of a socket group: after an import the first, which for Cast on Critical or Spell Totem is the
+-- meta gem and deals nothing itself. Then show the skill socketed in it that does the most damage. True if it changed.
+local function show_socketed_skill(calcFunc, group)
+	local list = group.displaySkillList or {}
+	local shown = group.mainActiveSkill or 1
+	local first = list[1] and list[1].skillTypes
+	if shown ~= 1 or not list[2] or not (first and first[SkillType.Meta]) then return false end
+	local ok, o = pcall(calcFunc, {}, false, nil, true)
+	if not ok or damage_of(o) > 0 then return false end
+	local best, most = shown, 0
+	for i = 2, #list do
+		group.mainActiveSkill = i
+		ok, o = pcall(calcFunc, {}, false, nil, true)
+		if ok and damage_of(o) > most then best, most = i, damage_of(o) end
+	end
+	group.mainActiveSkill = best
+	return best ~= shown
+end
+
 -- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
 -- level = enemy level or nil, group = socket group to look at or nil (PoB's main skill) }
 function visr_checkup(argJson)
@@ -364,6 +383,11 @@ function visr_checkup(argJson)
 	build.buildFlag = true
 	runCallback("OnFrame")
 	VISR_SETUP = arg.setup
+	-- only for a group that was asked for: otherwise VISR picks the skill with the most damage when this one has none
+	if arg.group and groups[arg.group] and show_socketed_skill(build.calcsTab:GetMiscCalculator(), groups[arg.group]) then
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
 
 	local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput
 	local calcFunc = build.calcsTab:GetMiscCalculator()
@@ -400,10 +424,13 @@ function visr_checkup(argJson)
 	for i, group in ipairs(groups) do
 		if group.enabled and group.slotEnabled ~= false and (group.source ~= "Default Attack" or has_support(group)) then
 			build.mainSocketGroup = i
+			local shown = group.mainActiveSkill
+			local socketed = show_socketed_skill(calcFunc, group) and group.displaySkillList[group.mainActiveSkill].activeEffect.grantedEffect.name
 			local ok, o = pcall(calcFunc, {}, false, nil, true)
+			group.mainActiveSkill = shown
 			if ok and damage_of(o) > 0 then
 				table.insert(res.skills, { group = i, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack",
-					name = i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
+					name = socketed or i == picked and res.skill or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
 			end
 		end
 	end

@@ -544,3 +544,45 @@ def test_an_item_counts_with_its_own_quality(engine):
     said = "\n".join(pe.compare_section(engine.compare(pob, text % "", timeout=30)))
     assert "count the item's own quality. Raising it to 20% would add: " in said
     assert "Raising it" not in "\n".join(pe.compare_section(engine.compare(pob, text % "" + "Corrupted\n", timeout=30)))
+
+
+def test_supports_for_skills_in_meta_gems_match_pob(engine, tmp_path):
+    """Which supports fit a skill gem socketed in a meta gem: PoB works it out with the meta gem's hidden support."""
+    import visr_gems as gems
+    pairs = [("Cast on Critical", "Comet"), ("Spell Totem", "Fireball"), ("Blasphemy", "Despair"), ("Projected Mirage", "Lightning Arrow"),
+             ("Ancestral Warrior Totem", "Boneshatter"), ("Mortar Cannon", "Explosive Grenade"), ("Ferocious Roar", "Infernal Cry")]
+    ids = dict(line.split("\t", 1) for line in engine._call(lambda: engine.lua.execute("""
+        local r = {}
+        for id, g in pairs(data.gems) do table.insert(r, g.name .. "\\t" .. id .. "\\t" .. g.grantedEffectId) end
+        return table.concat(r, "\\n")"""), timeout=30).split("\n"))
+
+    def gem(name):
+        gem_id, skill_id = ids[name].split("\t")
+        return f'<Gem enabled="true" gemId="{gem_id}" level="10" nameSpec="{name}" quality="0" skillId="{skill_id}"/>'
+    groups = "".join(f'<Skill enabled="true" label="" mainActiveSkill="2">{gem(a)}{gem(b)}</Skill>' for a, b in pairs)
+    save = tmp_path / "meta.xml"
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    save.write_text(re.sub(r"<SkillSet [^>]*>", lambda m: m[0] + groups, xml, count=1), encoding="utf-8")
+    pob, all_gems = core.load_pob_build(save), gems.load_pob_data()["gems"]
+    engine.ensure_loaded(pob, timeout=30)
+    out = engine._call(lambda: engine.lua.execute("""
+        local r = {}
+        for _, skill in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+            for i, group in ipairs(build.skillsTab.socketGroupList) do
+                if group == skill.socketGroup then
+                    for _, g in pairs(data.gems) do
+                        local e = g.grantedEffect
+                        if e and e.support and calcLib.canGrantedEffectSupportActiveSkill(e, skill) then
+                            table.insert(r, i .. "\\t" .. skill.activeEffect.grantedEffect.name .. "\\t" .. g.name)
+                        end
+                    end
+                end
+            end
+        end
+        return table.concat(r, "\\n")"""), timeout=30)
+    theirs = {tuple(line.split("\t")) for line in out.split("\n")}
+    supports = {n: g for n, g in all_gems.items() if g.get("support")}
+    for i, (_host, name) in enumerate(pairs, 1):
+        view = gems.group_views(pob["skills"][i - 1], all_gems)[1]
+        mine = {n for n, g in supports.items() if gems.support_fits(g, view["types"], view["minion_types"])}
+        assert mine == {n for at, skill, n in theirs if (at, skill) == (str(i), name) and n in supports}, name
