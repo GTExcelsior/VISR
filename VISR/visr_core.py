@@ -848,6 +848,7 @@ def load_pob_build(path: Path) -> dict | None:
         return None
     stats = {ps.get("stat"): ps.get("value") for ps in b.findall("PlayerStat") if ps.get("stat")}
     slots: list[tuple[str, str]] = []
+    texts: dict[str | None, str] = {}
     items_el = root.find("Items")
     if items_el is not None:
         texts = {it.get("id"): (it.text or "").strip() for it in items_el.findall("Item")}
@@ -878,11 +879,14 @@ def load_pob_build(path: Path) -> dict | None:
                     quests[name] = inp.get("boolean") == "true"
                 elif inp.get("string") is not None:
                     quests[name] = inp.get("string")
+    tree = _pob_tree(root)
     return {
         "path": str(path), "name": path.stem, "mtime": path.stat().st_mtime,
         "level": b.get("level", "?"), "class": b.get("className", ""),
         "ascendancy": b.get("ascendClassName", ""), "stats": stats, "slots": slots,
-        "res_penalty": penalty, "quests": quests, "skills": _pob_skill_groups(root), "tree": _pob_tree(root),
+        "res_penalty": penalty, "quests": quests, "skills": _pob_skill_groups(root), "tree": tree,
+        # under the names PoB gives these slots
+        "jewels": [(f"Jewel {nid}", texts[iid]) for nid, iid in (tree or {}).get("sockets", {}).items() if texts.get(iid)],
         "main_group": _int(b.get("mainSocketGroup"), 1),
         # SHA-1 of the character name PoB last imported this build from (PoB stores only the hash).
         "char_hash": (root.find("Import").get("lastCharacterHash") or "").lower()
@@ -915,10 +919,12 @@ def _pob_tree(root) -> dict | None:
     except (ValueError, IndexError):
         spec = specs[0]
     out = {"version": spec.get("treeVersion") or "", "nodes": _ids(spec.get("nodes")), "weapon_sets": {},
-           "attributes": {}, "variants": {}}
+           "attributes": {}, "variants": {}, "sockets": {}}
     for child in spec:
         if child.tag.startswith("WeaponSet"):
             out["weapon_sets"][child.tag[len("WeaponSet"):]] = _ids(child.get("nodes"))
+        elif child.tag == "Sockets":
+            out["sockets"] = {s.get("nodeId"): s.get("itemId") for s in child}
         elif child.tag == "Overrides":
             for o in child:
                 if o.tag == "AttributeOverride":
@@ -1927,8 +1933,8 @@ def save_changes(old: dict | None, new: dict | None) -> list[str]:
     # Another file is another build (VISR takes the one saved last), not steps done on this one.
     if not old or not new or old["path"] != new["path"] or (old.get("mtime"), old.get("swaps")) == (new.get("mtime"), new.get("swaps")):
         return []
-    was, now = dict(old["slots"]), dict(new["slots"])
-    lines = [f"- {slot}, now:\n{pob_item_text(text)}" for slot, text in new["slots"] if was.get(slot) != text]
+    was, now = (dict(p["slots"] + p.get("jewels", [])) for p in (old, new))
+    lines = [f"- {slot}, now:\n{pob_item_text(text)}" for slot, text in now.items() if was.get(slot) != text]
     lines += [f"- {slot}: now empty" for slot in was if slot not in now]
     before, after = skills_section(old)[1:], skills_section(new)[1:]
     lines += ["- Skill, now: " + l[2:] for l in after if l not in before]

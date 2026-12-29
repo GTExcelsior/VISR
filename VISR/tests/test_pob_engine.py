@@ -390,6 +390,19 @@ def test_engine_gear_report(engine):
     assert all(isinstance(v, str) and v.endswith(".") for v in lines.values())
 
 
+def test_engine_gear_report_has_the_jewels(engine, tmp_path):
+    save = tmp_path / "jewel.xml"
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    jewel = "<Item id=\"20\">Rarity: RARE\nDread Hope\nEmerald\nItem Level: 80\nImplicits: 0\n12% increased Damage with Bows</Item>"
+    socket, away = "60735", "42961"        # the way to the first one; the second isn't allocated
+    xml = xml.replace('nodes="1221,', f'nodes="{socket},61104,28268,29941,18882,24045,1221,', 1).replace("<ItemSet ", jewel + "<ItemSet ", 1)
+    xml = xml.replace("<Sockets/>", f'<Sockets><Socket nodeId="{socket}" itemId="20"/><Socket nodeId="{away}" itemId="20"/></Sockets>')
+    save.write_text(xml, encoding="utf-8")
+    pob = core.load_pob_build(save)
+    adds = pe.contribution_lines(engine.gear_report(pob, [], timeout=30))
+    assert "DPS" in adds[f"Jewel {socket}"] and f"Jewel {away}" not in adds
+
+
 def test_saved_rolls_match_pob(engine):
     """visr_core works out "{range:0.42}+(60-79) to maximum Life" itself; PoB must show the same value."""
     import re

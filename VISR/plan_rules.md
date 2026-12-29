@@ -10,7 +10,7 @@ The input holds:
   - "Best you can find now" is the best tier that can drop at the player's current area level.
   - "Better bases" are stronger bases of the same kind they can wear.
 - **Skills and supports** in the PoB save, with how many of the 9 skill gem slots are used. When all are, a new skill needs the name of the gem that comes out.
-- **Passive tree** summary.
+- **Passive tree** summary, with the jewels in its sockets and how many sockets are empty.
 - **Numbers that depend on a Path of Building setting**, when present: give the setting and both values, never only the higher one.
 - **Location / act** from the game log, and **PoB save vs the game** warnings.
 - **Equipped since the last PoB import**, when present: items the player marked as worn after their PoB save.
@@ -27,7 +27,7 @@ How to find the gaps, in this order:
 5. **Missing quest rewards or PoB setup issues** only when they hide a real gap.
 
 How to rank, by return on effort: big gain on a real gap ÷ cost.
-- Cheap: a rune in a socket (never one listed under "Equipped sockets that can't change"), a vendor or common drop at the current area level, an Exalted Orb on an open slot, re-socketing a gem.
+- Cheap: a jewel with one or two fitting mods in an EMPTY jewel socket (the passive points are already spent), a rune in a socket (never one listed under "Equipped sockets that can't change"), a vendor or common drop at the current area level, an Exalted Orb on an open slot, re-socketing a gem.
 - Medium: a targeted essence craft, buying a common rare.
 - Expensive: a perfect rare, a chase unique.
 - Prefer the slot whose PoB contribution is smallest and whose mods are low tier: replacing it gains the most.
