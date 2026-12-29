@@ -182,7 +182,7 @@ Under every answer there's an **Ask a follow-up** box. Click it, type, for examp
 
 ## I equipped this
 
-VISR only knows your gear from your PoB save, and PoB only learns about new gear when you re-import. Under every item check there's a link for each slot the item fits, e.g. **Equipped in Ring 1 · Equipped in Ring 2**. Click the one you put it in. A weapon has one link per weapon set: **Weapon 1** and **Weapon 1 Swap**.
+VISR only knows your gear from your PoB save, and PoB only learns about new gear when you re-import. Under every item check there's a link for each slot the item fits, e.g. **Equipped in Ring 1 · Equipped in Ring 2**. Click the one you put it in. A weapon has one link per weapon set: **Weapon 1** and **Weapon 1 Swap**. A jewel has one per socket on your passive tree, with the jewel that's in it now; it needs Path of Building's engine.
 
 From then on VISR treats that item as worn:
 - in the equipped gear Claude is told about,
@@ -205,7 +205,7 @@ Those files stay on your PC. They're the raw material for VISR's answer test set
 - **Title buttons:**
   - **Check-up**: why you die and what helps most. See [Check-up](#check-up).
   - **History**: your last 10 answers; click one to reopen it. The newest one of this session comes back with its links and the follow-up box, so you can still press **I equipped this** after looking at another page.
-  - **Gear**: what PoB thinks you're wearing, plus sync warnings.
+  - **Gear**: what PoB thinks you're wearing, your jewels and empty jewel sockets, plus sync warnings.
   - **Char**: opens your build profile.
   - **Setup**.
   - **Clear**: shrinks the HUD to a one-line strip and stops an answer that's still coming in.

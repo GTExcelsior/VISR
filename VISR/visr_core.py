@@ -2094,14 +2094,7 @@ def profile_prompt(player_text: str, pob: dict | None, area: dict | None = None)
     PoB save and location when known."""
     parts = ["## From the player (build guide links and notes)", player_text.strip() or "(nothing given)"]
     if pob:
-        parts += [""] + pob_stats_section(pob)
-        groups = pob.get("skills") or []
-        if groups:
-            parts += ["", "## Skills in the PoB save (active skill: supports)"]
-            for g in groups:
-                names = [x["name"] for x in g["gems"]]
-                if names:
-                    parts.append(f"- {names[0]}: {', '.join(names[1:]) or 'no supports'}")
+        parts += [""] + pob_stats_section(pob) + [""] + skills_section(pob)
     loc = area_section(area, pob) if area else []
     if loc:
         parts += [""] + loc

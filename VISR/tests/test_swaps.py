@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_core as core  # noqa: E402
 import visr_gems as gems  # noqa: E402
 import visr_swaps as sw  # noqa: E402
+import visr_tree as tree  # noqa: E402
 
 OLD_RING = "Rarity: Rare\nDragon Knuckle\nRuby Ring\n--------\n+30 to maximum Life\n"
 NEW_RING = "Item Class: Rings\nRarity: Rare\nCorpse Loop\nAmethyst Ring\n--------\n+40 to maximum Life\n"
@@ -35,6 +36,26 @@ def test_swap_into_empty_slot_and_other_builds(tmp_path):
     assert ("Ring 2", NEW_RING.strip()) in worn["slots"]
     assert sw.load(dict(POB, path="builds/Other.xml"), f) == []     # another build: swaps don't apply
     assert sw.apply(POB, []) is POB and sw.apply(None, []) is None
+
+
+def test_a_jewel_goes_into_its_socket(tmp_path):
+    f, data = tmp_path / "swaps.json", {"tree": {"nodes": {n: ["Jewel Socket", "jewel", [], ""] for n in "12"}}}
+    pob = dict(POB, tree={"nodes": ["1", "2"]}, jewels=[("Jewel 1", "Rarity: RARE\nOld Eye\nRuby\nImplicits: 0\n5% increased Armour")])
+    new = ('Item Class: Jewels\nRarity: Rare\nFoe Bane\nEmerald\n--------\nRadius: Small\n--------\nItem Level: 80\n--------\n'
+           '{ Prefix Modifier "Sharp" (Tier: 1) }\n12(10-15)% increased Projectile Damage\n(Projectiles fly)\n--------\n'
+           'Place into an allocated Jewel Socket on the Passive Skill Tree.\n')
+    swaps = sw.add(pob, "Jewel 1", "Socket #1", new, f)
+    assert swaps[0]["replaced"] == "Old Eye"
+    worn = sw.apply(pob, sw.load(pob, f), data)
+    assert worn["slots"] == pob["slots"] and [s for s, _t in worn["jewels"]] == ["Jewel 1"]
+    assert "  - Foe Bane (Emerald): Radius: Small; 12(10-15)% increased Projectile Damage" in tree.tree_section(worn, data)
+    assert "equipped list" not in "\n".join(sw.prompt_section(worn["swaps"]))
+    # into the empty socket, and gone once the save has a jewel there
+    sw.add(pob, "Jewel 2", "Socket #2", new, f)
+    assert tree.jewel_sockets(sw.apply(pob, sw.load(pob, f), data), data)[1] == []
+    assert [s["slot_id"] for s in sw.load(dict(pob, jewels=pob["jewels"] + [("Jewel 2", new)]), f)] == ["Jewel 1"]
+    # a copy without mod headers
+    assert tree._jewel_line("\n".join(l for l in new.splitlines() if l[:1] not in "{(")) == "Foe Bane (Emerald): Radius: Small; 12(10-15)% increased Projectile Damage"
 
 
 def test_swap_replaces_earlier_swap_for_slot(tmp_path):

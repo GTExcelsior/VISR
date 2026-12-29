@@ -132,17 +132,18 @@ local function better_flask(item)
 	return best
 end
 
--- Slots this item could go in now (both weapon sets; flask and charm slots too), for VISR's
+-- Slots this item could go in now (both weapon sets; flask, charm and allocated jewel sockets too), for VISR's
 -- "I equipped this" buttons.
 local function equip_slots(item)
 	local itemsTab = build.itemsTab
+	itemsTab:UpdateSockets()
 	-- PoB keeps a third weapon set that only a passive unlocks
 	local sets = itemsTab:GetWeaponSetCount()
 	local out = {}
 	for slotName, slot in pairs(itemsTab.slots) do
 		local there
 		if slot.weaponSet then there = slot.weaponSet <= sets else there = slot.shown() end
-		if not slot.nodeId and there and not slot.inactive and itemsTab:IsItemValidForSlot(item, slotName) then
+		if there and not slot.inactive and itemsTab:IsItemValidForSlot(item, slotName) then
 			local selItem = itemsTab.items[slot.selItemId]
 			-- (both sets' slots carry the label "Weapon 1"; the slot's name tells them apart)
 			table.insert(out, { slot_id = slotName, slot = slot.weaponSet and slotName or slot.label or slotName,

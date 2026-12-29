@@ -210,6 +210,12 @@ def test_an_empty_jewel_socket_on_a_real_character(engine, tmp_path):
     assert "1 jewel socket is empty on your passive tree" in c.damage
     fix = next(f for f in cu.find_fixes(engine, pob, data, c, AREA) if f.where == "Empty jewel socket")
     assert fix.gains[0][1] > 0.05 and " with " in cu.fix_text(fix)
+    # "I equipped this" offers that socket, and the engine then counts the jewel
+    jewel = "Item Class: Jewels\nRarity: Rare\nFoe Bane\nEmerald\n--------\nItem Level: 80\n--------\n15% increased Projectile Damage\n"
+    first = engine.compare(pob, jewel, timeout=30)
+    assert first["equip_slots"] == [{"slot_id": "Jewel 60735", "slot": "Socket #1"}] and first["results"][0]["changes"]
+    again = engine.compare(pob, jewel, timeout=30, swaps=[{"slot_id": "Jewel 60735", "slot": "Socket #1", "item": jewel}])
+    assert again["results"][0]["changes"] == [] and again["equip_slots"][0]["replacing"].startswith("Foe Bane")
 
 
 def _with_meta_gem(folder, shown, only=False):
@@ -287,7 +293,7 @@ def test_fixes_are_measured_and_come_true(engine, character, tmp_path):
     start = save.index("Test " + kind)
     end = save.index(last, start) + len(last)
     changed = tmp_path / "changed.xml"
-    changed.write_text(save[:end] + "\n" + gear.do.removeprefix("add ") + save[end:], encoding="utf-8")
+    changed.write_text(save[:end] + "\n" + re.sub(r"^add (?=\d+ to \d)", "Adds ", gear.do).removeprefix("add ") + save[end:], encoding="utf-8")
     after = cu.examine(engine, core.load_pob_build(changed), AREA).raw["vitals"]
     assert dict(cu._gains(c.raw["vitals"], after)) == pytest.approx(dict(gear.gains))
 
@@ -421,6 +427,13 @@ def test_real_fixes_against_one_type(engine, character):
     got = cu.find_fixes(engine, pob, data, c, AREA)
     assert got and all(f.gains[0][0] == "lightning hit survived" and f.gains[0][1] >= cu.MIN_GAIN for f in got)
     assert "Lightning Resistance" in got[0].do and all(f.kind != "support" for f in got)
+
+
+def test_added_damage_reads_well():
+    """It said "add Adds 2 to 44 Lightning damage to Attacks"."""
+    ring = cu._gear("Ring 1", "Rarity: RARE\nTest Band\nRuby Ring\nItem Level: 80\nImplicits: 0\n+30 to Dexterity", gems.load_pob_data(), 90)
+    got = cu._gear_fixes(lambda texts: [vit(dps=200 if "Adds" in t else 100) for t in texts], cu.Check(raw(dps=100)), ring)
+    assert got and all(re.match(r"add \d+ to \d+ \w+ damage", f.do, re.I) for f in got)
 
 
 def test_strength_says_why_it_helps():

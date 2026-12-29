@@ -54,7 +54,7 @@ def fallback_slots(item_text: str) -> list[dict]:
 
 
 def _pob_slot(pob: dict, slot_id: str) -> str | None:
-    return next((t for s, t in pob.get("slots", []) if s == slot_id), None)
+    return next((t for s, t in pob.get("slots", []) + pob.get("jewels", []) if s == slot_id), None)
 
 
 def load(pob: dict | None, path: Path | None = None) -> list[dict]:
@@ -131,7 +131,9 @@ def apply(pob: dict | None, swaps: list[dict], data: dict | None = None) -> dict
     by_slot = {s["slot_id"]: s["item"] for s in swaps}
     order = [s["slot_id"] for s in swaps]
     slots = [(sl, by_slot.pop(sl, t)) for sl, t in pob.get("slots", [])]
-    slots += list(by_slot.items())  # slots that were empty in the save
+    jewels = [(sl, by_slot.pop(sl, t)) for sl, t in pob.get("jewels", [])]
+    for sl, t in by_slot.items():  # slots that were empty in the save
+        (jewels if sl.startswith("Jewel ") else slots).append((sl, t))
     nodes = ((data or {}).get("tree") or {}).get("nodes") or {}
     passives = {nodes[n][0] for n in (pob.get("tree") or {}).get("nodes") or [] if n in nodes}
     for i, main_slot in enumerate(order):
@@ -144,7 +146,7 @@ def apply(pob: dict | None, swaps: list[dict], data: dict | None = None) -> dict
             gone = item_name(worn[off_slot])
             slots = [(sl, t) for sl, t in slots if sl != off_slot]
             swaps = [dict(s, off_hand=gone) if s["slot_id"] == main_slot else s for s in swaps]
-    return dict(pob, slots=slots, swaps=swaps)
+    return dict(pob, slots=slots, jewels=jewels, swaps=swaps)
 
 
 def prompt_section(swaps: list[dict], stats_line: str | None = None) -> list[str]:
@@ -154,7 +156,8 @@ def prompt_section(swaps: list[dict], stats_line: str | None = None) -> list[str
     for s in swaps:
         was = f" (replaced {s['replaced']})" if s.get("replaced") else " (the slot was empty)"
         off = f" {s['off_hand']} came off: it can't be used with this weapon." if s.get("off_hand") else ""
-        lines.append(f"- {s['slot']}: {s['name']}{was}. It's in the equipped list above.{off}")
+        listed = "" if s["slot_id"].startswith("Jewel ") else " It's in the equipped list above."
+        lines.append(f"- {s['slot']}: {s['name']}{was}.{listed}{off}")
     if stats_line:
         lines.append("- " + stats_line)
         lines.append("- The Character stats section is from the PoB save, before these swaps; the PoB "
