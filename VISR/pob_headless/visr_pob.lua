@@ -329,13 +329,34 @@ local function unset_stages()
 end
 
 -- "...during any Flask Effect", "...against Immobilised Enemies": PoB counts such a condition as not met until the
--- player ticks it, so the line does nothing in its numbers. An item's lines by the settings that switch them on:
--- { name, vars = { setting = true }, lines = { text }, mods = { [PoB's line] = true } } for each group of settings.
+-- player ticks it, so the line does nothing in its numbers. Charges are the same, and until a distance is typed in the
+-- enemy stands 2 metres away, so "further than 6m" does nothing and "within 2m" always counts, also for an archer.
+-- An item's lines by the settings they depend on:
+-- { name, vars = { setting = value }, lines = { text }, mods = { [PoB's line] = true } } for each group of settings.
 local CONDITIONS -- PoB's tick boxes, by what they switch on
+local DISTANCE, FAR = "enemyDistance", 60 -- in PoB's tenths of a metre: "further than 6m" starts here
+
+-- The settings a mod's tag waits for, with the value that meets it (for "within 2m": the one that doesn't).
+local function settings_for(tag)
+	local out = {}
+	local actor = tag.type == "Condition" and "player" or tag.type == "ActorCondition" and tag.actor
+	for _, cond in ipairs(actor and not tag.neg and (tag.varList or { tag.var }) or {}) do
+		if CONDITIONS[actor .. cond] then out[CONDITIONS[actor .. cond]] = true end
+	end
+	if tag.type == "MultiplierThreshold" and tag.var == DISTANCE then out[DISTANCE] = FAR end
+	local charge = (tag.type == "Multiplier" or tag.type == "MultiplierThreshold") and not tag.actor and (tag.var or ""):match("(%u%l+)Charge$")
+	if charge == "Power" or charge == "Frenzy" or charge == "Endurance" then out["use" .. charge .. "Charges"] = true end
+	return out
+end
+
 local function unmet_lines(item)
 	if not CONDITIONS then
-		CONDITIONS = {}
+		CONDITIONS = { enemyArmourFullyBroken = "conditionEnemyArmourBroken" }
 		for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do
+			if o.type == "check" then -- "conditionEnemyShocked", "conditionShapeshifted": some say it only in their name
+				local enemy, player = o.var:match("^conditionEnemy(%u%w+)$"), o.var:match("^condition(%u%w+)$")
+				if player then CONDITIONS[enemy and "enemy" .. enemy or "player" .. player] = o.var end
+			end
 			for actor, conds in pairs(o.type == "check" and { player = o.ifCond, enemy = o.ifEnemyCond } or {}) do
 				for _, cond in ipairs(type(conds) == "table" and conds or { conds }) do
 					CONDITIONS[actor .. cond] = CONDITIONS[actor .. cond] or o.var
@@ -351,11 +372,9 @@ local function unmet_lines(item)
 			local vars, names = {}, {}
 			for _, mod in ipairs(text and modLine.modList or {}) do
 				for _, tag in ipairs(mod) do
-					local actor = tag.type == "Condition" and "player" or tag.type == "ActorCondition" and tag.actor
-					for _, cond in ipairs(actor and not tag.neg and (tag.varList or { tag.var }) or {}) do
-						local var = CONDITIONS[actor .. cond]
-						if var and input[var] == nil and not vars[var] then
-							vars[var] = true
+					for var, value in pairs(settings_for(tag)) do
+						if input[var] == nil and not vars[var] then
+							vars[var] = value
 							table.insert(names, var)
 						end
 					end
@@ -405,13 +424,13 @@ end
 
 local function percent(new, old) return old > 0 and new / old * 100 - 100 or 0 end
 
--- What a change does to damage and hit pool in PoB's numbers and while the condition is met, or nil if that's the same.
-local function while_met(old, new, metOld, metNew)
+-- What a change does to damage and hit pool in PoB's numbers and with those settings, or nil if that's the same.
+local function while_met(vars, old, new, metOld, metNew)
 	local out
 	for _, k in ipairs({ "dps", "ehp" }) do
 		local without, with = percent(new[k], old[k]), percent(metNew[k], metOld[k])
 		if math.abs(with - without) >= 1 then
-			out = out or {}
+			out = out or { distance = vars[DISTANCE] and FAR / 10 or nil }
 			out[k] = { without = without, with = with }
 		end
 	end
@@ -429,7 +448,9 @@ local function add_conditions(results, item, calcFunc, now)
 				found[unmet.name] = found[unmet.name] or { vars = unmet.vars, slots = {} }
 				local slots = found[unmet.name].slots
 				slots[i] = slots[i] or {}
-				slots[i][key] = { lines = unmet.lines, without = without_lines(it, unmet.name) }
+				local without = without_lines(it, unmet.name)
+				slots[i][key] = { lines = unmet.lines, without = without, -- "within 2m" works in PoB's own numbers, not further away
+					counts = not same_vitals(key == "this" and r.vitals or now, vitals(calcFunc({ repSlotName = r.slot_id, repItem = without }))) }
 			end
 		end
 	end
@@ -443,10 +464,10 @@ local function add_conditions(results, item, calcFunc, now)
 			for i, r in ipairs(results) do
 				if slots[i] then
 					local met = vitals(calcFunc({ repSlotName = r.slot_id, repItem = item }))
-					local entry = while_met(now, r.vitals, base, met)
+					local entry = while_met(found[name].vars, now, r.vitals, base, met)
 					local function lines(key, with)
 						local s = slots[i][key]
-						return s and not same_vitals(with, vitals(calcFunc({ repSlotName = r.slot_id, repItem = s.without }))) and s.lines or nil
+						return s and (s.counts or not same_vitals(with, vitals(calcFunc({ repSlotName = r.slot_id, repItem = s.without })))) and s.lines or nil
 					end
 					if entry then entry.this, entry.worn = lines("this", met), lines("worn", base) end
 					if entry and (entry.this or entry.worn) then
@@ -552,11 +573,12 @@ function visr_gear_report()
 				entry.adds = stat_changes(output, calcBase)
 				local plain, now = vitals(output), vitals(calcBase)
 				for _, unmet in ipairs(unmet_lines(item)) do
-					local without = without_lines(item, unmet.name)
+					local without = { repSlotName = slotName, repItem = without_lines(item, unmet.name) }
+					local counts = not same_vitals(now, vitals(calcFunc(without)))
 					with_settings(unmet.vars, function()
 						local metNow = vitals(calcFunc({}))
-						local met = while_met(plain, now, vitals(calcFunc({ repSlotName = slotName, repItem = blank })), metNow)
-						if met and not same_vitals(metNow, vitals(calcFunc({ repSlotName = slotName, repItem = without }))) then
+						local met = while_met(unmet.vars, plain, now, vitals(calcFunc({ repSlotName = slotName, repItem = blank })), metNow)
+						if met and (counts or not same_vitals(metNow, vitals(calcFunc(without)))) then
 							met.this = unmet.lines
 							entry.conditions = entry.conditions or {}
 							table.insert(entry.conditions, met)

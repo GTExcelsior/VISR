@@ -334,15 +334,20 @@ def _use_lines(use: dict) -> list[str]:
 
 
 def _condition_lines(entry: dict, does: str) -> list[str]:
-    """Lines such as "... during any Flask Effect", which PoB leaves out until the player ticks the condition."""
+    """Lines such as "... during any Flask Effect", which PoB leaves out until the player ticks the condition, or
+    "... against Enemies further than 6m"."""
     out = []
     for c in entry.get("conditions") or []:
         which = "; ".join(f'"{line}"' + whose for k, whose in (("this", ""), ("worn", " (on the item it replaces)"))
                           for line in c.get(k) or [])
         change = " and ".join(f"your {label} by {c[k]['with']:+.1f}%, not {c[k]['without']:+.1f}%"
                               for k, label in (("dps", "damage"), ("ehp", "effective hit pool")) if c.get(k))
-        out.append(f"Not in these numbers: {which}. Path of Building counts the condition as not met. While it is met, "
-                   f"{does} {change}.")
+        if c.get("distance"):
+            out.append(f"These numbers are for an enemy 2 m away, as Path of Building assumes: {which}. With the enemy "
+                       f"{c['distance']:g} m away, {does} {change}.")
+        else:
+            out.append(f"Not in these numbers: {which}. Path of Building counts the condition as not met. While it is met, "
+                       f"{does} {change}.")
     return out
 
 
