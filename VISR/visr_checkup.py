@@ -40,7 +40,7 @@ ARMOUR_SLOTS = ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", 
 
 @dataclass
 class Fix:
-    kind: str                  # craft (an open slot), swap (a better mod instead), support, passive
+    kind: str                  # craft (an open slot), swap (a better mod instead), support, passive, jewel
     where: str                 # "Gloves", "Lightning Arrow", "Agile Succession"
     do: str                    # what to change
     gains: list[tuple[str, float]] = field(default_factory=list)  # [("fire hit survived", 0.31), ...]
@@ -167,7 +167,7 @@ def examine(engine, pob: dict, area: dict | None = None, group: int | None = Non
     if group is None and not raw["dps"] and raw["skills"]:  # PoB's main skill does no damage itself, e.g. an aura
         raw = engine.checkup(pob, pob.get("swaps"), group=max(raw["skills"], key=lambda k: (not k.get("basic"), k["dps"]))["group"], **ask)
     _jewels, empty = tree.jewel_sockets(pob, data)
-    bare = [f"{empty} jewel socket{'s are' if empty > 1 else ' is'} empty on your passive tree"] if empty else []
+    bare = [f"{len(empty)} jewel socket{'s are' if len(empty) > 1 else ' is'} empty on your passive tree"] if empty else []
     return Check(raw, causes_of_death(raw, pob), off + bare + damage_leaks(raw) + wasted_passives(raw, pob, data), killer=killer, deaths=core.deaths_line(core.own_deaths(area, pob)))
 
 
@@ -323,6 +323,36 @@ def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
     return out
 
 
+def _jewel_fixes(run, check: Check, data: dict) -> list[Fix]:
+    """For an empty socket: the Magic jewel whose best prefix and best suffix help most together."""
+    it, now, bases = items.items_data(data), check.raw["vitals"], ("Ruby", "Emerald", "Sapphire")
+    tags = {b: items.base_tags(it["bases"][b]) for b in bases}
+    mods = [(m, [b for b in bases if items.can_roll(m, tags[b])]) for m in it["jewel_mods"].values()]
+    mods = [(m, on) for m, on in mods if on]
+
+    def jewel(base: str, *some: dict) -> str:
+        return "\n".join(["Rarity: RARE", "Jewel", base, "Implicits: 0", *map(_good_roll, some)])
+
+    def worth(v: dict | None) -> float:
+        return _judge(check, now, v, 1.0, check.killer)[0] if v else 0.0
+
+    best: dict[tuple[str, str], tuple[float, dict]] = {}
+    for (m, on), v in zip(mods, run([jewel(on[0], m) for m, on in mods])):
+        for key in ((b, m["type"]) for b in on):
+            if worth(v) > best.get(key, (0.0,))[0]:
+                best[key] = (worth(v), m)
+    pairs = [(b, [best[b, side][1] for side in ("Prefix", "Suffix") if (b, side) in best]) for b in bases]
+    pairs = [(b, two) for b, two in pairs if two]
+    out = []
+    for (b, two), v in zip(pairs, run([jewel(b, *two) for b, two in pairs]) if pairs else []):
+        if worth(v) > 0:
+            what = " and ".join(_good_roll(m).replace("\n", " and ") for m in two)
+            score, aim = _judge(check, now, v, 1.0, check.killer)
+            out.append(Fix("jewel", "Empty jewel socket", f"{'an' if b[0] in 'AEIOU' else 'a'} {b} with {what}", _gains(now, v, check.killer),
+                           aim, score, cost="any jewel with these mods; the passive points are already spent"))
+    return out
+
+
 def _usual(name: str) -> str:
     return re.sub(r" (?:I|II|III|IV|V)$", "", name)
 
@@ -417,6 +447,10 @@ def find_fixes(engine, pob: dict, data: dict | None, check: Check, area: dict | 
     if data and not check.killer:  # a support only adds damage
         attempt("supports", lambda: support_swaps(engine, pob, data, check.raw))
     attempt("passives", lambda: _passive_fixes(engine, pob, check))
+    _jewels, empty = tree.jewel_sockets(pob, data)
+    if empty:
+        attempt("jewel", lambda: _jewel_fixes(lambda texts: engine.try_out(pob, pob.get("swaps"), check.raw, "items",
+                                                                          tries=[{"slot": empty[0], "item": t} for t in texts]), check, data))
     for slot, text in pob.get("slots") or []:
         def gear(slot=slot, text=text):
             g = _gear(slot, text, data, level)

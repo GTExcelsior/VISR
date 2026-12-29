@@ -133,6 +133,9 @@ Implicits: 0
         "  - Dread Hope (Emerald): 10% increased Projectile Damage; 12% increased Damage with Bows. PoB: this jewel adds Hit DPS 100 -> 110 (+10.0%).",
         "  - Archer's Emerald: 9% increased Projectile Damage"]
     assert len(out) == at + 3
+    text = "Rarity: UNIQUE\nFrom Nothing\nDiamond\nImplicits: 0\nPassives in Radius can be Allocated without being connected to your tree"
+    lets = vt.tree_section(dict(pob, jewels=[(f"Jewel {a}", text)]), DATA, {f"Jewel {a}": "almost nothing PoB tracks."})
+    assert "what it lets you allocate" in lets[-1] and "almost nothing" not in lets[-1]
     full = dict(pob, tree=dict(pob["tree"], nodes=[a]))
     assert "- Jewel sockets allocated: 2, all filled." in vt.tree_section(full, DATA)
     assert not any("Jewel" in line for line in vt.tree_section(dict(full, jewels=[], tree=dict(pob["tree"], nodes=["4"])), DATA))

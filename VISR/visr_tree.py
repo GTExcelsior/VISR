@@ -55,14 +55,14 @@ def _counts(attrs: dict[str, int]) -> str:
     return ", ".join(f"{n} {a}" for a, n in sorted(attrs.items()))
 
 
-def jewel_sockets(pob: dict | None, data: dict | None) -> tuple[list[tuple[str, str]], int]:
-    """([(PoB's slot name, the jewel's text)], how many allocated sockets are empty). PoB also saves the jewels of
+def jewel_sockets(pob: dict | None, data: dict | None) -> tuple[list[tuple[str, str]], list[str]]:
+    """([(PoB's slot name, the jewel's text)], the empty allocated ones' slot names). PoB also saves the jewels of
     sockets that are no longer allocated. A Sinister socket comes from a unique jewel, not from a passive point."""
     nodes = ((data or {}).get("tree") or {}).get("nodes") or {}
     taken = {f"Jewel {nid}" for nid in ((pob or {}).get("tree") or {}).get("nodes") or [] if nodes.get(nid, ["", ""])[1] == "jewel"}
     worn = [(slot, text) for slot, text in (pob or {}).get("jewels") or []
             if slot in taken or nodes.get(slot.split()[-1], [""])[0].startswith("Sinister")]
-    return worn, len(taken - {slot for slot, _text in worn})
+    return worn, sorted(taken - {slot for slot, _text in worn})
 
 
 def _jewel_line(text: str) -> str:
@@ -143,9 +143,12 @@ def tree_section(pob: dict | None, data: dict | None, contrib: dict[str, str] | 
         lines.append("- Ascendancy small passives: " + "; ".join(asc_small))
     jewels, empty = jewel_sockets(pob, data)
     if jewels or empty:
-        lines.append(f"- Jewel sockets allocated: {len(jewels) + empty}, " + (f"{empty} of them EMPTY." if empty else "all filled."))
+        lines.append(f"- Jewel sockets allocated: {len(jewels) + len(empty)}, " + (f"{len(empty)} of them EMPTY." if empty else "all filled."))
     for slot, text in jewels:
-        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {contrib[slot]}" if slot in (contrib or {}) else ""))
+        adds = (contrib or {}).get(slot)
+        if adds and re.search(r"\bAllocate", text):  # From Nothing, Voices: PoB keeps those passives without the jewel
+            adds = "what it lets you allocate, which PoB can't put a number on. Don't call it weak."
+        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {adds}" if adds else ""))
     if unknown:
         lines.append(f"- {unknown} allocated node(s) aren't in the tree data (PoB and VISR versions differ).")
     return lines
