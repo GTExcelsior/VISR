@@ -222,13 +222,16 @@ As of: 2026-12-13
 - A low item level +1 staff or amulet can be raised a tier with an upgrading Forgemark (item level 35 or lower) and lasted one player until maps.
 Source: mgn.gg/poe2/sorceress-builds-for-1-0 (Phalanx, Sleepy Cat), Dec 12 and 13, 2026.
 
-## Radiant Grief Ritualist
-Applies: Ritualist | Radiance, Incinerate, Living Bomb
-As of: 2026-12-13
-- Radiant Grief's burning aura ignores spell levels: + Spell Skill levels add nothing to it. Fire damage and ignite magnitude scale it.
-- The level of its Radiance comes from the item level it dropped at, so a low one stays weak. Compare item levels before swapping one.
-- Wand: damage gained as extra. Rings and amulet count for more on a Ritualist with Mystic Attunement. Withered now raises all damage over time, ignite included.
-Source: mgn.gg/poe2/huntress-builds-for-1-0 (KallTorak), Dec 13, 2026; 1.0.0 patch notes (Withered).
+## Radiant Grief
+Applies: Ritualist, Shaman, Infernalist, Abyssal Lich, Smith of Kitava, Assassin | Radiance
+As of: 2026-12-29
+- The helmet Radiant Grief is the build: its Radiance aura burns everything nearby. Never offer to replace it.
+- + to Level of Fire Skills raises Radiance; + Spell Skill levels add nothing to it. Fire damage and ignite magnitude scale it.
+- Light Radius is damage here: it widens the aura and, through the helmet, strengthens every ignite.
+- 11 of 13 played builds wear both Fireflower (fire skill levels, often anointed with Chakra of Sight for 30% Light Radius) and Solerai's Radiance (its Blazing Glare blinds, and ignites on Blinded enemies burn almost twice as fast). A rare amulet or belt with life and resistances is a downgrade unless survival is the problem.
+- The item level the helmet dropped at sets Radiance's level: compare that before swapping one Radiant Grief for another.
+- Wand or staff: damage gained as extra fire. Withered raises ignite too.
+Source: poebuilds.cc/poe2/build/aYxBDyHPX98 (Mathilification), zPmzV-x-vcA (piggman), Vtlh2G3aGO8 (Joespresso), K1_mZNBRdHk, UrNcd7pcDaQ, EkbVMO8l9_E and 7 more, played, Dec 12 to 29, 2026; mgn.gg/poe2/huntress-builds-for-1-0 (KallTorak), Dec 13, 2026; 1.0.0 patch notes (Withered); PoB 2 item and tree data.
 
 ## Herald of Ice Ritualist (Fellflight)
 Applies: Ritualist | Pounce

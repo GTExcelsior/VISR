@@ -132,14 +132,17 @@ local function use_numbers(item)
 		used = d.chargesUsed, max = d.chargesMax, buff = item.base.charm and item.base.charm.buff or nil }
 end
 
--- The same for this flask or charm and for each one worn where it could go.
-local function use_compared(item)
+-- The same for this flask or charm and for each one worn where it could go, and what replacing that one does to damage:
+-- The Lethal Draw (a quiver) turns the life flask's recovery into damage.
+local function use_compared(item, calcFunc, now)
 	local itemsTab, worn = build.itemsTab, {}
 	for slotName, slot in pairs(itemsTab.slots) do
 		local selItem = itemsTab.items[slot.selItemId]
 		if selItem and not slot.nodeId and not slot.inactive and slot.shown() and itemsTab:IsItemValidForSlot(item, slotName) then
 			local entry = use_numbers(selItem)
 			entry.slot = slotName
+			local change = now > 0 and damage_of(calcFunc({ repSlotName = slotName, repItem = item })) / now * 100 - 100 or 0
+			entry.damage = math.abs(change) >= 1 and change or nil
 			table.insert(worn, entry)
 		end
 	end
@@ -534,7 +537,7 @@ function visr_compare(itemText)
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local finished = with_full_quality(item, itemText)
 	local res = { name = item.name, results = {}, skill = damage_of(calcBase) > 0 and skill_name() or nil, equip_slots = equip_slots(item), vitals = vitals(calcBase),
-		uncounted = uncounted(item), use = (item.base.flask or item.base.charm) and use_compared(item) or nil }
+		uncounted = uncounted(item), use = (item.base.flask or item.base.charm) and use_compared(item, calcFunc, damage_of(calcBase)) or nil }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
 		table.insert(res.results, { slot = "Flask", action = build.calcsTab.mainEnv.flasks[item] and "deactivating" or "using",
