@@ -2,12 +2,10 @@
 -- visr_load(xml) loads the player's build; visr_compare(itemText) reports what equipping the item
 -- (or toggling a flask/charm) changes, using PoB's display stats exactly like its item tooltips.
 
-local function stat_changes(base, new)
-	local out = {}
-	local player = build.calcsTab.mainEnv.player
-	local flags = player.mainSkill and player.mainSkill.activeEffect and player.mainSkill.activeEffect.statSet
-		and player.mainSkill.activeEffect.statSet.skillFlags or {}
-	for _, sd in ipairs(build.displayStats) do
+local function actor_changes(out, list, actor, base, new, whose)
+	local flags = actor.mainSkill and actor.mainSkill.activeEffect and actor.mainSkill.activeEffect.statSet
+		and actor.mainSkill.activeEffect.statSet.skillFlags or {}
+	for _, sd in ipairs(list) do
 		if sd.stat and (not sd.flag or flags[sd.flag]) and not sd.childStat and sd.stat ~= "SkillDPS" then
 			local v1, v2 = new[sd.stat] or 0, base[sd.stat] or 0
 			local diff = v1 - v2
@@ -17,12 +15,20 @@ local function stat_changes(base, new)
 				local mult = (sd.pc or sd.mod) and 100 or 1
 				local pct = nil
 				if sd.compPercent and v1 ~= 0 and v2 ~= 0 then pct = v1 / v2 * 100 - 100 end
-				table.insert(out, { label = (sd.label or sd.stat):gsub("%^%x", ""), stat = sd.stat,
+				table.insert(out, { label = (whose and "One minion's " or "") .. (sd.label or sd.stat):gsub("%^%x", ""), stat = (whose or "") .. sd.stat,
 					before = v2 * mult, after = v1 * mult, diff = diff * mult, pct = pct,
 					better = (sd.lowerIsBetter and diff < 0) or (not sd.lowerIsBetter and diff > 0) })
 			end
 		end
 	end
+end
+
+local function stat_changes(base, new)
+	local out, env = {}, build.calcsTab.mainEnv
+	if env.player.mainSkill and env.player.mainSkill.minion and base.Minion and new.Minion then
+		actor_changes(out, build.minionDisplayStats, env.minion, base.Minion, new.Minion, "Minion")
+	end
+	actor_changes(out, build.displayStats, env.player, base, new)
 	return out
 end
 

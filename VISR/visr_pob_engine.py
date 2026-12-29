@@ -24,7 +24,7 @@ log = logging.getLogger("visr")
 
 HEADLESS_DIR = core._resource("pob_headless")
 POB_FOLDER = "Path of Building Community (PoE2)"
-KEY_STATS = ("FullDPS", "CombinedDPS", "TotalDPS", "Life", "EnergyShield", "TotalEHP", "Mana", "Spirit",
+KEY_STATS = ("FullDPS", "CombinedDPS", "TotalDPS", "MinionCombinedDPS", "MinionTotalDPS", "Life", "EnergyShield", "TotalEHP", "Mana", "Spirit",
              "FireResist", "ColdResist", "LightningResist", "ChaosResist", "Evasion", "Armour",
              "EffectiveMovementSpeedMod", "Str", "Dex", "Int")
 

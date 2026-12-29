@@ -235,13 +235,8 @@ def damage_by_pob(compare: Callable[[str], dict], item_text: str, data: dict | N
     def damage(lines: list[str]) -> float | None:
         if time.time() > stop_at:
             raise TimeoutError("took too long")
-        best = None
-        for res in (compare(start + "\n".join(lines) + "\n") or {}).get("results") or []:
-            after = {c["stat"]: c["after"] for c in res.get("changes") or []}
-            v = next((after[s] for s in ("FullDPS", "CombinedDPS", "TotalDPS") if s in after), None)
-            if v is not None:
-                best = max(best or 0.0, v)
-        return best
+        res = (compare(start + "\n".join(lines) + "\n") or {}).get("results") or []
+        return max((r["vitals"]["dps"] for r in res), default=None)  # your own damage and your minions'
     return damage
 
 

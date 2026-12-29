@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: on minion builds, item checks left out what your minions gain.** Path of Building works out your minions' damage and life, but VISR passed on only your own. A sceptre that gives 46% more minion damage for a little Spirit was called a DOWNGRADE in 4 of 6 test answers; now in 0 of 6, and the answers name the damage. F3 also suggests goals for a minion sceptre, where it had none, and What next? sees what each item does for your minions.
 - **I equipped this now works for jewels.** The link was missing under a jewel's answer, so VISR kept comparing new jewels with the one you had taken out until your next import. There's now one per jewel socket, with the jewel in it, and Path of Building's numbers follow. **Gear** lists your jewels and empty sockets too.
 - **Fix:** **Create build profile** told Claude that a skill inside a meta gem, such as a Comet in Cast on Critical, was a support.
 - **Fix:** the Check-up said "add Adds 2 to 44 Lightning damage to Attacks".
