@@ -656,10 +656,12 @@ def item_sections(item_text: str, data: dict | None, mode: str, char_level: int 
         return lines
     limit = aff["limit"]
     if base["type"] in MAGIC_ONLY:
+        limit = core.affix_limits(item_text, "Magic")
         lines.append(f"- {base['type']}s can only be Magic (1 prefix + 1 suffix).")
-    elif h["rarity"] == "Magic":  # a Regal makes it Rare and opens the other slots too
+    elif h["rarity"] != "Rare":  # the slots it has once it's Rare
         limit = core.affix_limits(item_text, "Rare")
-        lines.append("- Magic item: the open-slot counts below assume a Regal Orb (or an essence) makes it Rare"
+        lines.append(("- Magic item: the open-slot counts below assume a Regal Orb (or an essence) makes it Rare" if h["rarity"] == "Magic"
+                      else "- Normal item, no mods yet: the open-slot counts below are for when it's Rare")
                      + (f" ({limit['prefix']} prefixes + {limit['suffix']} suffixes for a Rare {base['type'].lower()})."
                         if limit != {"prefix": 3, "suffix": 3} else "."))
     open_p, open_s = (max(0, limit[side] - len(aff[side])) for side in ("prefix", "suffix"))

@@ -1863,8 +1863,9 @@ def affix_section(item_text: str, with_tiers: bool = True) -> list[str]:
     open_p, open_s = max(0, max_p - np_), max(0, max_s - ns)
     tiers = [m["tier"] for m in a["prefix"] + a["suffix"] if m["tier"]]
     lines = ["## Affix slots (counted from the item's mod markers)",
-             f"- {a['rarity']}, item level {a['ilvl'] or '?'}: {np_}/{max_p} prefixes, {ns}/{max_s} suffixes"
-             f" -> {open_p} prefix and {open_s} suffix slot(s) open."]
+             f"- {a['rarity']}, item level {a['ilvl'] or '?'}: " +
+             ("no mods." if a["rarity"] == "Normal" else
+              f"{np_}/{max_p} prefixes, {ns}/{max_s} suffixes -> {open_p} prefix and {open_s} suffix slot(s) open.")]
     if tiers and with_tiers:  # sources disagree on which end of the tier scale is best in PoE2, so give ranges, not a ranking
         lines.append("- Mod tiers as copied: " + ", ".join(f"T{t}" for t in tiers)
                      + ". Judge strength from each mod's value range (shown in brackets) against its item level.")

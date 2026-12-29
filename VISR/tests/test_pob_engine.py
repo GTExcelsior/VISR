@@ -259,6 +259,38 @@ def test_engine_names_the_lines_pob_cannot_calculate(engine, tmp_path):
     assert spread in adds["Ring 1"] and "can't calculate" not in adds["Ring 2"]
 
 
+def test_engine_puts_a_flask_next_to_the_worn_one(engine, tmp_path):
+    """The save has only a worn flask's name and mods, and no build stat moves with what a flask recovers."""
+    worn = {13: ("Flask 1", "Substantial Grand Life Flask\nGrand Life Flask\nImplicits: 0\n62% increased Amount Recovered\n"),
+            14: ("Charm 1", "Thawing Charm\nThawing Charm\nImplicits: 1\nUsed when you become Frozen\n50% increased Duration\n")}
+    text = BUILD.read_text(encoding="utf-8").replace("Charm Slots: 0", "Charm Slots: 1")
+    for n, (slot, item) in worn.items():
+        text = text.replace('<ItemSet id="1"', f'<Item id="{n}">\nRarity: MAGIC\n{item}</Item>\n<ItemSet id="1"', 1)
+        text = text.replace(f'<Slot itemId="0" itemPbURL="" name="{slot}"/>', f'<Slot itemId="{n}" itemPbURL="" name="{slot}"/>')
+    save = tmp_path / "flask.xml"
+    save.write_text(text, encoding="utf-8")
+    pob = {"path": str(save), "mtime": save.stat().st_mtime}
+
+    def said(cls, name, body, rarity="Normal"):
+        r = engine.compare(pob, f"Item Class: {cls}\nRarity: {rarity}\n{name}\n--------\n{body}", timeout=30)
+        return "\n".join(pe.compare_section(r))
+    charges = "Consumes 10 of 75 Charges on use\nCurrently has 75 Charges\n--------\nItem Level: 80\n--------\n"
+    drink = "Right click to drink. Can only hold charges while in belt. Refill at Wells or by killing monsters.\n"
+    life = said("Life Flasks", "Transcendent Life Flask", "Recovers 840 Life over 4 Seconds\n" + charges + drink)
+    assert "  - This one: recovers 840 Life over 4 s; uses 10 of 75 charges." in life
+    assert "  - Worn in Flask 1 (Substantial Grand Life Flask): recovers 421 Life over 5 s; uses 10 of 75 charges." in life
+    assert "can't calculate" not in life and "no change to any stat" not in life   # its help text is no mod
+    instant = said("Life Flasks", "Seething Ultimate Life Flask", "Recovers 460 Life over 3 Seconds\n" + charges
+                   + '{ Prefix Modifier "Seething" (Tier: 1) }\n50% reduced Amount Recovered\nInstant Recovery\n--------\n' + drink, "Magic")
+    assert "This one: recovers 460 Life instantly; uses" in instant
+    mana = said("Mana Flasks", "Ultimate Mana Flask", "Recovers 310 Mana over 3 Seconds\n" + charges + drink)
+    assert "This one: recovers 310 Mana over 3 s" in mana and "Worn: none of this kind." in mana
+    charm = said("Charms", "Thawing Charm", "Lasts 3 Seconds\nConsumes 40 of 40 (augmented) Charges on use\nCurrently has 40 Charges\n--------\n"
+                 "Item Level: 80\n--------\nUsed when you become Frozen (implicit)\n--------\nUsed automatically when condition is met.\n")
+    assert "This one: lasts 3 s; gives Immune to Freeze; uses 40 of 40 charges." in charm
+    assert "Worn in Charm 1 (Thawing Charm): lasts 4.5 s; gives" in charm and "can't calculate" not in charm
+
+
 def test_engine_same_item_changes_nothing(engine):
     import visr_core as core
     pob = core.load_pob_build(BUILD)

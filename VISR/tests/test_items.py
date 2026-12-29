@@ -294,6 +294,22 @@ def test_items_that_cant_be_crafted_any_more():
         assert facts[-1] == f"- {tail}: no more crafting."
 
 
+def test_a_normal_item_gets_the_mods_and_odds_it_can_roll():
+    """F3 on a white base had neither, so answers said that nobody had measured its odds."""
+    def facts(cls, base, **kw):
+        item = f"Item Class: {cls}\nRarity: Normal\n{base}\n--------\nItem Level: 80\n"
+        return core.affix_section(item) + vi.item_sections(item, DATA, "craft", 80, **kw)
+    ring = "\n".join(facts("Rings", "Topaz Ring"))
+    assert "Normal, item level 80: no mods." in ring and "slot(s) open" not in ring
+    assert "no mods yet: the open-slot counts below are for when it's Rare." in ring
+    assert "Side: prefix" in ring and "3 open prefix slot(s)" in ring and "3 open suffix slot(s)" in ring
+    flask = "\n".join(facts("Life Flasks", "Ultimate Life Flask"))
+    assert "can only be Magic" in flask and "Rare" not in flask
+    assert "1 open prefix slot(s)" in flask and "1 open suffix slot(s)" in flask
+    corrupted = "Item Class: Rings\nRarity: Normal\nTopaz Ring\n--------\nItem Level: 80\n--------\nCorrupted\n"
+    assert "can still roll" not in "\n".join(vi.item_sections(corrupted, DATA, "craft", 80))
+
+
 def test_rare_jewels_and_flasks_in_the_slot_count():
     jewel = _rare("Emerald", "PS", cls="Jewels")
     assert "1/2 prefixes, 1/2 suffixes -> 1 prefix and 1 suffix slot(s) open." in _open(jewel)[0]

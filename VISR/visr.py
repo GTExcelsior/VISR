@@ -841,7 +841,8 @@ class App:
                           "- The game doesn't copy items sitting in a crafting window such as the "
                           "Reforging Bench: move the item to your inventory, check it, then put it back.\n"
                           "> If this keeps happening in your inventory, raise copy_timeout_ms in "
-                          "config.json (e.g. 1500), or set copy_keys to \"ctrl+c\".")
+                          "config.json (e.g. 1500), or set copy_keys to \"ctrl+c\" "
+                          "(VISR then can't see mod tiers and open slots).")
             return
         gem = gems.gem_item(text, gems.load_pob_data())
         if gem:  # F2 or F3 on a gem: gem advice (what to cut, which skill)
