@@ -65,9 +65,19 @@ def jewel_sockets(pob: dict | None, data: dict | None) -> tuple[list[tuple[str, 
     return worn, sorted(taken - {slot for slot, _text in worn})
 
 
+def _copied_mods(text: str) -> list[str]:
+    """The mods in the game's own copy of a jewel ("I equipped this"): the sections with mod headers, or in a
+    plain copy without them all sections after the item level."""
+    parts = [[l.strip() for l in s.splitlines() if l.strip()] for s in text.split(core.SEPARATOR)]
+    after = parts[next((i for i, p in enumerate(parts) if any(l.startswith("Item Level:") for l in p)), 0) + 1:]
+    after = [p for p in after if any(l.startswith("{") for l in p)] or after
+    return [l for p in parts for l in p if l.startswith("Radius:")] + [
+        l for p in after for l in p if not l.startswith(("{", "(", "Place into "))]
+
+
 def _jewel_line(text: str) -> str:
     h, item = core.parse_item_header(text), core.parse_pob_item(text)
-    mods = [l for l in item["head"] if l.startswith("Radius")] + [m["line"] for m in item["mods"]] if item else []
+    mods = [l for l in item["head"] if l.startswith("Radius")] + [m["line"] for m in item["mods"]] if item else _copied_mods(text)
     base = f" ({h['base']})" if h["rarity"].upper() in ("RARE", "UNIQUE") else ""  # a Magic one's name holds it
     return f"{h['name']}{base}: {'; '.join(mods) or 'no mods'}"
 

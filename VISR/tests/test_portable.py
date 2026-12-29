@@ -84,9 +84,11 @@ def test_setup_and_profile_helpers(tmp_path, monkeypatch):
     prompt = core.profile_prompt("https://example.com/guide\nself-found", {
         "name": "Mine", "level": "20", "class": "Ranger", "ascendancy": "Deadeye", "mtime": 0,
         "stats": {"Life": "500"}, "slots": [], "res_penalty": -10, "quests": {},
-        "skills": [{"gems": [{"name": "Lightning Arrow"}, {"name": "Rapid Attacks I"}]}]})
+        "skills": [{"gems": [{"name": "Lightning Arrow", "level": 9, "support": False}, {"name": "Rapid Attacks I", "level": 1, "support": True}]},
+                   {"gems": [{"name": "Cast on Critical", "level": 9, "support": False}, {"name": "Comet", "level": 9, "support": False}]}]})
     assert prompt.startswith("## From the player") and "self-found" in prompt
-    assert "- Lightning Arrow: Rapid Attacks I" in prompt and "Level 20 Ranger / Deadeye" in prompt
+    assert "- Cast on Critical (lvl 9), Comet (lvl 9): no supports" in prompt     # the Comet was listed as a support
+    assert "- Lightning Arrow (lvl 9): Rapid Attacks I" in prompt and "Level 20 Ranger / Deadeye" in prompt
     args = core.build_profile_args("claude", {"model": "sonnet"})
     assert args[args.index("--tools") + 1] == "WebFetch,WebSearch"          # no Read/Glob/Grep
     assert "Read" not in args and "Glob" not in args and str(core.PROFILE_RULES_PATH) in args and core.PROFILE_RULES_PATH.exists()

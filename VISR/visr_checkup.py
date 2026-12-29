@@ -318,7 +318,7 @@ def _gear_fixes(run, check: Check, g: _Gear) -> list[Fix]:
         score, aim = _judge(check, now, v, ease, check.killer)
         if score > 0:
             what = " and ".join(_good_roll(m).split("\n"))
-            do = f"add {what}" if kind == "craft" else f"{what} instead of {' and '.join(l['line'] for l in ls)}"
+            do = f"add {what.removeprefix('Adds ')}" if kind == "craft" else f"{what} instead of {' and '.join(l['line'] for l in ls)}"
             out.append(Fix(kind, g.slot, do, _gains(now, v, check.killer), aim, score, cost=cost, key=f"{m['type']} {m['group']}"))
     return out
 

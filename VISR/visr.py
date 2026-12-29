@@ -1867,7 +1867,9 @@ class App:
         if len(slots) == 1:
             s = slots[0]
             return [(f"I equipped this ({s['slot']})", lambda: self.equip_this(s["slot_id"], s["slot"]))]
-        return [(f"Equipped in {s['slot']}", lambda s=s: self.equip_this(s["slot_id"], s["slot"])) for s in slots]
+        def name(s):  # which "Socket #2" is, only PoB shows
+            return s["slot"] + (f" ({s.get('replacing') or 'empty'})" if s["slot_id"].startswith("Jewel ") else "")
+        return [(f"Equipped in {name(s)}", lambda s=s: self.equip_this(s["slot_id"], s["slot"])) for s in slots]
 
     def equip_this(self, slot_id: str, label: str) -> None:
         """You put this item on: VISR treats it as worn until your PoB save shows a new import."""
@@ -1984,6 +1986,9 @@ class App:
             swapped = {s["slot_id"] for s in pob.get("swaps", [])}
             lines = [f"{slot}: {swaps_mod.item_name(text)}" + ("  (marked in VISR)" if slot in swapped else "")
                      for slot, text in pob["slots"]]
+            jewels, empty = tree_mod.jewel_sockets(pob, gems.load_pob_data())
+            lines += [f"Jewel: {swaps_mod.item_name(text)}" + ("  (marked in VISR)" if slot in swapped else "") for slot, text in jewels]
+            lines += ["Jewel: empty socket"] * len(empty)
             warns = self._sync_warnings(self._read_area(), pob)
             body = "\n".join(lines)
             if warns:

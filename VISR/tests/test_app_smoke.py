@@ -529,6 +529,19 @@ def test_gear_of_a_save_with_nothing_equipped(app, monkeypatch):
     assert "Nothing is equipped" in body(app) and "No Path of Building" not in app.base_lbl.cget("text")
 
 
+def test_jewels_on_the_gear_page_and_in_i_equipped_this(app, monkeypatch):
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_test_build.xml")
+    sockets = [n for n, node in gems.load_pob_data()["tree"]["nodes"].items() if node[1] == "jewel"][:2]
+    pob = dict(pob, tree=dict(pob["tree"], nodes=sockets), swaps=[{"slot_id": f"Jewel {sockets[0]}"}],
+               jewels=[(f"Jewel {sockets[0]}", "Rarity: RARE\nFoe Bane\nEmerald\nImplicits: 0\n")])
+    monkeypatch.setattr(visr.App, "_load_pob", lambda self: pob)
+    app.show_gear()
+    assert "Jewel: Foe Bane  (marked in VISR)\nJewel: empty socket\n" in body(app)
+    app.current = {"mode": "check", "item": "", "equip_slots": [
+        {"slot_id": "Jewel 1", "slot": "Socket #1", "replacing": "Foe Bane, Emerald"}, {"slot_id": "Jewel 2", "slot": "Socket #2"}]}
+    assert [t for t, _do in app._equip_links()] == ["Equipped in Socket #1 (Foe Bane, Emerald)", "Equipped in Socket #2 (empty)"]
+
+
 def test_a_waystone_is_judged_without_path_of_building(app, monkeypatch):
     def no_calc(*_a):
         raise AssertionError("Path of Building can't read a Waystone")
