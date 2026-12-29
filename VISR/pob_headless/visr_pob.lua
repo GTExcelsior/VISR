@@ -328,28 +328,153 @@ local function unset_stages()
 	return out
 end
 
+-- "...during any Flask Effect", "...against Immobilised Enemies": PoB counts such a condition as not met until the
+-- player ticks it, so the line does nothing in its numbers. An item's lines by the settings that switch them on:
+-- { name, vars = { setting = true }, lines = { text }, mods = { [PoB's line] = true } } for each group of settings.
+local CONDITIONS -- PoB's tick boxes, by what they switch on
+local function unmet_lines(item)
+	if not CONDITIONS then
+		CONDITIONS = {}
+		for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do
+			for actor, conds in pairs(o.type == "check" and { player = o.ifCond, enemy = o.ifEnemyCond } or {}) do
+				for _, cond in ipairs(type(conds) == "table" and conds or { conds }) do
+					CONDITIONS[actor .. cond] = CONDITIONS[actor .. cond] or o.var
+				end
+			end
+		end
+	end
+	local input, out = build.configTab.configSets[build.configTab.activeConfigSetId].input, {}
+	local groups = {}
+	for _, lines in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, modLine in ipairs(lines) do
+			local text = item:CheckModLineVariant(modLine) and itemLib.formatModLine(modLine, false, true)
+			local vars, names = {}, {}
+			for _, mod in ipairs(text and modLine.modList or {}) do
+				for _, tag in ipairs(mod) do
+					local actor = tag.type == "Condition" and "player" or tag.type == "ActorCondition" and tag.actor
+					for _, cond in ipairs(actor and not tag.neg and (tag.varList or { tag.var }) or {}) do
+						local var = CONDITIONS[actor .. cond]
+						if var and input[var] == nil and not vars[var] then
+							vars[var] = true
+							table.insert(names, var)
+						end
+					end
+				end
+			end
+			if names[1] then
+				table.sort(names)
+				local key = table.concat(names, " ")
+				if not groups[key] then
+					groups[key] = { name = key, vars = vars, lines = {}, mods = {} }
+					table.insert(out, groups[key])
+				end
+				groups[key].mods[modLine] = true
+				table.insert(groups[key].lines, (text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("\n", " ")))
+			end
+		end
+	end
+	return out
+end
+
+-- The item without those lines, to tell what they do from what the condition does for the rest of the build.
+local function without_lines(item, name)
+	local copy = new("Item"):Item(item:BuildRaw())
+	for _, unmet in ipairs(unmet_lines(copy)) do
+		for modLine in pairs(unmet.name == name and unmet.mods or {}) do
+			for _, lines in ipairs({ copy.enchantModLines, copy.runeModLines, copy.implicitModLines, copy.explicitModLines }) do
+				for i = #lines, 1, -1 do
+					if lines[i] == modLine then table.remove(lines, i) end
+				end
+			end
+		end
+	end
+	copy:BuildModList()
+	return copy
+end
+
+-- Runs fn with settings the player hasn't touched filled in, and empties them again.
+local function with_settings(vars, fn)
+	local tab = build.configTab
+	local input = tab.configSets[tab.activeConfigSetId].input
+	for var, value in pairs(vars) do input[var] = value end
+	tab:BuildModList()
+	pcall(fn)
+	for var in pairs(vars) do input[var] = nil end
+	tab:BuildModList()
+end
+
+local function percent(new, old) return old > 0 and new / old * 100 - 100 or 0 end
+
+-- What a change does to damage and hit pool in PoB's numbers and while the condition is met, or nil if that's the same.
+local function while_met(old, new, metOld, metNew)
+	local out
+	for _, k in ipairs({ "dps", "ehp" }) do
+		local without, with = percent(new[k], old[k]), percent(metNew[k], metOld[k])
+		if math.abs(with - without) >= 1 then
+			out = out or {}
+			out[k] = { without = without, with = with }
+		end
+	end
+	return out
+end
+
+-- Each slot's change in damage and hit pool while such a line works, where that makes a difference: for the lines of
+-- the item and of the one it replaces.
+local function add_conditions(results, item, calcFunc, now)
+	local found = {}
+	for i, r in ipairs(results) do
+		local worn = build.itemsTab.items[build.itemsTab.slots[r.slot_id].selItemId]
+		for key, it in pairs({ this = item, worn = worn }) do
+			for _, unmet in ipairs(unmet_lines(it)) do
+				found[unmet.name] = found[unmet.name] or { vars = unmet.vars, slots = {} }
+				local slots = found[unmet.name].slots
+				slots[i] = slots[i] or {}
+				slots[i][key] = { lines = unmet.lines, without = without_lines(it, unmet.name) }
+			end
+		end
+	end
+	local names = {}
+	for name in pairs(found) do table.insert(names, name) end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		local slots = found[name].slots
+		with_settings(found[name].vars, function()
+			local base = vitals(calcFunc({}))
+			for i, r in ipairs(results) do
+				if slots[i] then
+					local met = vitals(calcFunc({ repSlotName = r.slot_id, repItem = item }))
+					local entry = while_met(now, r.vitals, base, met)
+					local function lines(key, with)
+						local s = slots[i][key]
+						return s and not same_vitals(with, vitals(calcFunc({ repSlotName = r.slot_id, repItem = s.without }))) and s.lines or nil
+					end
+					if entry then entry.this, entry.worn = lines("this", met), lines("worn", base) end
+					if entry and (entry.this or entry.worn) then
+						r.conditions = r.conditions or {}
+						table.insert(r.conditions, entry)
+					end
+				end
+			end
+		end)
+	end
+end
+
 -- Rage gives 1% more attack damage a point, so with PoB's 0 an item that raises its maximum (or is what gives it)
 -- seems to do nothing: each slot's change in damage at full Rage too, where that makes a difference.
 local function add_full_rage(results, item, calcFunc, now)
-	local tab = build.configTab
-	local input = tab.configSets[tab.activeConfigSetId].input
-	if input[RAGE] then return end
-	input[RAGE] = PLENTY
-	tab:BuildModList()
-	pcall(function()
+	if build.configTab.configSets[build.configTab.activeConfigSetId].input[RAGE] then return end
+	with_settings({ [RAGE] = PLENTY }, function()
 		local base = calcFunc({})
 		local full, most = damage_of(base), base.MaximumRage or 0
 		if now <= 0 or full <= 0 then return end
 		for _, r in ipairs(results) do
 			local output = calcFunc({ repSlotName = r.slot_id, repItem = item })
-			local without, with = r.vitals.dps / now * 100 - 100, damage_of(output) / full * 100 - 100
+			local without, with = percent(r.vitals.dps, now), percent(damage_of(output), full)
 			if math.abs(with - without) >= 1 then
 				r.rage = { max_before = most, max_after = output.MaximumRage or 0, without = without, with = with }
 			end
 		end
 	end)
-	input[RAGE] = nil
-	tab:BuildModList()
 end
 
 function visr_compare(itemText)
@@ -394,6 +519,7 @@ function visr_compare(itemText)
 				lost = selItem and uncounted(selItem) or nil })
 		end
 		if rage then add_full_rage(res.results, item, calcFunc, res.vitals.dps) end
+		add_conditions(res.results, item, calcFunc, res.vitals)
 	end
 	return res
 end
@@ -424,6 +550,19 @@ function visr_gear_report()
 				-- item's mods are worth, so flip the direction: before = plain base, after = this item.
 				local output = calcFunc({ repSlotName = slotName, repItem = blank })
 				entry.adds = stat_changes(output, calcBase)
+				local plain, now = vitals(output), vitals(calcBase)
+				for _, unmet in ipairs(unmet_lines(item)) do
+					local without = without_lines(item, unmet.name)
+					with_settings(unmet.vars, function()
+						local metNow = vitals(calcFunc({}))
+						local met = while_met(plain, now, vitals(calcFunc({ repSlotName = slotName, repItem = blank })), metNow)
+						if met and not same_vitals(metNow, vitals(calcFunc({ repSlotName = slotName, repItem = without }))) then
+							met.this = unmet.lines
+							entry.conditions = entry.conditions or {}
+							table.insert(entry.conditions, met)
+						end
+					end)
+				end
 			end
 			table.insert(out, entry)
 		end
