@@ -876,6 +876,52 @@ def test_a_failed_follow_up_is_not_put_over_the_answer_from_history(app, monkeyp
     assert body(app).startswith("Q: and bosses?") and "leveling" not in body(app)
 
 
+def test_a_follow_up_keeps_the_verdict_that_counts(app, monkeypatch):
+    """After a failed try, the red "CLAUDE LIMIT REACHED" stayed over the answer; and a verdict that a follow-up
+    changed went back to the first one."""
+    monkeypatch.setattr(app, "craft", None)
+    app.start_check(RING, mode="check")
+    finish(app)
+    app.start_followup("good for maps?")
+    app.q.put(("error", app.gen, "usage limit reached"))
+    app._pump()
+    assert app.verdict_lbl.cget("text") == "CLAUDE LIMIT REACHED"
+    app.try_again()
+    assert app.verdict_lbl.cget("text") == "UPGRADE"
+    finish(app, "Yes.")
+    assert app.verdict_lbl.cget("text") == "UPGRADE" and body(app).startswith("Q: good for maps?")
+    app.start_followup("and with no life on it?")
+    finish(app, "VERDICT: DOWNGRADE\nThen no.")
+    app.start_followup("sure?")
+    app.show_gear()
+    finish(app, "Yes, sure.")
+    assert app.verdict_lbl.cget("text") == "DOWNGRADE"
+    app.show_gear()
+    app.open_history(0)
+    assert app.verdict_lbl.cget("text") == "DOWNGRADE" and "Yes, sure." in body(app)
+    app.back_to_craft()                                # from a list of choices, the same
+    assert app.verdict_lbl.cget("text") == "DOWNGRADE"
+
+
+def test_a_key_cut_in_half_is_still_blanked(app, monkeypatch, tmp_path):
+    app.start_check(RING, mode="check")
+    key = "sk-ant-api03-" + "k" * 60
+    claude_says(app, monkeypatch, tmp_path, then=f"sys.stderr.write('{key} ' + 'x' * 380)\nsys.exit(1)\n")
+    assert "xxx" in body(app) and "kkk" not in body(app)
+
+
+def test_what_claude_says_on_its_way_out_is_waited_for(app, monkeypatch, tmp_path):
+    """Its error text is read by another thread: 1 in 12 times that was too late, and VISR said "SOMETHING WENT WRONG"."""
+    class Late(REAL_THREAD):
+        def run(self):
+            time.sleep(0.2)
+            super().run()
+    monkeypatch.setitem(globals(), "REAL_THREAD", Late)
+    app.start_check(RING, mode="check")
+    claude_says(app, monkeypatch, tmp_path, then="sys.stderr.write('Claude usage limit reached')\nsys.exit(1)\n")
+    assert app.verdict_lbl.cget("text") == "CLAUDE LIMIT REACHED"
+
+
 def test_equip_this_and_flag(app, tmp_path, monkeypatch):
     import json
     monkeypatch.setattr(visr.swaps_mod, "SWAPS_PATH", tmp_path / "swaps.json")

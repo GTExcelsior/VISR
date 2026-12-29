@@ -367,7 +367,8 @@ def test_engine_equip_swaps(engine):
     assert gloves["changes"] == [] and gloves["replacing"].startswith("Grim Grip")
     assert engine.swap_stats["equipped"][0]["slot"] == "Gloves"
     assert abs(engine.swap_stats["stats"]["Life"] - life_after) < 0.5
-    assert "Life" in pe.swap_stats_line(engine.swap_stats)
+    line = pe.swap_stats_line(engine.swap_stats)
+    assert "Life" in line and "Full DPS" not in line and "Combined DPS" in line  # Full DPS: no skill ticked for it
     engine.ensure_loaded(pob, [])                      # back to the save as it is
     assert engine.swap_stats is None
 

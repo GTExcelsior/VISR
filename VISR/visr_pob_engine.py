@@ -299,8 +299,9 @@ def swap_stats_line(res: dict | None) -> str | None:
     stats = (res or {}).get("stats") or {}
     if not stats:
         return None
-    keys = [k for k in STAT_LABELS if k in stats]
-    if "FullDPS" in stats and "CombinedDPS" in keys:
+    # PoB's Full DPS is 0 until you tick a skill for it, and Combined DPS is on a skill that deals none (an aura, minions)
+    keys = [k for k in STAT_LABELS if k in stats and (stats[k] or not k.endswith("DPS"))]
+    if "FullDPS" in keys and "CombinedDPS" in keys:
         keys.remove("CombinedDPS")
     parts = [f"{STAT_LABELS[k]} {_num(stats[k])}" for k in keys]
     return "PoB with these swaps: " + ", ".join(parts) + "."
