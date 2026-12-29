@@ -43,7 +43,7 @@ There's no need to restart VISR after saving. It reads the save again on every F
 ## Pressing F2 does nothing
 - The game window must be focused, and its title must be exactly `Path of Exile 2` (`game_window_title`). `visr.log` says "ignored check: game window not focused" when that's the reason.
 - Don't run the game **as administrator**. Windows then stops normal programs from seeing keys pressed in it.
-- Another program may use F2. Change `hotkey_check` in `config.json`.
+- Another program may use F2. Change `hotkey_check` in `config.json`. If VISR does not know a key you wrote there, the start screen names the setting.
 - **Windows from source:** the first start installs the `keyboard` package. If that failed (no internet), VISR says so in a message box and tries again next start.
 - **Linux:** VISR needs X11 or XWayland. `echo $DISPLAY` must not be empty in the session VISR starts from.
 

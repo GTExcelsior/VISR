@@ -303,18 +303,20 @@ def hotkeys_available() -> str | None:
     return None if keyboard is not None else "The 'keyboard' package is missing."
 
 
-def start_hotkeys(on_key: Callable[[str, bool], None], combos: dict[str, Callable[[], None]]) -> list[str]:
+def knows_key(name: str) -> bool:
+    try:
+        return bool(keyboard.key_to_scan_codes(name))
+    except ValueError:
+        return False
+
+
+def start_hotkeys(on_key: Callable[[str, bool], None], combos: dict[str, Callable[[], None]]) -> None:
     """Observe every key press system-wide (never blocks or changes them). on_key(name, is_down)
     gets single keys by name ("f2", "i", "esc"); combos ("ctrl+shift+x") get their own callback.
-    Returns the combos with a key name Windows doesn't know."""
-    unknown = []
+    Only keys from knows_key: another name is an error here."""
     for combo, cb in combos.items():
-        try:
-            keyboard.add_hotkey(combo, cb)
-        except ValueError:  # a typo in config.json: VISR used to stop here
-            unknown.append(combo)
+        keyboard.add_hotkey(combo, cb)
     keyboard.hook(lambda ev: on_key((ev.name or "").lower(), ev.event_type == "down"))
-    return unknown
 
 
 def stop_hotkeys() -> None:

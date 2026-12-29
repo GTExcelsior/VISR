@@ -27,6 +27,7 @@ RING = "Item Class: Rings\nRarity: Rare\nTempest Whorl\nTopaz Ring\n--------\nIt
 def app(tmp_path_factory):
     # One HUD for the whole module: CI's Tk can fail to start a second interpreter.
     import time
+    visr.plat.knows_key("f2")  # loads pynput, which needs the real Thread class
     with pytest.MonkeyPatch.context() as mp:
         def reraise(*_a):
             raise   # VISR logs an error in its loops and goes on; a test must see it  # noqa: PLE0704
@@ -2627,12 +2628,27 @@ def test_a_hotkey_with_control_is_registered_as_ctrl(app, monkeypatch):
     assert got == ["ctrl+d"]
 
 
-def test_a_hotkey_with_an_unknown_key_is_named(app, monkeypatch):
+@pytest.mark.parametrize("typo", ["ctrl+shfit+d", "f22x", "ctrl+", ""])
+def test_a_hotkey_with_an_unknown_key_is_named(app, monkeypatch, typo):
+    """The start screen said it does nothing and to press it, both; a single key or Linux said nothing at all."""
+    got = []
     monkeypatch.setattr(core, "config_note", "")
-    monkeypatch.setattr(visr.plat, "start_hotkeys", lambda on_key, combos: list(combos))
-    monkeypatch.setitem(app.cfg, "hotkey_check", "ctrl+shfit+d")
+    monkeypatch.setattr(visr.plat, "start_hotkeys", lambda on_key, combos: got.extend(combos))
+    monkeypatch.setitem(app.cfg, "hotkey_check", typo)
+    monkeypatch.setitem(app.cfg, "hotkey_craft", "Shift+F3")
+    monkeypatch.setattr(app, "dead_keys", app._dead_hotkeys())
     app._register_hotkeys()
-    assert "ctrl+shfit+d" in app._update_lines()
+    assert got == ["shift+f3"]
+    assert (f'hotkey_check "{typo}"' in app._update_lines()) == bool(typo)      # "" switches it off: no mistake
+    app._show_welcome()
+    assert "press" not in app.base_lbl.cget("text")
+
+
+def test_working_hotkeys_are_known(app, monkeypatch):
+    for keys in ("f2", "F12", "ctrl+shift+d", "Control + Alt + 5", "space", "esc", "enter"):
+        for k in ("hotkey_check", "hotkey_craft", "hotkey_toggle"):
+            monkeypatch.setitem(app.cfg, k, keys)
+        assert app._dead_hotkeys() == {}, keys
 
 
 def test_a_failed_crafting_step_stays_there_after_a_choice(crafting, monkeypatch):
