@@ -951,7 +951,7 @@ def _pob_skill_groups(root) -> list[dict]:
         for g in node.findall("Gem"):
             gem_id, skill_id = g.get("gemId") or "", g.get("skillId") or ""
             gems.append({
-                "name": (g.get("nameSpec") or "").strip(),
+                "name": (g.get("nameSpec") or node.get("label") or "").strip(),  # PoB's Thorns have only a label
                 "level": _int(g.get("level"), 1), "quality": _int(g.get("quality"), 0),
                 "enabled": g.get("enabled", "true") != "false",
                 # "SupportingFirePlayer" is a skill of its own

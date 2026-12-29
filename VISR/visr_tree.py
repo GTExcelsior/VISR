@@ -156,9 +156,15 @@ def tree_section(pob: dict | None, data: dict | None, contrib: dict[str, str] | 
         lines.append(f"- Jewel sockets allocated: {len(jewels) + len(empty)}, " + (f"{len(empty)} of them EMPTY." if empty else "all filled."))
     for slot, text in jewels:
         adds = (contrib or {}).get(slot)
-        if adds and re.search(r"\bAllocate", text):  # From Nothing, Voices: PoB keeps those passives without the jewel
+        conquers = "are Conquered by" in text  # a Timeless Jewel
+        if adds and conquers:
+            adds = "what it turns those passives into, which PoB can't put a number on. Don't call it weak."
+        elif adds and (re.search(r"\b[Cc]an (be )?Allocate", text)  # From Nothing: PoB keeps those passives without the jewel
+                       or "Allocates " in text and adds.startswith("almost nothing")):  # PoB counts the notables of Megalomaniac
             adds = "what it lets you allocate, which PoB can't put a number on. Don't call it weak."
-        lines.append(f"  - {_jewel_line(text)}" + (f". PoB: this jewel adds {adds}" if adds else ""))
+        lines.append(f"  - {_jewel_line(text)}"
+                     + (". It changes the passives in its radius: the lists above show them as they were before" if conquers else "")
+                     + (f". PoB: this jewel adds {adds}" if adds else ""))
     if unknown:
         lines.append(f"- {unknown} allocated node(s) aren't in the tree data (PoB and VISR versions differ).")
     return lines

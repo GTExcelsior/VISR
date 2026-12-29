@@ -2,6 +2,10 @@
 -- visr_load(xml) loads the player's build; visr_compare(itemText) reports what equipping the item
 -- (or toggling a flask/charm) changes, using PoB's display stats exactly like its item tooltips.
 
+-- PoB's weapon list has no sceptres (0.28.1), so trying one in the main hand counted as a two-handed weapon and took the
+-- shield or focus off. They have no weapon damage, so nothing else in the calculations looks them up there.
+data.weaponTypeInfo.Sceptre = data.weaponTypeInfo.Sceptre or { oneHand = true, melee = false, flag = "Sceptre" }
+
 local function actor_changes(out, list, actor, base, new, whose)
 	local flags = actor.mainSkill and actor.mainSkill.activeEffect and actor.mainSkill.activeEffect.statSet
 		and actor.mainSkill.activeEffect.statSet.skillFlags or {}
@@ -84,12 +88,22 @@ local function is_mod(text)
 	return true
 end
 
+-- Jewel lines that change the passive tree itself. PoB reads them, but trying an item in a socket leaves the tree as it
+-- is, so its numbers miss them just the same (and what a Timeless Jewel turns notables into, PoB doesn't know at all).
+local CHANGES_TREE = { "can be Allocated", "^Can Allocate Passive Skills", "^Passives in [Rr]adius are Conquered" }
+local function changes_tree(line)
+	for _, pattern in ipairs(CHANGES_TREE) do
+		if line:find(pattern) then return true end
+	end
+	return false
+end
+
 local function uncounted(item)
 	local out = {}
 	for _, lines in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
 		for _, modLine in ipairs(lines) do
-			local text = modLine.extra and item:CheckModLineVariant(modLine) and itemLib.formatModLine(modLine, false, true)
-			text = text and text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+			local text = (modLine.extra or changes_tree(modLine.line)) and item:CheckModLineVariant(modLine) and itemLib.formatModLine(modLine, false, true)
+			text = text and text:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("\n", " ")
 			if text and is_mod(text) then
 				if text:find("^%l") and out[1] then -- the rest of a mod that takes two lines
 					out[#out] = out[#out] .. " " .. text
@@ -161,6 +175,9 @@ local function equip_slots(item)
 	return out
 end
 
+-- False for a group without a skill (empty, its gem switched off or unknown): PoB would calculate a bare attack for it.
+local function has_skill(group) return (group.displaySkillList or {})[1] ~= nil end
+
 -- PoB shows one skill of a socket group: after an import the first, which for Cast on Critical or Spell Totem is the
 -- meta gem and deals nothing itself. Then show the skill socketed in it that does the most damage. True if it changed.
 local function show_socketed_skill(calcFunc, group)
@@ -192,7 +209,7 @@ local function show_damage_skill()
 	local calcFunc, picked = build.calcsTab:GetMiscCalculator(), build.mainSocketGroup
 	local best, bestSkill, most = nil, nil, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
-		if group.enabled and group.slotEnabled ~= false and group.source ~= "Default Attack" then
+		if group.enabled and group.slotEnabled ~= false and group.source ~= "Default Attack" and has_skill(group) then
 			build.mainSocketGroup = i
 			local shown = group.mainActiveSkill
 			show_socketed_skill(calcFunc, group)
@@ -677,7 +694,7 @@ function visr_checkup(argJson)
 	end
 	local picked = build.mainSocketGroup
 	for i, group in ipairs(groups) do
-		if group.enabled and group.slotEnabled ~= false and (group.source ~= "Default Attack" or has_support(group)) then
+		if group.enabled and group.slotEnabled ~= false and has_skill(group) and (group.source ~= "Default Attack" or has_support(group)) then
 			build.mainSocketGroup = i
 			local shown = group.mainActiveSkill
 			local socketed = show_socketed_skill(calcFunc, group) and group.displaySkillList[group.mainActiveSkill].activeEffect.grantedEffect.name

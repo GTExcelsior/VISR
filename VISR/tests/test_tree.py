@@ -136,6 +136,15 @@ Implicits: 0
     text = "Rarity: UNIQUE\nFrom Nothing\nDiamond\nImplicits: 0\nPassives in Radius can be Allocated without being connected to your tree"
     lets = vt.tree_section(dict(pob, jewels=[(f"Jewel {a}", text)]), DATA, {f"Jewel {a}": "almost nothing PoB tracks."})
     assert "what it lets you allocate" in lets[-1] and "almost nothing" not in lets[-1]
+    # PoB does count the notables a jewel allocates, so its number stays; it knows nothing of what a Timeless Jewel does
+    mega = "Rarity: UNIQUE\nMegalomaniac\nDiamond\nImplicits: 0\nAllocates Kite Runner"
+    adds = vt.tree_section(dict(pob, jewels=[(f"Jewel {a}", mega)]), DATA, {f"Jewel {a}": "Hit DPS 100 -> 105 (+5.0%)."})[-1]
+    assert adds.endswith("PoB: this jewel adds Hit DPS 100 -> 105 (+5.0%).")
+    hate = "Rarity: UNIQUE\nUndying Hate\nTimeless Jewel\nImplicits: 0\nPassives in radius are Conquered by the Abyssals"
+    for contrib in (None, {f"Jewel {a}": "almost nothing PoB tracks."}):
+        line = vt.tree_section(dict(pob, jewels=[(f"Jewel {a}", hate)]), DATA, contrib)[-1]
+        assert "changes the passives in its radius" in line and "almost nothing" not in line
+        assert ("Don't call it weak" in line) == bool(contrib)
     full = dict(pob, tree=dict(pob["tree"], nodes=[a]))
     assert "- Jewel sockets allocated: 2, all filled." in vt.tree_section(full, DATA)
     assert not any("Jewel" in line for line in vt.tree_section(dict(full, jewels=[], tree=dict(pob["tree"], nodes=["4"])), DATA))
