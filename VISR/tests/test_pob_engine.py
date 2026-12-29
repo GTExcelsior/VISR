@@ -735,6 +735,34 @@ def test_an_item_counts_with_its_own_quality(engine):
     assert "Raising it" not in "\n".join(pe.compare_section(engine.compare(pob, text % "" + "Corrupted\n", timeout=30)))
 
 
+def test_a_skill_pob_rates_by_one_use_counts_its_ailments(engine, tmp_path):
+    """Viper Strike, traps, Flameblast: PoB's Combined DPS is one hit then, without poison or ignite. The Check-up called
+    every poison support useless and wanted Heavy Swing instead."""
+    def save(gems):
+        found = engine._call(lambda: engine.lua.execute(
+            "local r = {} for id, g in pairs(data.gems) do table.insert(r, g.name .. '\\t' .. id .. '\\t' .. g.grantedEffectId) end "
+            "return table.concat(r, '\\n')"), timeout=30)
+        ids = {n: (gid, skill) for n, gid, skill in (line.split("\t") for line in found.split("\n"))}
+        group = "".join(f'<Gem enabled="true" gemId="{ids[n][0]}" level="{lvl}" nameSpec="{n}" quality="0" skillId="{ids[n][1]}"/>'
+                        for n, lvl in gems)
+        xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+        path = tmp_path / f"{gems[0][0]}.xml"
+        path.write_text(re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", lambda m: f'{m[1]}<Skill enabled="true" mainActiveSkill="1">{group}</Skill></SkillSet>',
+                               xml, count=1, flags=re.S), encoding="utf-8")
+        return core.load_pob_build(path)
+    raw = engine.checkup(save([("Flameblast", 19), ("Ignite III", 1)]), timeout=30)
+    st = raw["stats"]
+    assert st["CombinedDPS"] == pytest.approx(st["AverageDamage"])                 # else PoB changed how it rates these
+    assert st["TotalDotDPS"] > 0 and raw["dps"] == pytest.approx(st["TotalDPS"] + st["TotalDotDPS"])
+    assert raw["supports"][0]["without"] < raw["dps"] * 0.99                        # Ignite III does something
+    ring = "Item Class: Rings\nRarity: Rare\nVortex Eye\nRuby Ring\n--------\nItem Level: 80\n--------\n80% increased Ignite Magnitude\n"
+    pob = save([("Flameblast", 19), ("Ignite III", 1)])
+    assert engine.compare(pob, ring, timeout=30)["results"][0]["vitals"]["dps"] > raw["dps"]
+    assert engine.checkup(save([("Incinerate", 19)]), timeout=30)["dps"] > 0        # fire over time only: read 0
+    bow = engine.checkup({"path": str(BUILD), "mtime": BUILD.stat().st_mtime}, timeout=30)
+    assert bow["dps"] == pytest.approx(bow["stats"]["CombinedDPS"])                 # the others: PoB's own
+
+
 def test_supports_for_skills_in_meta_gems_match_pob(engine, tmp_path):
     """Which supports fit a skill gem socketed in a meta gem: PoB works it out with the meta gem's hidden support."""
     import visr_gems as gems

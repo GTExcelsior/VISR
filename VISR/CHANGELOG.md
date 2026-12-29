@@ -3,6 +3,7 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: poison and ignite counted for nothing on Viper Strike, traps, Flameblast and other skills** that Path of Building rates by one use instead of by the second. The Check-up said their poison supports add no damage and told you to replace them; F2, F3 and What next? missed what an item does for them. They now count like every other skill.
 - **Fix:** with a mistyped hotkey in config.json the start screen still told you to press it, and a single key such as `f22x`, or any typo on Linux, did nothing without a word. VISR now names the setting to correct.
 
 ## 1.13.0 (2026-12-29)
