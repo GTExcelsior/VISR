@@ -257,6 +257,14 @@ function visr_load(xmlText)
 		build.treeTab = nil -- half loaded, it stops the next save from loading
 		return { ok = false }
 	end
+	-- PoB remembers what a Time-Lost jewel gives the passives in its radius, and after a change of jewel the first
+	-- passive still gets the old one's (buildModListForNode, 0.28.1): the numbers were partly the last jewel's.
+	local calcs = build.calcsTab.calcs
+	local nodeList = calcs.buildModListForNodeList
+	calcs.buildModListForNodeList = function(env, ...)
+		GlobalCache.cachedData[env.mode].radiusJewelData = nil
+		return nodeList(env, ...)
+	end
 	local out = build.calcsTab.mainOutput or {}
 	return { ok = build.calcsTab.mainOutput ~= nil, level = build.characterLevel, mainSkill = skill_name(),
 		life = out.Life, es = out.EnergyShield, dps = out.FullDPS or out.CombinedDPS or out.TotalDPS }

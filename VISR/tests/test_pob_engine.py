@@ -403,6 +403,24 @@ def test_engine_gear_report_has_the_jewels(engine, tmp_path):
     assert "DPS" in adds[f"Jewel {socket}"] and f"Jewel {away}" not in adds
 
 
+def test_a_radius_jewel_gets_its_own_numbers(engine, tmp_path):
+    """PoB gave the first passive in the radius what the jewel checked before this one grants."""
+    save = tmp_path / "radius.xml"
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    xml = xml.replace('nodes="1221,', 'nodes="60735,61104,28268,29941,18882,24045,1221,', 1)
+    save.write_text(xml, encoding="utf-8")
+    pob = core.load_pob_build(save)
+
+    def dps(line):
+        text = ("Item Class: Jewels\nRarity: Rare\nGhoul Spark\nTime-Lost Emerald\n--------\nRadius: Large\n--------\n"
+                f"Item Level: 82\n--------\n{line}\n")
+        [r] = engine.compare(pob, text, timeout=30)["results"]
+        return r["vitals"]["dps"]
+    good, none = "Small Passive Skills in Radius also grant 40% increased Projectile Damage", "+1 to maximum Life"
+    seen = [dps(line) for line in (none, good, good, none, good)]
+    assert seen[1] > 1.05 * seen[0] and seen[1:] == pytest.approx([seen[1], seen[1], seen[0], seen[1]])
+
+
 def test_saved_rolls_match_pob(engine):
     """visr_core works out "{range:0.42}+(60-79) to maximum Life" itself; PoB must show the same value."""
     import re
