@@ -606,6 +606,41 @@ def test_a_line_with_a_condition_counts_while_it_is_met(engine, tmp_path):
     assert "conditions" not in r and r["vitals"]["dps"] == pytest.approx(plain["vitals"]["dps"])
 
 
+def test_a_line_that_depends_on_the_distance_counts_at_both(engine):
+    """PoB puts the enemy 2 m away: "within 2m" always counted, "further than 6m" never, also for an archer."""
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_checkup_build.xml")
+    quiver = "Item Class: Quivers\nRarity: Rare\nSkull Flight\nVisceral Quiver\n--------\nItem Level: 80\n--------\n%s\n"
+    line = "Projectiles deal 30%% increased Damage with Hits%s"
+
+    def compare(text, swaps=None):
+        res = engine.compare(pob, text, timeout=30, swaps=swaps)
+        return res["results"][0], "\n".join(pe.compare_section(res))
+    always, quiet = compare(quiver % (line % ""))
+    none, _ = compare(quiver % "+10 to maximum Mana")
+    assert "2 m away" not in quiet
+    far, said = compare(quiver % (line % " against Enemies further than 6m"))
+    near, near_said = compare(quiver % (line % " against Enemies within 2m"))
+    assert far["vitals"]["dps"] == pytest.approx(none["vitals"]["dps"]) and near["vitals"]["dps"] == pytest.approx(always["vitals"]["dps"])
+    f, n = far["conditions"][0]["dps"], near["conditions"][0]["dps"]
+    assert f["with"] > f["without"] + 5 and n["with"] < n["without"] - 5
+    assert f["with"] == pytest.approx(n["without"], abs=1.5) and n["with"] == pytest.approx(f["without"], abs=1.5)
+    assert f'further than 6m". With the enemy 6 m away, this item changes your damage by {f["with"]:+.1f}%' in said
+    assert 'within 2m". With the enemy 6 m away' in near_said
+    worn = [{"slot_id": "Weapon 2", "item": quiver % (line % " against Enemies within 2m")}]
+    assert "within 2m" in pe.contribution_lines(engine.gear_report(pob, worn, timeout=30))["Weapon 2"]   # What next?
+    assert "(on the item it replaces)" in compare(quiver % "+10 to maximum Mana", worn)[1]
+
+
+@pytest.mark.parametrize("line", ["Adds 19 to 28 Cold Damage against Chilled Enemies", "Adds 1 to 60 Lightning Damage against Shocked Enemies",
+                                  "40% increased Damage while Shapeshifted", "60% increased Damage against Enemies with Fully Broken Armour",
+                                  "12% increased Skill Speed if you've consumed a Frenzy Charge Recently"])
+def test_conditions_that_only_the_name_of_pobs_setting_gives_away(engine, line):
+    pob = core.load_pob_build(Path(__file__).parent / "e2e" / "pob_checkup_build.xml")
+    ring = "Item Class: Rings\nRarity: Rare\nWoe Song\nRuby Ring\n--------\nItem Level: 82\n--------\n%s\n"
+    r = engine.compare(pob, ring % line, timeout=30)["results"][0]
+    assert r["conditions"][0]["this"] == [line] and r["conditions"][0]["dps"]["with"] > r["conditions"][0]["dps"]["without"] + 1
+
+
 def test_the_finished_item_counts_at_full_rage():
     import test_craft as tc
     import visr_craft_plan as cp
