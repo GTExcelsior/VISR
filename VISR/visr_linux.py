@@ -14,6 +14,7 @@ import fcntl
 import logging
 import math
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -386,6 +387,12 @@ def hotkeys_available() -> str | None:
     except ImportError:
         return "The 'pynput' and 'python-xlib' packages are missing."
     return None
+
+
+def knows_key(name: str) -> bool:
+    """A character, or a name key_name() can return."""
+    from pynput import keyboard as kb
+    return len(name) == 1 or name in {key_name(k) for k in kb.Key} or re.fullmatch(r"vk\d+", name) is not None
 
 
 def start_hotkeys(on_key: Callable[[str, bool], None], combos: dict[str, Callable[[], None]]) -> None:

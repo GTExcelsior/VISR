@@ -269,9 +269,9 @@ class App:
         self.status_font = tkfont.Font(family=self.sans, size=8)
         self.status_lbl = tk.Label(ft, bg=TITLE_BG, fg=DIM, font=self.status_font, anchor="w")
         self.status_lbl.pack(side="left", padx=8, pady=3)
-        hint = (f"{self.cfg['hotkey_check'].upper()} check · "
-                f"{self.cfg.get('hotkey_craft', 'f3').upper()} craft · "
-                f"{self.cfg['hotkey_toggle'].upper()} hide")
+        self.dead_keys = self._dead_hotkeys()
+        hint = " · ".join(f"{self.cfg[k].upper()} {does}" for k, does in (
+            ("hotkey_check", "check"), ("hotkey_craft", "craft"), ("hotkey_toggle", "hide")) if self._works(k))
         self.hint_lbl = tk.Label(ft, text=hint, bg=TITLE_BG, fg=DIM, font=self.status_font)
         self.hint_lbl.pack(side="right", padx=8)
         self._hint, self._hint_width = hint, self.hint_lbl.winfo_reqwidth()
@@ -514,7 +514,7 @@ class App:
         self.compact = True
         self.home = False
         self._show_more(False)
-        self.name_lbl.config(text=f"Hover an item and press {self.cfg['hotkey_check'].upper()}", fg=DIM)
+        self.name_lbl.config(text=self._how_to_check("an item"), fg=DIM)
         self.name_lbl.pack_configure(pady=(6, 6))
         self.set_status("")
         self.root.after_idle(self.reposition)
@@ -618,8 +618,7 @@ class App:
 
     def _show_welcome(self) -> None:
         self.hide_ask()
-        self.set_header("Ready", "Hover an item or gem in game and press "
-                        f"{self.cfg['hotkey_check'].upper()}", GOLD)
+        self.set_header("Ready", self._how_to_check("an item or gem in game"), GOLD)
         self.set_verdict("")
         self.home = True
         self.version_lbl.place(in_=self.name_lbl, relx=1, anchor="ne")
@@ -691,6 +690,26 @@ class App:
             self.recheck_home()
 
     # ------------------------------------------------------------------ hotkeys
+    @staticmethod
+    def _keys_of(hotkey: str) -> list[str]:
+        """"Control+D" -> ["ctrl", "d"]: the names the hooks use (the Linux one calls it ctrl)."""
+        return [k.strip() for k in hotkey.lower().replace("control", "ctrl").split("+")]
+
+    def _dead_hotkeys(self) -> dict[str, str]:
+        """The hotkeys with a key this system doesn't know (a typo in config.json), by setting."""
+        if plat.hotkeys_available():
+            return {}
+        return {k: self.cfg[k] for k in ("hotkey_check", "hotkey_craft", "hotkey_toggle")
+                if self.cfg[k].strip() and not all(map(plat.knows_key, self._keys_of(self.cfg[k])))}
+
+    def _works(self, setting: str) -> bool:
+        return bool(self.cfg[setting].strip()) and setting not in self.dead_keys  # "" switches a hotkey off
+
+    def _how_to_check(self, what: str) -> str:
+        if not self._works("hotkey_check"):
+            return "No working hotkey for checks"
+        return f"Hover {what} and press {self.cfg['hotkey_check'].upper()}"
+
     def _register_hotkeys(self) -> None:
         problem = plat.hotkeys_available()
         if problem:
@@ -701,14 +720,14 @@ class App:
         # modifier the library wrongly thinks is held can't block them. Combos get their own callback.
         single: dict[str, str] = {}
         combos = {}
-        for key, action in ((self.cfg["hotkey_check"], "check"),
-                            (self.cfg.get("hotkey_craft", "f3"), "craft"),
-                            (self.cfg["hotkey_toggle"], "toggle")):
-            key = str(key).strip().lower().replace("control", "ctrl")  # the Linux hook calls it ctrl
-            if "+" in key:
-                combos[key] = (lambda a=action: self.q.put(("hotkey", a)))
+        for setting in ("hotkey_check", "hotkey_craft", "hotkey_toggle"):
+            if not self._works(setting):
+                continue
+            keys, action = self._keys_of(self.cfg[setting]), setting.removeprefix("hotkey_")
+            if len(keys) > 1:
+                combos["+".join(keys)] = (lambda a=action: self.q.put(("hotkey", a)))
             else:
-                single[key] = action
+                single[keys[0]] = action
         watch = {str(self.cfg.get("inventory_key", "i")).lower(), "esc", "space", "enter"}
         held: dict[str, float] = {}
 
@@ -728,10 +747,12 @@ class App:
                 self.q.put(("hotkey", single[name]))
             elif name in watch:
                 self.q.put(("key", name))
-        unknown = plat.start_hotkeys(on_key, combos)
-        if unknown:  # the start screen shows it
-            core.config_note = (f"{core.config_note} VISR doesn't know the keys in this hotkey, so it does nothing: "
-                                f"{', '.join(unknown)}. Check config.json.").strip()
+        plat.start_hotkeys(on_key, combos)
+        if self.dead_keys:  # the start screen shows it
+            named = ", ".join(f'{k} "{v}"' for k, v in self.dead_keys.items())
+            core.config_note = (f"{core.config_note} VISR doesn't know a key in {named}, so it does nothing. "
+                                "Correct it in config.json and restart VISR.").strip()
+            log.warning("hotkeys with an unknown key: %s", named)
         log.info("hotkeys registered (%s)", plat.NAME)
 
     def _on_game_key(self, name: str) -> None:

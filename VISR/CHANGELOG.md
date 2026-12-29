@@ -2,6 +2,9 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
+## Unreleased
+- **Fix:** with a mistyped hotkey in config.json the start screen still told you to press it, and a single key such as `f22x`, or any typo on Linux, did nothing without a word. VISR now names the setting to correct.
+
 ## 1.13.0 (2026-12-29)
 - **Fix: F2 on a sceptre took your shield or focus off**, so every sceptre looked much worse than it is, and What next? gave your sceptre the credit for your shield.
 - **Fix: F2 could tell you to replace a jewel your passive tree depends on**, such as From Nothing or a Timeless Jewel, because Path of Building's numbers leave out what it does to the tree. VISR now names that loss.

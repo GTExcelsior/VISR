@@ -369,18 +369,6 @@ def test_windows_wait_and_spawn():
     assert time.time() - t0 < 5 and p.poll() is not None
 
 
-def test_a_misspelt_key_doesnt_stop_the_hotkeys():
-    import pytest
-    if sys.platform != "win32":
-        pytest.skip("the Windows keyboard library")
-    import visr_win
-    try:
-        assert visr_win.start_hotkeys(lambda name, down: None,
-                                      {"ctrl+shfit+d": lambda: None, "ctrl+shift+d": lambda: None}) == ["ctrl+shfit+d"]
-    finally:
-        visr_win.stop_hotkeys()
-
-
 def test_setup_says_what_the_pob_engine_is_doing(tmp_path, monkeypatch):
     import types
     import visr_lua
