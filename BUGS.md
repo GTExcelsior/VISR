@@ -9,7 +9,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | Area | Last tested | Result |
 |---|---|---|
 | F2 on every kind of item | 2026-12-28 | 197 made-up items (2 bases of every kind in the game data, Rare, Magic and Normal) and 42 hand-written ones (currency, omens, runes, gems, uncut gems, waystones, tablets, relics, unidentified, corrupted, sanctified, mirrored, unmet requirements, CRLF, plain Ctrl+C copy) through the app's own F2/F3 path with the real engine and price list: no error, pages and prompts right. Fixed (159): totem, warcry and mark skills were listed without that tag |
-| F3 crafting over several steps | 2026-12-26 | Fixed (123): corrupted essences on Magic items, routes naming orbs/omens never used, life suggested with CI. Session, spent, budget steps fine |
+| F3 crafting over several steps | 2026-12-28 | 25,000 random steps on every base: spent currency and session read right. Fixed (162): "raise the budget" for goals no budget reaches (no odds, or a weak mod in the way), minutes of calculating them with a huge budget, Essence of Battle on weapons. Earlier (123): corrupted essences on Magic items, unused orbs in routes, life with CI |
 | Gems | 2026-12-26 | Fixed (128): uncut support advice listed one support per family for all skills (Masteries, Inhibitors, Multishot hidden). Every gem name and uncut gem kind reads fine |
 | Check-up and What next? | 2026-12-27 | Real engine on attack, minion, spell, DoT, aura and empty builds, every button: numbers and pages fine |
 | Follow-ups and history | 2026-12-27 | With the gem prices: fixed (145) a prices-off follow-up on a rare promised a price. Earlier (137): follow-ups ran at the low F2 effort |
@@ -21,8 +21,6 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | No network; Claude missing, slow or failing | 2026-12-27 (partly) | Only the real claude CLI with no network: its retry events match what VISR reads. Missing, slow and cut-off Claude not driven |
 
 ## Open bugs
-- Without a tray icon (GNOME) the update page still says "you can go back from the tray menu", and no other place in
-  the window offers Go back (copying from VISR-previous/ by hand works).
 - Running the tests from a checkout writes their made-up answers into the checkout's history.json, over a developer's own
   (players unaffected).
 - A damaged newest .xml in the builds folder hides the good ones: VISR says it needs your character (visr.log names
@@ -32,16 +30,13 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - A hand-edited history.json still breaks History (found by the improvement loop, left as unlikely).
 - Setup's focus_force crashed Tk (segfault in TkSetFocusWin, Tk 8.6.14) in 2 of about 10 full test runs with 4 workers
   on one Xvfb; never in serial runs, nor in 360 openings of the real app. Needs a way to reproduce it.
-
-- A negative `window.width` in config.json (hand edit) stops VISR at start: TclError "tab stop". 10 and up are fine.
-- Prices on but never downloaded: F3 shows no crafting panel and says nothing about why.
-- A typo in `copy_keys` ("ctrl+alt+cc") makes F2 do nothing with no message, after clearing the clipboard (read from
-  the code, not driven). On Linux a hotkey written "control+..." never fires ("ctrl+..." does).
-
 - A single-key hotkey with a typo ("f22x", "f 2") does nothing without a word, on both systems; on Linux an unknown
   key in a combination is silent too (the start screen note is Windows only).
 
 ## Not bugs
+- "VISR price feed" runs that stand at "waiting": a 50 minute timer, not a stuck job.
+- A flavour line named as a line PoB can't calculate: only on made-up unique texts without any mod.
+- "No route fits this budget" on a full Rare: true, Chaos Orbs get there with more money.
 - marco (MATE) in a bare Xvfb session: the end-to-end steps fail before VISR's box is used (the game never becomes the
   active window). The test setup, not VISR.
 - "99 gems new or changed" in the 2026-12-27 game data: one publish, stable over later builds.
@@ -56,6 +51,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - tests/e2e/pob_checkup_build.xml has 97 Dex under a bow that needs 163: real answers on it say CAN'T USE for bows.
 
 ## Testing hints
+- F3 in the real app: config needs `live_prices` true, prices.json copied to prices_cache.json; `_after_copy("craft")`, then read `app.plan_box`.
+- Random crafting: play steps on mods from `items.mod_pool`, then compare `cp.used_between` with what was really used. Magic items need their affixes in the name.
 - F2 on many items: a script that copies the bundle to a work folder, starts visr.App under Xvfb with `claude_path` = tests/e2e/fake_claude.py,
   replaces `visr.clipboard_text` and calls `app._after_copy("check")`, then reads the prompt from FAKE_CLAUDE_LOG. Items for every base:
   build them from pob_data.json (items.mod_pool, can_roll, tier_ladder). About 1 s an item with the real engine.
@@ -64,6 +61,8 @@ Take the one tested longest ago. Changes merged since the last round come first.
   `_NET_ACTIVE_WINDOW` doesn't for VISR's window. openbox, xfwm4, mutter and metacity all install with apt.
 
 ## Ideas for the improvement loop
+- F2 on a flask or charm lists "Consumes 40 of 40 Charges on use" and "Currently has 40 Charges" as lines PoB can't calculate (161): noise.
+- F3 has no routes from a Magic item with a weak mod in the way (Regal, then Chaos Orbs), nor for a suggested goal there: suggest one the item can reach.
 - A plain Ctrl+C copy (`copy_keys` "ctrl+c", which the "No item copied" page suggests) gets no affix slots and no mod tiers, and nothing tells Claude or the player why.
 - F2 on a corrupted unique still sends the crafting price list.
 - History shows "?" after almost every follow-up (no new verdict): show the question instead.
@@ -71,6 +70,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-28 night: build (ba20a81) and 1.12.1 pass end to end. F3 over several steps: route messages, weapon suggestions and an accuracy essence fixed (162). 161 (lines PoB can't calculate) tried on 285 uniques: fine.
 - 2026-12-28 evening: build (a33c225) passes end to end; 1.12.1 unchanged since the last round. F2 on every kind of item: one small bug in 157's skill tags fixed (159).
 - 2026-12-28: build (12387cb) and 1.12.1 pass end to end. Screens and hotkeys: the Linux follow-up box was unusable, fixed (155) with a chat-state bug.
 - 2026-12-27: build (1a829fb) and 1.12.1 pass end to end. Updates and game data: one small bug fixed (151), main build
