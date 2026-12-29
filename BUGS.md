@@ -16,7 +16,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 | Setup, settings, damaged or old settings files | 2026-12-29 (Check, Create build profile) | Both driven with a stand-in Claude (signed out, limit, refused, fenced answer): fine, the old profile is kept. Earlier: Damaged config.json, UTF-16 notes, garbage state files, odd values: fine but for the two open bugs below. Fixed (138): a path pasted with quotes read "Not found". |
 | Prices on, off, old, unreachable | 2026-12-27 | Fixed (145): a gem worn with bonus levels/quality was priced as a higher uncut gem. Prices of uniques, stacks, currency match 1.11.0 exactly.  Fixed (143): start screen kept the old price line after a download; F2 on currency said no price found with no list at all. Live list's unique and uncut gem keys fine |
 | Updates and new game data | 2026-12-27 | 1.11.0 updated itself to 1.12.1 (program and source) and got new game data, all against real GitHub. Fixed (151): a failed update download wrote over the page you'd gone to. Go back and daily check not driven |
-| Path of Building saves: classes, broken, none | 2026-12-27 | Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped. Other classes' real saves not tried |
+| Path of Building saves: classes, broken, none | 2026-12-29 | Fixed (180): trying a sceptre took the shield or focus off (PoB's weapon list has no sceptres); jewels that change the tree (Timeless, From Nothing, Split Personality) showed only gains when replaced; empty socket groups counted as a skill. 47 made-up saves, every class and most ascendancies: items, tree and skills read as PoB shows them, every page works, F2 at most 0.5 s. Earlier: Fixed (132): a save PoB cannot open showed the last build's numbers; Gear said "no save" for a save with nothing equipped |
 | Screen sizes, moving, hiding, hotkeys, tray | 2026-12-28 | Fixed (155): on Linux the follow-up box never got the keyboard (typing went to the game); Enter or Esc from VISR's boxes was read as the game's. 1024x768 to 4K at 200% fine. Tray not driven (no tray here) |
 | No network; Claude missing, slow or failing | 2026-12-29 | Fixed (174): error reasons lost 5 of 60 times (read too early), failure title left over a retried follow-up. A stand-in Claude that was missing, not a program, silent, slow, cut off, hanging, over the limit or printing garbage: right message each time, nothing left running. Earlier: Only the real claude CLI with no network: its retry events match what VISR reads. |
 
@@ -39,6 +39,9 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - F3, a step whose answer failed, then a plan choice (budget, say) and back: the reason and "Try again" are gone and the page is
   empty but for its links. F3 on the item again works.
 
+- F2 on a one-handed weapon while you wear a bow keeps the quiver's bonuses in the numbers (PoB's own tooltip too). Rare: it means changing weapon type.
+- F3 "If it lands" on a jewel doesn't say that the jewel it would replace holds up part of the tree (180 fixed F2 and What next?).
+
 ## Not bugs
 - 1.12.1 fails "a typed follow-up reaches Claude" with main's linux_e2e.py: that's 155, not released yet. Use the tag's own e2e script for a release.
 - "VISR price feed" runs that stand at "waiting": a 50 minute timer, not a stuck job.
@@ -57,7 +60,14 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - A unique on a base the price list has no key for gets no price (meant: each base has its own). Check the base name in the list before calling it a bug.
 - tests/e2e/pob_checkup_build.xml has 97 Dex under a bow that needs 163: real answers on it say CAN'T USE for bows.
 
+- Saved rolls differ from PoB by a hundredth on "charges per Second" and similar, or show a whole number as 9.45 (Bloodwell seconds): only made-up rolls between the game's steps.
+- PoB shows "(20-30)%" for lines it can't calculate; VISR's rolled value is right.
+
 ## Testing hints
+- Saves of every class in a minute: a Lua script through `engine.lua.execute` (main:SetMode("BUILD", false, "x"), spec:SelectClass / SelectAscendClass / AllocNode, random uniques from data.uniques and rares with
+  item.prefixes + item:Craft(), then build:SaveDB("x") for the XML). Dump PoB's own lines and nodes next to it and compare with load_pob_build / parse_pob_item / node_stats. Give skill groups real gems only (tier above 0).
+- Compare every worn item with itself: anything but "no change" is a bug. That found the sceptres in 1,400 checks (45 s on 3 cores).
+- A jewel line PoB accepts can still be missed by a swap (it changes the tree, not the stats): try the save with and without it before trusting the numbers.
 - Ask PoB which supports fit a skill: `calcLib.canGrantedEffectSupportActiveSkill(effect, activeSkill)` over `mainEnv.player.activeSkillList` (test in test_pob_engine.py).
 - F3 in the real app: config needs `live_prices` true, prices.json copied to prices_cache.json; `_after_copy("craft")`, then read `app.plan_box`.
 - Random crafting: play steps on mods from `items.mod_pool`, then compare `cp.used_between` with what was really used. Magic items need their affixes in the name.
@@ -86,6 +96,7 @@ Take the one tested longest ago. Changes merged since the last round come first.
 - Craft prompts say twice that the prices are old (price section and crafting prices section).
 
 ## Rounds (newest first, keep the last 20)
+- 2026-12-29 evening: build (d9f170c) and 1.12.1 pass end to end. Saves of every class, and the new condition and distance lines (175-179: fine): sceptres, tree-changing jewels, empty socket groups and nameless Thorns fixed (180). A release is worth it: 1.12.1 has the sceptre bug.
 - 2026-12-29 midday: build (e04f9c7) and 1.12.1 pass end to end. Claude failing, follow-ups and Setup: four bugs fixed (174), main build published and passes. New code 169-173 (jewels, minions, meta gems, Rage) on 210 uniques and 4 builds: same numbers every time, fine.
 - 2026-12-29: build (68f0b0d) and 1.12.1 pass end to end. Gems and the new jewel, flask and base code (163-167): skills inside meta gems were left out, fixed (168).
 - 2026-12-28 night: build (ba20a81) and 1.12.1 pass end to end. F3 over several steps: route messages, weapon suggestions and an accuracy essence fixed (162). 161 (lines PoB can't calculate) tried on 285 uniques: fine.
