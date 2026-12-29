@@ -156,6 +156,23 @@ def test_an_empty_jewel_socket_is_named():
     assert cu.examine(Engine(), dict(pob, jewels=[("Jewel 1", ""), ("Jewel 2", "")]), data=data).damage == []
 
 
+def test_an_empty_socket_gets_the_two_mods_that_help_most():
+    """Real jewel mods only: with the empty socket named but nothing measured, Claude suggested a Life jewel, which doesn't exist."""
+    helps = {"15% increased Critical Damage Bonus": 1.2, "10% increased Projectile Damage": 1.1, "10% increased Damage with Bows": 1.05}
+    tried = []
+
+    def run(texts):
+        tried.append(texts)
+        return [vit(1000.0 * math.prod(helps.get(line, 1.0) for line in t.splitlines())) for t in texts]
+
+    out = {f.do: f for f in cu._jewel_fixes(run, cu.Check(raw()), gems.load_pob_data())}
+    best = out["an Emerald with 10% increased Projectile Damage and 15% increased Critical Damage Bonus"]
+    assert best.where == "Empty jewel socket" and best.aim == "damage" and best.gains == [("damage", pytest.approx(0.32))]
+    assert "a Sapphire with 15% increased Critical Damage Bonus" in out       # nothing else that helps rolls there
+    assert len(tried[0]) > 100 and not any("in Radius" in t or "to maximum Life" in t for t in tried[0])
+    assert cu._jewel_fixes(lambda texts: [vit()] * len(texts), cu.Check(raw()), gems.load_pob_data()) == []
+
+
 def test_a_main_skill_left_out_is_named_though_another_is_shown():
     got = [dict(raw(), off="This skill requires a Shield", skill="Shield Wall", dps=0, skills=[{"group": 2, "name": "Lightning Rod", "dps": 9.0}]),
            dict(raw(), skill="Lightning Rod", skills=[])]
@@ -183,6 +200,16 @@ def test_another_skill_and_another_penalty(engine, character):
     early = cu.examine(engine, pob, {"expected_penalty": 0, "area_level": 20}).raw
     assert early["stats"]["LightningResistTotal"] == c.raw["stats"]["LightningResistTotal"] + 60
     assert early["enemy"]["normal"] < c.enemy["normal"] / 3
+
+
+def test_an_empty_jewel_socket_on_a_real_character(engine, tmp_path):
+    save = tmp_path / "socket.xml"  # the same character with the way to a jewel socket allocated
+    save.write_text(CHARACTER.read_text(encoding="utf-8").replace('nodes="1221,', 'nodes="60735,61104,28268,29941,18882,24045,1221,', 1), encoding="utf-8")
+    pob, data = core.load_pob_build(save), gems.load_pob_data()
+    c = cu.examine(engine, pob, AREA, data=data)
+    assert "1 jewel socket is empty on your passive tree" in c.damage
+    fix = next(f for f in cu.find_fixes(engine, pob, data, c, AREA) if f.where == "Empty jewel socket")
+    assert fix.gains[0][1] > 0.05 and " with " in cu.fix_text(fix)
 
 
 def test_other_checks_never_see_the_check_ups_settings(engine, character):
