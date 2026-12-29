@@ -255,6 +255,31 @@ def test_supports_of_a_skill_in_a_meta_gem(engine, tmp_path):
     assert all(gems.support_fits(data["gems"][n], {*comet["types"], "Triggered"}) for n in tried)
 
 
+def test_item_checks_measure_the_skill_that_does_the_damage(engine, tmp_path):
+    """With the Comet in a meta gem, F2 said nothing about damage: PoB shows the meta gem after an import."""
+    pob = _with_meta_gem(tmp_path, 1, only=True)
+    amulet = "Item Class: Amulets\nRarity: Rare\nWoe Choker\nAmber Amulet\n--------\nItem Level: 80\n--------\n+3 to Level of all Spell Skills\n"
+    res = engine.compare(pob, amulet, timeout=30)
+    assert next(c for c in res["results"][0]["changes"] if c["stat"] == "TotalDPS")["pct"] > 20
+    lines = "\n".join(pe.compare_section(res))
+    assert "Damage figures (except Full DPS) are for Comet" in lines
+    assert lines.count("Unreserved Spirit") == 1      # the percentage came under the same name, without a % sign
+    worn = engine.gear_report(pob, [{"slot_id": "Amulet", "slot": "Amulet", "item": amulet}])["slots"]    # What next?
+    assert any(c["stat"] == "TotalDPS" for c in next(s for s in worn if s["slot_id"] == "Amulet")["adds"])
+
+
+def test_a_skill_that_misses_its_weapon_stays_the_measured_one(engine, tmp_path):
+    save = tmp_path / "nobow.xml"
+    xml = re.sub(r'itemId="\d+"( itemPbURL="" name="Weapon [12]")', r'itemId="0"\1', CHARACTER.read_text(encoding="utf-8"))
+    comet = ('<Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemComet" level="15" '
+             'nameSpec="Comet" quality="0" skillId="CometPlayer"/></Skill>')      # does damage without a bow
+    save.write_text(xml.replace("</SkillSet>", comet + "</SkillSet>", 1), encoding="utf-8")
+    bow = "Item Class: Bows\nRarity: Rare\nWoe Song\nCrude Bow\n--------\nItem Level: 80\n--------\nAdds 40 to 60 Physical Damage\n"
+    res = engine.compare(core.load_pob_build(save), bow, timeout=30)
+    dps = next(c for c in res["results"][0]["changes"] if c["stat"] == "TotalDPS")
+    assert dps["before"] == 0 < dps["after"]
+
+
 def test_other_checks_never_see_the_check_ups_settings(engine, character):
     """An F2 check in between gets the build as saved, and the check-up carries on afterwards."""
     pob, c = character

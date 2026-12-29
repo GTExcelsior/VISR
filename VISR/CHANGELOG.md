@@ -3,6 +3,8 @@
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
 ## Unreleased
+- **Fix: item checks said nothing about damage when your skill sits in a meta gem.** After an import, Path of Building shows Cast on Critical itself, which deals none, so F2 on an amulet with +3 to Spell Skills left out that your Comet hits 53% harder. F2, F3 and What next? now measure the skill that does the most damage in that case, as the Check-up does. F2 and F3 also tell Claude which skill the damage figures are for.
+- **Fix:** F2 and F3 gave Claude your free Spirit, life and mana twice under one name, once as a percentage without a % sign.
 - **Fix: on minion builds, item checks left out what your minions gain.** Path of Building works out your minions' damage and life, but VISR passed on only your own. A sceptre that gives 46% more minion damage for a little Spirit was called a DOWNGRADE in 4 of 6 test answers; now in 0 of 6, and the answers name the damage. F3 also suggests goals for a minion sceptre, where it had none, and What next? sees what each item does for your minions.
 - **I equipped this now works for jewels.** The link was missing under a jewel's answer, so VISR kept comparing new jewels with the one you had taken out until your next import. There's now one per jewel socket, with the jewel in it, and Path of Building's numbers follow. **Gear** lists your jewels and empty sockets too.
 - **Fix:** **Create build profile** told Claude that a skill inside a meta gem, such as a Comet in Cast on Critical, was a support.
