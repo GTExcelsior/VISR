@@ -345,6 +345,8 @@ def compare_section(result: dict | None, error: str | None = None) -> list[str]:
         lines.append("- Lines of this item PoB can't calculate, so NOT in the numbers below: " + "; ".join(result["uncounted"]) + ".")
     if result.get("use"):
         lines += _use_lines(result["use"])
+    if result.get("skill") and result.get("results") and not result.get("use"):
+        lines.append(f"- Damage figures (except Full DPS) are for {result['skill']}, not your other skills.")
     for r in result.get("results") or []:
         where = r.get("slot") or "?"
         what = (f"replacing {r['replacing']}" if r.get("replacing") else

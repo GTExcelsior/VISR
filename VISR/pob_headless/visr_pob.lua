@@ -6,7 +6,8 @@ local function actor_changes(out, list, actor, base, new, whose)
 	local flags = actor.mainSkill and actor.mainSkill.activeEffect and actor.mainSkill.activeEffect.statSet
 		and actor.mainSkill.activeEffect.statSet.skillFlags or {}
 	for _, sd in ipairs(list) do
-		if sd.stat and (not sd.flag or flags[sd.flag]) and not sd.childStat and sd.stat ~= "SkillDPS" then
+		if sd.stat and (not sd.flag or flags[sd.flag]) and not sd.childStat and sd.stat ~= "SkillDPS"
+			and not sd.stat:find("UnreservedPercent$") then -- the amount is listed too, under the same name
 			local v1, v2 = new[sd.stat] or 0, base[sd.stat] or 0
 			local diff = v1 - v2
 			if sd.stat == "FullDPS" and not new[sd.stat] then diff = 0 end
@@ -160,6 +161,59 @@ local function equip_slots(item)
 	return out
 end
 
+-- PoB shows one skill of a socket group: after an import the first, which for Cast on Critical or Spell Totem is the
+-- meta gem and deals nothing itself. Then show the skill socketed in it that does the most damage. True if it changed.
+local function show_socketed_skill(calcFunc, group)
+	local list = group.displaySkillList or {}
+	local shown = group.mainActiveSkill or 1
+	local first = list[1] and list[1].skillTypes
+	if shown ~= 1 or not list[2] or not (first and first[SkillType.Meta]) then return false end
+	local ok, o = pcall(calcFunc, {}, false, nil, true)
+	if not ok or damage_of(o) > 0 then return false end
+	local best, most = shown, 0
+	for i = 2, #list do
+		group.mainActiveSkill = i
+		ok, o = pcall(calcFunc, {}, false, nil, true)
+		if ok and damage_of(o) > most then best, most = i, damage_of(o) end
+	end
+	group.mainActiveSkill = best
+	return best ~= shown
+end
+
+-- Item numbers need a skill that does damage. When the one PoB shows does none (a meta gem after an import, an
+-- aura), show the skill that does the most, as the check-up does. Once per loaded build and gear.
+local SHOWN
+local function show_damage_skill()
+	if SHOWN then return end
+	SHOWN = true
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	-- a skill that only misses its weapon stays: the item may be the bow it needs
+	if damage_of(build.calcsTab.mainOutput) > 0 or skill and skill.disableReason then return end
+	local calcFunc, picked = build.calcsTab:GetMiscCalculator(), build.mainSocketGroup
+	local best, bestSkill, most = nil, nil, 0
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled and group.slotEnabled ~= false and group.source ~= "Default Attack" then
+			build.mainSocketGroup = i
+			local shown = group.mainActiveSkill
+			show_socketed_skill(calcFunc, group)
+			local ok, o = pcall(calcFunc, {}, false, nil, true)
+			if ok and damage_of(o) > most then best, bestSkill, most = i, group.mainActiveSkill, damage_of(o) end
+			group.mainActiveSkill = shown
+		end
+	end
+	build.mainSocketGroup = best or picked
+	if best then
+		build.skillsTab.socketGroupList[best].mainActiveSkill = bestSkill
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
+end
+
+local function skill_name()
+	local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+	return skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name or nil
+end
+
 local KEY_STATS = { "Life", "EnergyShield", "Mana", "Spirit", "FireResist", "ColdResist", "LightningResist",
 	"ChaosResist", "Evasion", "Armour", "TotalEHP", "FullDPS", "CombinedDPS", "Str", "Dex", "Int" }
 
@@ -183,6 +237,7 @@ function visr_equip(swapsJson)
 	itemsTab:PopulateSlots()
 	build.buildFlag = true
 	runCallback("OnFrame")
+	SHOWN = nil
 	local out, stats = build.calcsTab.mainOutput or {}, {}
 	for _, k in ipairs(KEY_STATS) do
 		if type(out[k]) == "number" then stats[k] = out[k] end
@@ -193,7 +248,7 @@ end
 -- PoB gives up on a save it can't open (a newer passive tree or format, a damaged file) but keeps the last
 -- build's numbers, and its message box can stop the next save from loading: clear it, and say it failed.
 function visr_load(xmlText)
-	VISR_SETUP = nil
+	VISR_SETUP, SHOWN = nil, nil
 	local main = __mainObject__.main
 	while main.popups[1] do main:ClosePopup() end
 	__mainObject__.promptMsg = nil
@@ -203,9 +258,7 @@ function visr_load(xmlText)
 		return { ok = false }
 	end
 	local out = build.calcsTab.mainOutput or {}
-	local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-	return { ok = build.calcsTab.mainOutput ~= nil, level = build.characterLevel,
-		mainSkill = skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name or nil,
+	return { ok = build.calcsTab.mainOutput ~= nil, level = build.characterLevel, mainSkill = skill_name(),
 		life = out.Life, es = out.EnergyShield, dps = out.FullDPS or out.CombinedDPS or out.TotalDPS }
 end
 
@@ -214,10 +267,11 @@ function visr_compare(itemText)
 	if not item or not item.base then
 		return { error = "Path of Building couldn't read this item" }
 	end
+	show_damage_skill()
 	local itemsTab = build.itemsTab
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
 	local finished = with_full_quality(item, itemText)
-	local res = { name = item.name, results = {}, equip_slots = equip_slots(item), vitals = vitals(calcBase),
+	local res = { name = item.name, results = {}, skill = damage_of(calcBase) > 0 and skill_name() or nil, equip_slots = equip_slots(item), vitals = vitals(calcBase),
 		uncounted = uncounted(item), use = (item.base.flask or item.base.charm) and use_compared(item) or nil }
 	if item.base.flask then
 		local output = calcFunc({ toggleFlask = item })
@@ -305,6 +359,7 @@ end
 -- What each equipped item adds to the build: the build with that item vs the same slot holding a
 -- plain (no-mod) copy of its base. Small numbers mean a weak slot, i.e. the next upgrade target.
 function visr_gear_report()
+	show_damage_skill()
 	local itemsTab = build.itemsTab
 	itemsTab:UpdateSockets()
 	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
@@ -358,25 +413,6 @@ local CHECK_STATS = { "Life", "LifeUnreserved", "EnergyShield", "Ward", "Mana", 
 	"Cooldown", "AverageHit", "AverageDamage", "TotalDPS", "TotalDotDPS", "CombinedDPS", "StunThreshold",
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
--- PoB shows one skill of a socket group: after an import the first, which for Cast on Critical or Spell Totem is the
--- meta gem and deals nothing itself. Then show the skill socketed in it that does the most damage. True if it changed.
-local function show_socketed_skill(calcFunc, group)
-	local list = group.displaySkillList or {}
-	local shown = group.mainActiveSkill or 1
-	local first = list[1] and list[1].skillTypes
-	if shown ~= 1 or not list[2] or not (first and first[SkillType.Meta]) then return false end
-	local ok, o = pcall(calcFunc, {}, false, nil, true)
-	if not ok or damage_of(o) > 0 then return false end
-	local best, most = shown, 0
-	for i = 2, #list do
-		group.mainActiveSkill = i
-		ok, o = pcall(calcFunc, {}, false, nil, true)
-		if ok and damage_of(o) > most then best, most = i, damage_of(o) end
-	end
-	group.mainActiveSkill = best
-	return best ~= shown
-end
-
 -- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
 -- level = enemy level or nil, group = socket group to look at or nil (PoB's main skill) }
 function visr_checkup(argJson)
@@ -398,11 +434,7 @@ function visr_checkup(argJson)
 
 	local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput
 	local calcFunc = build.calcsTab:GetMiscCalculator()
-	local function name_of(e)
-		local s = e and e.player.mainSkill
-		return s and s.activeEffect and s.activeEffect.grantedEffect and s.activeEffect.grantedEffect.name or nil
-	end
-	local res = { vitals = vitals(out), stats = {}, skill = name_of(env), group = build.mainSocketGroup, skills = {}, supports = {},
+	local res = { vitals = vitals(out), stats = {}, skill = skill_name(), group = build.mainSocketGroup, skills = {}, supports = {},
 		off = env.player.mainSkill and env.player.mainSkill.disableReason }
 	for _, k in ipairs(CHECK_STATS) do
 		local v = out[k]
