@@ -450,3 +450,44 @@ def test_a_new_tier_nobody_measured_doesnt_hide_the_mod():
     assert not items.mostly_measured([5, None, None]) and not items.mostly_measured([None]) and not items.mostly_measured([0])
     bow, why = craft.read_item(_item("Bows", "Gemini Bow", "Normal", 82), DATA)
     assert bow and not why and "LifeLeechLocalPermyriad" in bow.odds.changed
+
+
+def test_says_so_when_no_budget_reaches_the_goal():
+    """"Raise the budget" is wrong advice when the goal has no odds, or a mod on the item is in its place."""
+    def told(text, *keys, tier=2, budget=1e5):
+        plan = cp.make_plan(text, DATA, POB, FEED, budget, 0.0, [cp.Aim((k,), tier) for k in keys])
+        return plan, "\n".join(cp.prompt_section(plan)), str(cp.panel_rows(plan))
+    crit, life = ("Suffix", "LocalCriticalStrikeChance"), ("Prefix", "IncreasedLife")
+    plan, said, panel = told(_item("Bows", "Gemini Bow", "Rare", 82, "LocalIncreasedAttackSpeed3"), crit)
+    assert plan.routes == [] and "nobody has measured the odds for" in said and "Critical Hit Chance" in said
+    assert "within the budget" not in said and "nobody has measured" in panel and "raise it" not in panel
+    plan, said, panel = told(_boots("Magic", "IncreasedLife2"), life)
+    assert plan.routes == [] and "a mod it already has is in the way" in said and "raise it" not in panel
+    # Chaos Orbs can swap that mod on a Rare: there it is the budget
+    plan, said, panel = told(_boots("Rare", "IncreasedLife2", SPEED, DEX, FIRE_T), life, budget=0.5)
+    assert not plan.stuck and "within the budget" in said and "raise it" in panel
+    fractured = _boots("Rare", "IncreasedLife2", SPEED, DEX, FIRE_T).replace("{ Prefix", "{ Fractured Prefix", 1)
+    assert "in the way" in told(fractured, life)[0].stuck
+    assert not told(BOOTS, life)[0].stuck
+
+
+def test_no_goal_without_odds_is_suggested():
+    worth = {"Critical Hit Chance": 50, "increased Attack Speed": 30, "Fire Damage": 40}
+
+    def damage(lines):
+        return 100 + sum(v for k, v in worth.items() for t in lines if k in t)
+    item, _ = craft.read_item(_item("Bows", "Gemini Bow", "Rare", 82, "Strength1"), DATA)
+    aims = cp.suggest_aims(item, POB, DATA, damage)
+    assert aims[0].keys == (("Prefix", "LocalFireDamage"),)
+    assert ("Suffix", "LocalIncreasedAttackSpeed") in aims[1].keys  # critical hit chance may count too, not alone
+    item, _ = craft.read_item(_item("Bows", "Gemini Bow", "Normal", 82), DATA)  # an essence still gives it here
+    assert cp.suggest_aims(item, POB, DATA, damage)[0].keys == (("Suffix", "LocalCriticalStrikeChance"),)
+
+
+def test_an_accuracy_essence_counts_on_weapons():
+    """Its mod reads the same on rings, where it's another mod."""
+    bow, _ = craft.read_item(_item("Bows", "Gemini Bow", "Magic", 82, "LocalIncreasedAttackSpeed3"), DATA)
+    assert bow.essences["Essence of Battle"].group == "LocalAccuracyRating"
+    assert ("Prefix", "LocalAccuracyRating") in bow.groups
+    ring, _ = craft.read_item(_item("Rings", "Topaz Ring", "Normal", 82), DATA)
+    assert all(m.group != "LocalAccuracyRating" for m in ring.essences.values())

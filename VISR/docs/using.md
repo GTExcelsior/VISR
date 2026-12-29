@@ -133,7 +133,7 @@ With market prices on (**Use live market prices** in Setup), a panel above the a
 
 After you change a goal or the budget, the routes update at once. Click **Ask Claude about this plan** when you want new advice.
 
-A `*` means the mod changed since its odds were measured. When VISR can't calculate a chance, it says why: nobody has measured jewels, and on high item level swords, maces, talismans, wands and foci too many mods are new. Bones, Forgemarks and alloys aren't in the routes; Claude can still suggest them.
+A `*` means the mod changed since its odds were measured. When VISR can't calculate a chance, it says why: nobody has measured jewels, and on high item level swords, maces, talismans, wands and foci too many mods are new. Some single mods have no odds either, such as critical hit chance on weapons. The panel also says so when no budget reaches a goal, for example because a weaker mod of the same kind is on a Magic item. Bones, Forgemarks and alloys aren't in the routes; Claude can still suggest them.
 
 ### After each step
 
