@@ -650,6 +650,13 @@ def test_the_finished_item_counts_at_full_rage():
     res = {"vitals": now, "results": [{"vitals": dict(now, dps=96.0), "rage": {"with": 11.0, "without": -4.0}}]}
     better, words = cp.try_finished(plan, text, lambda t: res, tc.DATA)
     assert better and "+11% damage (at full Rage)" in words
+    # and what PoB's numbers leave out because it puts the enemy 2 m away
+    res["results"] = [{"vitals": dict(now, dps=96.0), "conditions": [{"ehp": {"with": 9.0, "without": 0.0}},
+                                                                     {"distance": 6, "dps": {"with": 8.0, "without": -4.0}}]}]
+    plan.lands = cp.try_finished(plan, text, lambda t: res, tc.DATA)
+    assert "wearing: \u22124% damage, but +8% damage with enemies 6 m away" in cp.lands_text(plan)
+    del res["results"][0]["conditions"][1]["distance"]
+    assert "but +8% damage while a condition is met" in cp.try_finished(plan, text, lambda t: res, tc.DATA)[1]
 
 
 def test_engine_tries_the_finished_item(engine):

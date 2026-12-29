@@ -301,6 +301,16 @@ def _worth(old: dict, new: dict) -> float:
             + MOVE * up(old.get("speed"), new.get("speed")))
 
 
+def _other_damage(result: dict) -> str:
+    """The damage PoB's numbers leave out: while a line's condition is met, or further away than its 2 m."""
+    found = [c for c in result.get("conditions") or [] if c.get("dps")]
+    if not found:
+        return ""
+    c = max(found, key=lambda c: abs(c["dps"]["with"] - c["dps"]["without"]))
+    return f"{checkup._pct(c['dps']['with'] / 100)} damage " + (
+        f"with enemies {c['distance']:g} m away" if c.get("distance") else "while a condition is met")
+
+
 def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], data: dict | None) -> tuple[bool, str] | None:
     """(better, what changes) with the finished item instead of the one you wear, by Path of Building. For an
     "or" goal it's the mod that helps least; of two rings it replaces the one that's worth less."""
@@ -312,7 +322,7 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
             return None  # half an answer could be the wrong one
         res = compare(text) or {}
         now = res.get("vitals")
-        after = [dict(r["vitals"], dps=now["dps"] * (1 + r["rage"]["with"] / 100), rage=True) if r.get("rage") else r["vitals"]
+        after = [dict(r["vitals"], other=_other_damage(r), **({"dps": now["dps"] * (1 + r["rage"]["with"] / 100), "rage": True} if r.get("rage") else {}))
                  for r in res.get("results") or [] if r.get("vitals")] if now else []
         tried = [(_worth(now, v), v) for v in after]
         if not tried:
@@ -334,6 +344,8 @@ def try_finished(plan: Plan, item_text: str, compare: Callable[[str], dict], dat
     text = ", ".join(f"{checkup._pct(v)} {what}" for what, v in shown)
     if new.get("rage") and "damage" in text:
         text += " (at full Rage)"
+    if new["other"]:
+        text += (", but " if text else "") + new["other"]
     return better, text + " (with its quality raised to 20%)" * (bool(text) and raises_quality(item_text, data))
 
 
