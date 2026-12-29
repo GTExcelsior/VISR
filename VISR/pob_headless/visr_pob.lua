@@ -40,10 +40,18 @@ end
 -- How much damage the build does and how hard it is to kill, in a few numbers.
 local HIT_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 
-local function damage_of(o)
-	local minion = o.Minion and o.Minion.CombinedDPS
-	return (type(o.CombinedDPS) == "number" and o.CombinedDPS or 0) + (type(minion) == "number" and minion or 0)
+-- PoB rates some skills by one use instead (Viper Strike, traps, Flameblast): their CombinedDPS is one average hit
+-- without its poison and ignite, and 0 for a damage over time skill. Then this is what the same skill does a second, as
+-- for every other skill. A triggered one that PoB knows no rate for keeps its average hit.
+local function per_second(o)
+	local function num(k) return type(o[k]) == "number" and o[k] or 0 end
+	local combined, use, hit = num("CombinedDPS"), num("AverageDamage") + num("ImpaleDPS"), num("TotalDPS")
+	local more = math.max(1, num("CullMultiplier")) * (o.ReservationDpsMultiplier or 1)
+	if math.abs(combined / more - use) > 1e-6 * use or use > 0 and hit == 0 then return combined end
+	return (hit + num("ImpaleDPS") * (o.HitSpeed or num("Speed")) + num("TotalDotDPS")) * more
 end
+
+local function damage_of(o) return per_second(o) + (o.Minion and per_second(o.Minion) or 0) end
 
 local function dot_of(o)
 	local minion = o.Minion and o.Minion.TotalDotDPS
@@ -259,6 +267,7 @@ function visr_equip(swapsJson)
 	for _, k in ipairs(KEY_STATS) do
 		if type(out[k]) == "number" then stats[k] = out[k] end
 	end
+	stats.CombinedDPS = damage_of(out)
 	return { equipped = done, failed = failed, stats = stats }
 end
 
