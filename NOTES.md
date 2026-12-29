@@ -14,9 +14,9 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
-- Last round: 2026-12-29 afternoon UTC (pull requests 175, 176)
+- Last round: 2026-12-29 evening UTC (pull requests 177, 178, 179)
 - Path of Building 2 last tested: cce19dd (0.28.1, 2026-12-24), all fine since pull request 92; unchanged at the last round (`git ls-remote` tells)
-- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-176 (158 and 160 are build notes, already out as game data). A release is worth it now: lines that only work at times counted (175), Rage counted (172), Time-Lost jewels no longer mixed up (173), minion builds judged with their minions' damage (170), skills in a meta gem measured (168, 171), jewels and empty sockets seen (165, 167), Runeforged bases judged with their Ward (166), flasks compared (163, 164), odds on white items (163), uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
+- Latest release: 1.12.1 (2026-12-27, holds everything up to 149). Waiting: 150-179 (158 and 160 are build notes, already out as game data). A release is worth it now: numbers no longer only for an enemy 2 m away (177, 179), lines that only work at times counted (175), Rage counted (172), Time-Lost jewels no longer mixed up (173), minion builds judged with their minions' damage (170), skills in a meta gem measured (168, 171), jewels and empty sockets seen (165, 167), Runeforged bases judged with their Ward (166), flasks compared (163, 164), odds on white items (163), uniques judged with what PoB can't calculate (161), F2/F3 finally send the skills (157, 159), faster engine (153), two Linux fixes players will notice (155, 156).
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
@@ -27,8 +27,8 @@ Take the one that was looked at longest ago, unless a bug or an open item is mor
 | Speed: start-up, F2/F3 answers, memory, download size (measure!) | 2026-12-28 | Memory by table: nothing big unused is left (items, skills, mod data ~30 of 125 MB Lua; TradeSiteStats 1.8 MB, not worth it); a full GC gives nothing back after heavy use. Engine start 3.8 to 2.1 s, 55 MB less (153): PoB was building item lists VISR never shows. Still ~190 MB at start (125 MB Lua after a full GC), ~360-450 after heavy use. Measured per loaded file on 12-28 night: Data.lua 49 MB, tree 6, ModCache 6, ItemsTab 5; the only unused pieces are trade-site data (CompareBuySimilar/QueryMods ~4 MB, TradeSiteStats 1) and ItemsTab's rune list (0.4 s of the 2 s start, parsed at file load): both need PoB's files patched by name, not worth it. The Lua rewriter costs 0.16 s. Don't look again before PoB changes. Windows not measured. Nearly all of an answer's wait is Claude thinking. F2 items: 10 s to 6 s (134). Local parts fine (import 72 ms, exe 13.6 MB). Gem and F3 left as they are, see below |
 | Bugs: use the app like a player | n/a | Since 2026-12-26 the scheduled task "VISR bug hunt" (every 6 hours) does this, at the owner's wish; its notes are BUGS.md on this branch. Skip this area here, and still fix a bug you come across |
 | Simpler code: dead code, duplicates, oversized functions, unused files | 2026-12-29 | vulture + pyflakes after 170: nothing new worth removing |
-| Simpler screens: clutter, unclear words, too many clicks | 2026-12-27 | History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
-| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Jewels in the tree were never read from the save (165), Runeforged bases compared without Ward (166), "Ask Claude which first" made up a Life jewel until the socket was measured (167). Wand, focus and staff graded: right, also that a staff costs the focus (8 of 8). Sceptre on a minion build: the minions' damage was never passed on (170), nor any damage for a skill in a meta gem (171). Talisman on a shapeshifter: maximum Rage counted as nothing (172). Lines with a condition ("during any Flask Effect") counted as nothing without a word (175). Time-Lost jewels: PoB mixed in the last jewel's numbers (173), answers themselves right 12 of 12. Not graded yet: Sinister sockets (Voices). PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
+| Simpler screens: clutter, unclear words, too many clicks | 2026-12-29 | All pages looked at again: clean; F3 "If it lands" was only true at 2 m (178). History showed every follow-up as "?" (147). Earlier: gem, update, new-data, history and not-gear pages fine. Waystones got gear verdicts: now RUN IT / RISKY / SKIP IT (121). Setup on 1366x768 scrolls: left |
+| Claude's answers: rules files against the current game, contradictions, wasted words | 2026-12-29 | Kinds of item nobody had graded: flasks and charms had no numbers for the worn one (163, What next? 164), white items no mods or odds (163). Quiver, shield on a bow build, jewel without a socket: 6 of 6 right each. Jewels in the tree were never read from the save (165), Runeforged bases compared without Ward (166), "Ask Claude which first" made up a Life jewel until the socket was measured (167). Wand, focus and staff graded: right, also that a staff costs the focus (8 of 8). Sceptre on a minion build: the minions' damage was never passed on (170), nor any damage for a skill in a meta gem (171). Talisman on a shapeshifter: maximum Rage counted as nothing (172). Lines with a condition ("during any Flask Effect") counted as nothing without a word (175). Time-Lost jewels: PoB mixed in the last jewel's numbers (173), answers themselves right 12 of 12. PoB puts the enemy 2 m away until the player types a distance: "further than 6m" was worth nothing and "within 2m" always counted (177), and the Check-up told archers to replace Longshot (179). Not graded yet: Sinister sockets (Voices). PoB's numbers leave out a line on 257 of its 499 uniques and nobody said so (161). Real prompts for F3, gems, What next?, corrupted and unique items read against the docs: nothing missing. F2/F3 never sent the skills, though the docs said so (157, with tags). Gem facts lacked free Spirit and costs (140, 141); check-up lacked what skills reserve (142). Lists Claude must choose from were cut (107, 109, 110). No contradiction found |
 | Tests: behaviour without a test, slow or fragile tests | 2026-12-27 | 89% covered (rest mostly OS code), 533 pass in 26 s in parallel, slowest 6 s. test_start_sh... failed once in ~15 parallel runs, not in 10 alone: left. The window-moving test waits for the move now (176) |
 | Documentation: README, docs, pictures against what the app does today | 2026-12-27 | using.md and configuration.md read, check and gem pictures looked at: current. Earlier (12-26): all docs, one stale line (130) |
 | Meta and balance news: GGG's news posts, builds played on 1.0 | 2026-12-28 | Worldcutter Duelist added, Greentusk line for Cyclone (160); Herald of Ice Ritualist with Fellflight (158). Popular and without notes: Spiral Volley poison Assassin (see ideas), Lightning Spear Amazon, Smith of Kitava Cyclone, Invoker |
@@ -62,8 +62,10 @@ Confirm each one first; drop it if it isn't worth its cost.
 - PoB lets a second sceptre go in Weapon 2, and answers doubt that the game does ("unsure"). Find a source, then tell Claude which it is (one search on 12-29 found only a 2024 player report that two can't be worn).
 - The Check-up and What next? name Rage as a setting PoB counts as 0 (172), but the Check-up's fixes and a worn item's
   own contribution are still measured at 0 Rage.
-- Lines "per Power/Frenzy/Endurance Charge" show no change either (PoB's usePowerCharges and the like are off). Only ~6 uniques
-  have one; add_conditions (175) could take them as one more kind of tag. First show an answer going wrong.
+- "Magnitude of Shock you inflict" counts for nothing until PoB's "Is the enemy Shocked?" is ticked: +4% for 25% on our bow build. It has no
+  condition in its text, so 177 doesn't name it. Only worth it if an answer goes wrong.
+- The Check-up's hit chance is for 2 m; further away accuracy falls off (bow test build: 6,417 DPS at 2 m, 5,414 at 6 m).
+- Passives with "within 2m" / "further than 6m" are still measured at 2 m by the Check-up (few, and only notables are tried).
 - 175 measures damage and effective hit pool only, and not lines about minions, nor conditions inside a jewel's radius.
 - PoB bug behind 173: buildModListForNode (CalcSetup.lua) reads `cache` before refreshJewelStatCache. Once PoB fixes it, take VISR's wrapper in visr_load out.
 - What next?'s own facts don't say which skill their damage figures are for (F2 and F3 do since 171).
@@ -102,16 +104,17 @@ Confirm each one first; drop it if it isn't worth its cost.
 ## What works (how to run a round well)
 - Try a kind of build nobody has tried (minions, meta gem, totem), not only a kind of item: compare what PoB's own tooltip shows (Build.lua AddStatComparesToTooltip) with what VISR passes on. That found 170. A minion save: swap the SkillSet in pob_checkup_build.xml for one Skeletal Arsonist and empty both weapons (test in test_pob_engine.py).
 - Compare the same item twice, and in another order, in one engine: numbers that change show leftovers from the last check (173).
+- To find such gaps in bulk: put every rollable line on a ring and compare its damage in PoB with and without one setting (177: distance, shock,
+  charges; 1,783 lines x 10 settings take 95 s, so split them). Then ask Claude about the worst one before fixing it.
 - A line that should matter but changes no number: look for a PoB setting that is 0 or off until typed in (172, 175).
 - When a number is blamed on a line, measure the item without that line too: 175 first blamed a rarity line for what the condition did to the rest
   of the build. Item lines with a {range:} are read again by BuildModList, so take the line out of the item instead of emptying it.
 - A Druid save: className Druid, classId 11, start node 61525; let the engine buy passives (`build.spec:AllocNode(node)`) and copy the
   ids into the save. Raise Str/Int in its PlayerStat lines too, or every answer is CAN'T USE. checkup.examine() alone has no fixes: find_fixes() adds them.
-- Splitting test_app_smoke.py and test_checkup.py in two halves each (every other test) brings the whole suite to about 25 s.
 - A new test for a fix must fail without it: take the fix out once and run it (one of 171's first tests didn't).
 - Naming a gap without a measured way to close it makes Claude invent one (the Life jewel, 167): after adding a fact, read every prompt that gets it, not only the one you fixed.
 - Look for whole parts of the save VISR never reads: that found the jewels (165). Prompts without a window: subclass visr.App without its __init__ (cfg, engine, current, craft) and call _check_prompt / _plan_prompt; 2 s each.
-- Test in 4 groups at once (smoke; checkup; engine + craft; the rest with -n 2), each in its own copy: 26 s. Export VISR_POB_SRC inside the script: without it 39 engine tests skip and still look green.
+- Test in 7 groups at once, each in its own copy: smoke, checkup and engine + craft in halves (a plugin that keeps every other test), and the rest: 28 s. Export VISR_POB_SRC inside the script: without it 39 engine tests skip and still look green.
 - A branch build that is queued for more than 5 minutes without jobs, with nothing else running, is stuck on GitHub's side (25 minutes lost once): start it again. Give the wait a 12 minute limit; a build takes 4 to 6.
 - 16 `claude -p` answers at once are fine on the session's machine: 8 take 30 s.
 - Try one item of every kind through real answers, not only through the code: a case with one right answer, 6 runs, then
@@ -125,7 +128,7 @@ Confirm each one first; drop it if it isn't worth its cost.
 - Setup first: apt-get update, then install libluajit-5.1-2 python3-tk python3-venv xvfb openbox xdotool.
 - Engine start times swing by 40% on the session's machine: pin with taskset, alternate old and new, 12+ runs each.
 - Ready for review is POST .../pulls/N/ccr/ready_for_review. A branch build plus merge and main build takes ~10 min.
-- After a merge the remote branch is gone: `git fetch --prune` before pushing it again.
+- After a merge the remote branch is gone: `git remote prune origin`, wait a few seconds ("cannot lock ref" otherwise), then push it again.
 - Checking PoB2: build the data and compare it with the published data before running tests; renamed types are what breaks things.
 - Cutting text or a list to a length hides facts, and the rules tell Claude to name only what's listed: count what each
   cap removes against the game data (found three rounds' worth: 107, 109, 110). `claude -p` on old and new input,
@@ -136,6 +139,8 @@ Confirm each one first; drop it if it isn't worth its cost.
   profiling what timed out found the pattern-per-name cost (116).
 - Cheap ways to find real things: start the real window with damaged settings files; list what the built program
   carries (PyInstaller's CArchiveReader) and leave out what isn't used.
+- docs/images/hud-checkup.png is that page on pob_checkup_build.xml: replace App._read_area (penalty -60, area level 80) and core.own_deaths
+  ([{"area": ...}]) and grab the window. Check it whenever a line of the page changes, before the branch build starts: a push restarts that.
 - Screens: start visr.App in a script under Xvfb (config with pob_build_file = tests/e2e/pob_checkup_build.xml,
   claude_path = fake_claude.py), call show_gear / open_checkup / start_check, grab with ImageMagick `import`.
 - Other PoE2 item parsers on GitHub list the game's copy variants, with sample files: compare them with what VISR
@@ -183,6 +188,7 @@ Confirm each one first; drop it if it isn't worth its cost.
   two monitors: `Xvfb -screen 0 3840x1440x24` plus `xrandr --setmonitor` twice (package x11-xserver-utils).
 
 ## Rounds (newest first, one or two lines each; keep the last 30)
+- 2026-12-29 evening: upkeep clean. F2 on a quiver good only beyond 6 m: DOWNGRADE 5 of 8 before, 0 of 8 after; one good only within 2 m: UPGRADE 4 of 8 before, 0 of 8 after; control UPGRADE 8 of 8 both times (177). F3 "If it lands" says the same, a failed F3 step keeps its reason, tests leave history.json alone (178). Check-up: Longshot II +0% before, +27% after (179).
 - 2026-12-29 afternoon: upkeep clean. Four items with a line that only works at times: its damage named in 0 of 32 F2 answers before, 32 of 32 after; control without leech DOWNGRADE 8 of 8 both times; What next? 0 of 8 to 7 of 8 (175). A misspelt `model` says so (176).
 - 2026-12-29 midday: upkeep clean. F2 on a talisman with +18 maximum Rage (+11% damage at full Rage): DOWNGRADE 8 of 8 before, 0 of 8 after (172). Two Time-Lost jewels checked in a row: +2.0% shown for one worth +3.4%, now right (173).
 - 2026-12-29 (after 168): upkeep clean. "I equipped this" and Gear know jewels (169). F2 on a sceptre with 46% more minion damage: DOWNGRADE 4 of 6 before, 0 of 6 after, all name the damage; F3 finds goals for it (170). A Comet in Cast on Critical gets damage figures in F2 (171).
@@ -212,4 +218,3 @@ Confirm each one first; drop it if it isn't worth its cost.
 - 2026-12-25: upkeep clean. Tiered unidentified items answer at once; a craft from an Exceptional base is kept (114).
 - 2026-12-25: upkeep clean. Items you can't use yet are recognised again (112); unidentified items answer at once (113).
 - 2026-12-25: upkeep clean. F2 on map fragments, keys, Baryas, Ultimatums, Logbooks shows their price without Claude (111).
-- 2026-12-25: upkeep clean. Gem advice and jewel crafting now send Claude every choice (109, 110).
