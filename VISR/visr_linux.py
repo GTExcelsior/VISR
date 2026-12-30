@@ -486,7 +486,7 @@ def launch_swap(exe: Path, new: Path) -> bool:
     start the new one as soon as this process has exited."""
     backup = core.update_names(exe)[1]
     try:
-        shutil.copy2(exe, backup)
+        core.copy_whole(exe, backup)
         os.replace(new, exe)
         exe.chmod(exe.stat().st_mode | 0o111)
     except OSError as exc:

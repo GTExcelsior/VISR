@@ -189,13 +189,18 @@ end
 -- False for a group without a skill (empty, its gem switched off or unknown): PoB would calculate a bare attack for it.
 local function has_skill(group) return (group.displaySkillList or {})[1] ~= nil end
 
+-- The skills of a meta gem and of the gems socketed in it?
+local function is_meta(list)
+	local first = list[2] and list[1].skillTypes
+	return first and first[SkillType.Meta] or false
+end
+
 -- PoB shows one skill of a socket group: after an import the first, which for Cast on Critical or Spell Totem is the
 -- meta gem and deals nothing itself. Then show the skill socketed in it that does the most damage. True if it changed.
 local function show_socketed_skill(calcFunc, group)
 	local list = group.displaySkillList or {}
 	local shown = group.mainActiveSkill or 1
-	local first = list[1] and list[1].skillTypes
-	if shown ~= 1 or not list[2] or not (first and first[SkillType.Meta]) then return false end
+	if shown ~= 1 or not is_meta(list) then return false end
 	local ok, o = pcall(calcFunc, {}, false, nil, true)
 	if not ok or damage_of(o) > 0 then return false end
 	local best, most = shown, 0
@@ -249,6 +254,24 @@ end
 local KEY_STATS = { "Life", "EnergyShield", "Mana", "Spirit", "FireResist", "ColdResist", "LightningResist",
 	"ChaosResist", "Evasion", "Armour", "TotalEHP", "FullDPS", "CombinedDPS", "Str", "Dex", "Int" }
 
+-- PoB renumbers the skill groups when a swapped item takes its skill along or brings one (every wand does). VISR knows a
+-- group by its place in the save; those that aren't in it come after.
+local PLACES
+local function number_groups()
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		if not group.visrPlace then
+			PLACES = PLACES + 1
+			group.visrPlace = PLACES
+		end
+	end
+end
+
+local function index_of(place)
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.visrPlace == place then return i end
+	end
+end
+
 -- Put items into slots of the loaded build (VISR's "I equipped this", until the next PoB import)
 -- and recalculate. swapsJson: [{"slot": "Ring 1", "item": "<item text>"}, ...]
 function visr_equip(swapsJson)
@@ -269,6 +292,7 @@ function visr_equip(swapsJson)
 	itemsTab:PopulateSlots()
 	build.buildFlag = true
 	runCallback("OnFrame")
+	number_groups()
 	SHOWN = nil
 	local out, stats = build.calcsTab.mainOutput or {}, {}
 	for _, k in ipairs(KEY_STATS) do
@@ -290,6 +314,8 @@ function visr_load(xmlText)
 		build.treeTab = nil -- half loaded, it stops the next save from loading
 		return { ok = false }
 	end
+	PLACES = 0
+	number_groups()
 	-- PoB remembers what a Time-Lost jewel gives the passives in its radius, and after a change of jewel the first
 	-- passive still gets the old one's (buildModListForNode, 0.28.1): the numbers were partly the last jewel's.
 	local calcs = build.calcsTab.calcs
@@ -676,10 +702,13 @@ local function damage_skills(calcFunc)
 		if group.enabled and group.slotEnabled ~= false and has_skill(group) and (group.source ~= "Default Attack" or has_support(group)) then
 			build.mainSocketGroup = i
 			local shown = group.mainActiveSkill
-			local socketed = show_socketed_skill(calcFunc, group) and group.displaySkillList[group.mainActiveSkill].activeEffect.grantedEffect.name
+			show_socketed_skill(calcFunc, group)
+			-- in a meta gem's group, the skill that was measured: VISR's own pick or the player's in PoB
+			local list = group.displaySkillList
+			local socketed = is_meta(list) and list[group.mainActiveSkill] and list[group.mainActiveSkill].activeEffect.grantedEffect.name
 			local ok, o = pcall(calcFunc, {}, false, nil, true)
 			if ok and damage_of(o) > 0 then
-				table.insert(out, { group = i, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack", shown = group.mainActiveSkill,
+				table.insert(out, { group = group.visrPlace, dps = damage_of(o), dot = dot_of(o), basic = group.source == "Default Attack", shown = group.mainActiveSkill,
 					name = socketed or i == picked and skill_name() or group.displayLabel and group.displayLabel:gsub("%^%x", "") or nil })
 			end
 			group.mainActiveSkill = shown
@@ -690,7 +719,7 @@ local function damage_skills(calcFunc)
 end
 
 -- How it stands. arg: { setup = any text that names this check, penalty = resistance penalty or nil,
--- level = enemy level or nil, group = socket group to look at or nil (PoB's main skill) }
+-- level = enemy level or nil, group = place of the socket group to look at or nil (PoB's main skill) }
 function visr_checkup(argJson)
 	local arg = require("dkjson").decode(argJson)
 	local groups = build.skillsTab.socketGroupList
@@ -698,19 +727,20 @@ function visr_checkup(argJson)
 		build.configTab.input.resistancePenalty = arg.penalty
 		build.configTab:BuildModList()
 	end
-	if arg.group and groups[arg.group] then build.mainSocketGroup = arg.group end
+	local asked = arg.group and index_of(arg.group)
+	if asked then build.mainSocketGroup = asked end
 	build.buildFlag = true
 	runCallback("OnFrame")
 	VISR_SETUP = arg.setup
 	-- only for a group that was asked for: otherwise VISR picks the skill with the most damage when this one has none
-	if arg.group and groups[arg.group] and show_socketed_skill(build.calcsTab:GetMiscCalculator(), groups[arg.group]) then
+	if asked and show_socketed_skill(build.calcsTab:GetMiscCalculator(), groups[asked]) then
 		build.buildFlag = true
 		runCallback("OnFrame")
 	end
 
 	local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput
 	local calcFunc = build.calcsTab:GetMiscCalculator()
-	local res = { vitals = vitals(out), stats = {}, skill = skill_name(), group = build.mainSocketGroup, skills = {}, supports = {},
+	local res = { vitals = vitals(out), stats = {}, skill = skill_name(), group = (groups[build.mainSocketGroup] or {}).visrPlace or 0, skills = {}, supports = {},
 		off = env.player.mainSkill and env.player.mainSkill.disableReason }
 	for _, k in ipairs(CHECK_STATS) do
 		local v = out[k]
@@ -803,9 +833,10 @@ end
 function visr_support_gains(argJson)
 	local arg = require("dkjson").decode(argJson)
 	local calcFunc, out = build.calcsTab:GetMiscCalculator(), {}
-	local group, picked = build.skillsTab.socketGroupList[arg.group], build.mainSocketGroup
+	local at, picked = index_of(arg.group), build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[at]
 	local shown, now = group.mainActiveSkill, 0
-	build.mainSocketGroup, group.mainActiveSkill = arg.group, arg.shown
+	build.mainSocketGroup, group.mainActiveSkill = at, arg.shown
 	local ok, err = pcall(at_range, function()
 		now = damage_of(calcFunc({}, false, nil, true))
 		for i, t in ipairs(arg.tries) do out[i] = with_support(calcFunc, group, t.at or #group.gemList + 1, t.name) end

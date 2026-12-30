@@ -142,6 +142,20 @@ def test_tray_menu_gives_the_keyboard_back(app, monkeypatch):
     assert given == [7, 7]
 
 
+def test_an_update_that_cant_be_installed_says_so(app, monkeypatch, tmp_path):
+    """The page went on saying "Downloading and checking the update..."."""
+    monkeypatch.setattr(visr.plat, "launch_swap", lambda exe, new: False, raising=False)
+    monkeypatch.setattr(core, "apply_source_update", lambda folder, new: False)
+    for frozen in (True, False):
+        monkeypatch.setattr(core, "is_frozen", lambda: frozen)
+        monkeypatch.setattr(app, "update_ready", tmp_path / "VISR-new")
+        app.set_body("Downloading and checking the update...")
+        app.install_update()
+        assert "keeps running this version" in body(app) and "Try again" in body(app)
+        assert app.status_lbl.cget("text").startswith("Update failed") and not app._restarting
+    app._show_welcome()
+
+
 def test_an_update_says_visr_comes_back(app, monkeypatch, tmp_path):
     """The exe needs about ten seconds to swap and start: without a word that looks like a crash."""
     steps = []

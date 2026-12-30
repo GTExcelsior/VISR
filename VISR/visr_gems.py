@@ -335,7 +335,8 @@ def measure(engine, pob: dict, data: dict, gem: dict) -> dict[str, dict[str, flo
     by Path of Building: {skill: {support: 0.1 for 10% more}}."""
     out: dict[str, dict[str, float]] = {}
     stop_at = time.time() + MEASURE_S
-    skills = sorted((s for s in engine.damage_skills(pob, pob.get("swaps")) if not s.get("basic")), key=lambda s: -s["dps"])
+    skills = sorted((s for s in engine.damage_skills(pob, pob.get("swaps")) if not s.get("basic") and s["group"] <= len(pob.get("skills") or [])),
+                    key=lambda s: -s["dps"])
     for s in [s for s in skills if s["dps"] >= SIDE_SKILL * skills[0]["dps"]][:MEASURED_SKILLS]:
         if time.time() > stop_at:
             break

@@ -2465,16 +2465,25 @@ class App:
         if core.is_frozen():
             if plat.launch_swap(Path(sys.executable), self.update_ready):
                 self._quit_to_restart()
+            else:
+                self._install_failed()
             return
         # From source (both OSes): unpack the new files, start the new VISR (it waits for this
         # one to exit) and quit.
         if not core.apply_source_update(core.APP_DIR, self.update_ready):
             log.warning("source update failed: %s", self.update_ready)
-            self.set_status("Update failed; VISR keeps running the current version")
+            self._install_failed()
             return
         log.info("source update unpacked; restarting")
         if plat.spawn_detached(core.launch_command() + ["--updated", "--after-pid", str(os.getpid())]):
             self._quit_to_restart()
+
+    def _install_failed(self) -> None:
+        if not self.working:
+            self.open_page("Update not installed", f"You're still on VISR {core.build_label()}")
+            self.set_body("- VISR couldn't replace its files, so it keeps running this version.\n"
+                          "> Is the disk full, or VISR's folder write-protected?", [("Try again", self.install_update)])
+        self.set_status("Update failed; VISR keeps running the current version")
 
     def open_setup(self) -> None:
         """The setup window: Claude CLI, PoB2 folder, game log and the build profile."""
