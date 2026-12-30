@@ -2,17 +2,17 @@
 
 Releases have a version number; builds between releases are named by commit. The start screen and the tray tooltip show which one you're running.
 
-## Unreleased
-- **Gem advice measures supports.** F2 on a support gem or an uncut one now has Path of Building calculate what each support does to the damage of your main skills, in about a second. Before, Claude judged by the gems' texts: on our bow test build it picked supports worth about 19% more damage, now the best one, with 53% more, and it sees which supports would lower your damage.
-- **Fix: poison and ignite counted for nothing on Viper Strike, traps, Flameblast and other skills** that Path of Building rates by one use instead of by the second. The Check-up said their poison supports add no damage and told you to replace them; F2, F3 and What next? missed what an item does for them. They now count like every other skill.
-- **Fix: VISR didn't recognise Spectre and Companion gems**, because a save names them after the monster. Gem advice offered them only a few general supports and no way to level them, and the Check-up never found a better support. Both now treat them like every other minion skill: build notes for spectre and companion builds are found, and of two Spectres or Companions the right one is named.
-- **Fix: an empty socket group in your save made VISR take the wrong skill for your main one**, in gem advice, the Check-up's better supports and the choice of build notes.
+## 1.14.0 (2026-12-30)
+- **Gem advice measures supports.** F2 on a support gem or an uncut one now has Path of Building calculate what each support does to the damage of your main skills, in about a second. On our bow test build it used to pick supports worth about 19% more damage; now it picks the best one, with 53% more, and it sees which ones would lower your damage.
+- **Fix: an update on a full disk could break VISR.** It could leave half-copied files, and VISR then didn't start any more. It now replaces nothing until everything is on the disk, and says so when an update can't be installed.
+- **Fix: poison and ignite counted for nothing on Viper Strike, traps, Flameblast and other skills** that Path of Building rates by one use instead of by the second. The Check-up told you to replace their poison supports, and F2, F3 and What next? missed what an item does for them.
+- **Fix: VISR didn't recognise Spectre and Companion gems.** Gem advice, the Check-up and the build notes now treat them like every other minion skill.
 - **Fix: F2 called a plain life flask an UPGRADE when your flask feeds your damage**, as with The Lethal Draw quiver. It now says how much damage the swap costs.
-- **Fix: an update on a full disk could break VISR.** It put half-copied files over its own, or installed half a program at the next start, and then didn't start any more. It now replaces nothing until everything is on the disk, and says so when an update can't be installed.
-- **Fix: after "I equipped this" on a wand or another item with a skill of its own**, gem advice could give a skill another skill's figures, and the Check-up found no better supports.
+- **Fix: an empty socket group in your save made VISR take the wrong skill for your main one**, in gem advice, the Check-up's better supports and the choice of build notes.
+- **Fix:** after **I equipped this** on a wand or another item with a skill of its own, gem advice could give a skill another skill's figures, and the Check-up found no better supports.
 - **Fix:** when Path of Building shows the skill inside a meta gem (Comet in Cast on Critical), gem advice measures supports for that skill, not for the meta gem.
-- **Radiant Grief build notes** now apply to every ascendancy that plays it, and know that Light Radius, Fireflower and Solerai's Radiance are part of the damage.
 - **Fix:** with a mistyped hotkey in config.json the start screen still told you to press it, and a single key such as `f22x`, or any typo on Linux, did nothing without a word. VISR now names the setting to correct.
+- **Radiant Grief build notes** now apply to every ascendancy that plays it, and know that Light Radius, Fireflower and Solerai's Radiance are part of the damage. Versions from 1.5.0 on get them as new game data too.
 
 ## 1.13.0 (2026-12-29)
 - **Fix: F2 on a sceptre took your shield or focus off**, so every sceptre looked much worse than it is, and What next? gave your sceptre the credit for your shield.
