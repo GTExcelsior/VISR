@@ -8,6 +8,9 @@ Releases have a version number; builds between releases are named by commit. The
 - **Fix: VISR didn't recognise Spectre and Companion gems**, because a save names them after the monster. Gem advice offered them only a few general supports and no way to level them, and the Check-up never found a better support. Both now treat them like every other minion skill: build notes for spectre and companion builds are found, and of two Spectres or Companions the right one is named.
 - **Fix: an empty socket group in your save made VISR take the wrong skill for your main one**, in gem advice, the Check-up's better supports and the choice of build notes.
 - **Fix: F2 called a plain life flask an UPGRADE when your flask feeds your damage**, as with The Lethal Draw quiver. It now says how much damage the swap costs.
+- **Fix: an update on a full disk could break VISR.** It put half-copied files over its own, or installed half a program at the next start, and then didn't start any more. It now replaces nothing until everything is on the disk, and says so when an update can't be installed.
+- **Fix: after "I equipped this" on a wand or another item with a skill of its own**, gem advice could give a skill another skill's figures, and the Check-up found no better supports.
+- **Fix:** when Path of Building shows the skill inside a meta gem (Comet in Cast on Critical), gem advice measures supports for that skill, not for the meta gem.
 - **Radiant Grief build notes** now apply to every ascendancy that plays it, and know that Light Radius, Fireflower and Solerai's Radiance are part of the damage.
 - **Fix:** with a mistyped hotkey in config.json the start screen still told you to press it, and a single key such as `f22x`, or any typo on Linux, did nothing without a word. VISR now names the setting to correct.
 

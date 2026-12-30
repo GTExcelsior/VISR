@@ -892,3 +892,60 @@ def test_gem_advice_measures_supports_like_the_checkup(engine):
     assert ours == pytest.approx([v / raw["supports_dps"] - 1 for v in theirs])
     cut = {"kind": "support", "name": "Pure Brutality", "level": None, "data": data["gems"]["Pure Brutality"]}
     assert gems.measure(engine, pob, data, cut)["Lightning Arrow"] == pytest.approx({"Pure Brutality": mine["Pure Brutality"]})
+
+
+def _skills_save(engine, path, *groups, extra=lambda xml: xml):
+    """The bow test build with these socket groups: (which active skill PoB shows, gem names...)."""
+    ids = {n: rest for n, *rest in (line.split("\t") for line in engine._call(lambda: engine.lua.execute(
+        "local r = {} for id, g in pairs(data.gems) do table.insert(r, g.name .. '\\t' .. id .. '\\t' .. g.grantedEffectId) end "
+        "return table.concat(r, '\\n')"), timeout=30).split("\n"))}
+    skills = "".join(f'<Skill enabled="true" mainActiveSkill="{shown}">' + "".join(
+        f'<Gem enabled="true" enableGlobal1="true" enableGlobal2="true" gemId="{ids[n][0]}" level="{1 if "SupportGem" in ids[n][0] else 18}" '
+        f'nameSpec="{n}" quality="0" skillId="{ids[n][1]}"/>' for n in names) + "</Skill>" for shown, *names in groups)
+    xml = (HERE / "e2e" / "pob_checkup_build.xml").read_text(encoding="utf-8")
+    xml = re.sub(r"(<SkillSet [^>]*>).*?</SkillSet>", lambda m: m[1] + skills + "</SkillSet>", xml, count=1, flags=re.S)
+    path.write_text(extra(xml), encoding="utf-8")
+    return core.load_pob_build(path)
+
+
+UNCUT = {"kind": "uncut_support", "name": "Uncut Support Gem", "level": 3, "data": None}
+
+
+def test_a_new_wand_doesnt_mix_up_the_skills(engine, tmp_path):
+    """"I equipped this" on a wand: PoB takes the old one's skill off its list and adds the new one's at the end. Gem advice
+    then gave each skill the next one's figures, and the Check-up found no better supports."""
+    import visr_checkup as checkup
+    import visr_gems as gems
+    wand = "Rarity: Rare\nOld Song\nWithered Wand\nItem Level: 60\nImplicits: 1\nGrants Skill: Level 15 Chaos Bolt\n50% increased Spell Damage"
+
+    def worn(xml):
+        xml = re.sub(r'<Slot itemId="\d+" itemPbURL="" name="Weapon ([12])"/>', r'<Slot itemId="0" itemPbURL="" name="Weapon \1"/>', xml)
+        xml = xml.replace('<Slot itemId="0" itemPbURL="" name="Weapon 1"/>', '<Slot itemId="99" itemPbURL="" name="Weapon 1"/>', 1)
+        return re.sub(r"(<Items [^>]*>)", lambda m: f'{m[1]}<Item id="99">\n{wand}\n</Item>', xml, count=1)
+    save = tmp_path / "wand.xml"
+    engine.ensure_loaded(_skills_save(engine, save, (1, "Comet", "Cold Mastery"), (1, "Spark", "Lightning Mastery"), extra=worn), timeout=30)
+    # the wand's skill first, as in a build whose gear was put in before its gems
+    save.write_text(engine._call(lambda: engine.lua.execute(
+        "local list = build.skillsTab.socketGroupList table.insert(list, 1, table.remove(list)) build.mainSocketGroup = 2 return build:SaveDB('x')"),
+        timeout=30), encoding="utf-8")
+    pob, data = dict(core.load_pob_build(save), mtime=1), gems.load_pob_data()
+    assert [g["gems"][0]["name"] for g in pob["skills"]] == ["Chaos Bolt", "Comet", "Spark"]
+    before, fixes = gems.measure(engine, pob, data, UNCUT), checkup.support_swaps(engine, pob, data, engine.checkup(pob, group=2, timeout=30))
+    new = "Item Class: Wands\n" + wand.replace("Old Song", "New Song").replace("Withered", "Bone").replace("Chaos Bolt", "Bone Blast").replace("Implicits: 1\n", "")
+    pob["swaps"] = [{"slot_id": "Weapon 1", "slot": "Weapon 1", "item": new, "name": "New Song", "replaced": "Old Song"}]
+    after = gems.measure(engine, pob, data, UNCUT)
+    assert set(before) == {"Chaos Bolt", "Comet", "Spark"} and set(after) == {"Comet", "Spark"}
+    for skill in after:
+        assert after[skill] == pytest.approx(before[skill], abs=0.02), skill
+    raw = engine.checkup(pob, pob["swaps"], group=2, timeout=30)   # the skill picked before the swap
+    assert raw["skill"] == "Comet" and "Bone Blast" in {s["name"] for s in raw["skills"]}
+    assert fixes and [f.do for f in checkup.support_swaps(engine, pob, data, raw)] == [f.do for f in fixes]
+
+
+def test_the_skill_the_player_shows_in_a_meta_gem_is_the_one_measured(engine, tmp_path):
+    """With Comet picked in PoB's own box for a Cast on Critical group, gem advice measured only supports for the meta gem."""
+    import visr_gems as gems
+    data = gems.load_pob_data()
+    mine = [gems.measure(engine, _skills_save(engine, tmp_path / f"{shown}.xml", (1, "Wind Dancer"), (shown, "Cast on Critical", "Comet")), data, UNCUT)
+            for shown in (1, 2)]
+    assert mine[0] == mine[1] and mine[0]["Comet"]["Elemental Penetration"] > 0.2 and list(mine[0]) == ["Comet"]
