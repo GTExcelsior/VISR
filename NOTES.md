@@ -14,9 +14,11 @@ Owner's decision (2026-12-28): no "Find similar" button or trade site link for r
 Don't build or propose it again. Rares stay without a price.
 
 ## State
+- PAUSED since 2026-12-30 at the owner's word: the improvement loop, bug hunt and patch check are switched off. When they resume, first check
+  what GGG patched and what Path of Building 2 changed since then.
 - Last round: 2026-12-29 late night UTC (pull request 185)
 - Path of Building 2 last tested: 74d3d22 (2026-12-29, Spectre Spirit costs only: none of VISR's data changed), all fine; pob2-patch still applies (`git ls-remote` tells if there's more)
-- Latest release: 1.13.0 (2026-12-29, holds everything up to 181). Waiting: 182 to 185. 183 (Viper Strike, traps) and 185 (measured supports, Spectres, Companions) are serious, so a release is worth it.
+- Latest release: 1.14.0 (2026-12-30, holds everything up to 187). Waiting: nothing.
 - Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
 
 ## Areas to look at
