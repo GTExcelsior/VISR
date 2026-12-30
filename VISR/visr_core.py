@@ -450,10 +450,23 @@ def pending_source_update(app_dir: Path, now: float | None = None, min_age_s: fl
     return new if _bundle_names(new) else None
 
 
+def copy_whole(src: Path, dest: Path) -> None:
+    """Copy a program file or nothing: on a full disk the first half of it would be taken for the whole."""
+    tmp = dest.with_name(dest.name + ".visr-tmp")
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dest)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+
+
 def apply_source_update(app_dir: Path, zip_path: Path) -> bool:
     """Back up the current app files to VISR-previous/, unpack the bundle over them and delete
     the zip. Python reads .py files only when importing, so this works while VISR runs; the
-    restart afterwards loads the new code. On any error the backup is put back."""
+    restart afterwards loads the new code. Nothing is replaced before all of it is on the disk, and
+    on any error the replaced files are put back."""
     import zipfile
     names = _bundle_names(zip_path)
     if not names:
@@ -461,6 +474,8 @@ def apply_source_update(app_dir: Path, zip_path: Path) -> bool:
     backup = app_dir / SOURCE_BACKUP_DIR
     shutil.rmtree(backup, ignore_errors=True)
     current = bundle_files(app_dir)
+    unpacked: list[tuple[Path, Path]] = []
+    replaced: list[str] = []
     try:
         for n in current:
             (backup / n).parent.mkdir(parents=True, exist_ok=True)
@@ -470,16 +485,22 @@ def apply_source_update(app_dir: Path, zip_path: Path) -> bool:
                 dest = app_dir / n
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_name(dest.name + ".visr-tmp")
+                unpacked.append((tmp, dest))
                 tmp.write_bytes(z.read(n))
                 if dest.exists():
                     shutil.copymode(dest, tmp)  # keeps start.sh executable
-                os.replace(tmp, dest)
+        for n, (tmp, dest) in zip(names, unpacked):
+            os.replace(tmp, dest)
+            replaced.append(n)
     except OSError:
-        for n in current:
-            try:
-                shutil.copy2(backup / n, app_dir / n)
-            except OSError:
-                pass
+        for tmp, _dest in unpacked:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
+        for n in set(replaced) & set(current):
+            with contextlib.suppress(OSError):
+                copy_whole(backup / n, app_dir / n)
+        if not replaced:  # perhaps only half a backup, and nothing to go back to
+            shutil.rmtree(backup, ignore_errors=True)
         return False
     try:
         zip_path.unlink()
@@ -515,7 +536,11 @@ def swap_script(exe: str, new: str, pids: list[int]) -> str:
         "Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' -or $_.Name -eq '_MEIPASS2' } | "
         "ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) -ErrorAction SilentlyContinue }",
         "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
-        "Copy-Item -LiteralPath $exe -Destination $bak -Force -ErrorAction SilentlyContinue",
+        # The whole backup or none: "Go back" would install half of one.
+        "$tmp = $bak + '.visr-tmp'",
+        "try { Copy-Item -LiteralPath $exe -Destination $tmp -Force -ErrorAction Stop; "
+        "Move-Item -LiteralPath $tmp -Destination $bak -Force -ErrorAction Stop } "
+        "catch { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }",
         "$ok = $false",
         "for ($i = 0; $i -lt 60; $i++) {",
         "  try { Move-Item -LiteralPath $new -Destination $exe -Force -ErrorAction Stop; $ok = $true; break }",

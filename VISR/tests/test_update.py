@@ -338,3 +338,22 @@ def test_go_back_packaged(tmp_path, name):
     old.write_bytes(b"old")
     assert up.previous_version(tmp_path, exe) == "the previous version"
     assert up.stage_previous(tmp_path, exe) == new and new.read_bytes() == b"old" and old.exists()
+
+
+def test_going_back_on_a_full_disk_leaves_no_half_program(tmp_path, monkeypatch):
+    """The half was taken for an update, and installed at the next start."""
+    exe = tmp_path / "VISR"
+    new, old = core.update_names(exe)
+    old.write_bytes(b"old" * 1_000_000)
+
+    def full(src, dest):
+        Path(dest).write_bytes(Path(src).read_bytes()[:2_000_000])
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr("shutil.copy2", full)
+    assert up.stage_previous(tmp_path, exe) is None and list(tmp_path.iterdir()) == [old]
+    if sys.platform != "win32":
+        import visr_linux
+        exe.write_bytes(b"now")
+        new.write_bytes(b"new")
+        assert not visr_linux.launch_swap(exe, new)
+        assert exe.read_bytes() == b"now" and old.stat().st_size == 3_000_000   # what there is to go back to is whole

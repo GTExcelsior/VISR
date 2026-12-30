@@ -137,7 +137,7 @@ VISR only installs releases that GitHub has locked against changes, and checks e
 - **From source:** put the new `VISR-src.zip` next to `VISR.pyw`, renamed to **`VISR-new.zip`**. Then either restart VISR (it installs the update as it starts), or click **Restart to install the update** on the start screen (it's in the tray menu too) while it's running. Either way, VISR:
   - checks the zip holds only VISR's code and data files (never programs, libraries or your own files),
   - backs up the current files to `VISR-previous/`,
-  - unpacks the new ones,
+  - unpacks the new ones and replaces its files once all of them are on the disk (if that fails, a full disk for example, nothing changes),
   - installs any new Python packages,
   - and restarts.
 

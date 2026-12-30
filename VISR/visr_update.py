@@ -16,6 +16,7 @@ It can't protect against someone who controls the GitHub account that publishes 
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -301,7 +302,7 @@ def stage_previous(app_dir: Path | None = None, exe: Path | None = None) -> Path
     try:
         if core.is_frozen() or exe:
             new, old = core.update_names(exe or Path(sys.executable))
-            shutil.copy2(old, new)
+            core.copy_whole(old, new)
             return new
         part = app_dir / PART_NAME
         core.make_bundle(app_dir / core.SOURCE_BACKUP_DIR, part)
@@ -312,4 +313,6 @@ def stage_previous(app_dir: Path | None = None, exe: Path | None = None) -> Path
         os.replace(part, dest)
         return dest
     except OSError:
+        with contextlib.suppress(OSError):
+            (app_dir / PART_NAME).unlink()
         return None

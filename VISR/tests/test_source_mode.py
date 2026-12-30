@@ -1,9 +1,14 @@
 """Running from source (Windows VISR.pyw, Linux start.sh): source-bundle updates, first-run
 package install, autostart command and the tray menu description. Same code on both OSes."""
+import errno
 import os
+import shutil
 import sys
+import time
 import zipfile
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import visr_bootstrap as boot  # noqa: E402
@@ -133,6 +138,73 @@ def test_source_update_refuses_unsafe_or_incomplete_bundles(tmp_path):
     (app / core.SOURCE_UPDATE_NAME).write_bytes(b"not a zip")
     os.utime(app / core.SOURCE_UPDATE_NAME, (1, 1))
     assert core.pending_source_update(app) is None
+
+
+def _files(folder):
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+class FullDisk:
+    """Copies and written files work `room` times; the next one leaves half a file, as on a full disk."""
+    def __init__(self, monkeypatch, room):
+        self.room, write = room, Path.write_bytes
+
+        def limited(dest, data):
+            self.room -= 1
+            if self.room < 0:
+                write(dest, data[:len(data) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+            write(dest, data)
+        monkeypatch.setattr(shutil, "copy2", lambda src, dest: limited(Path(dest), Path(src).read_bytes()))
+        monkeypatch.setattr(Path, "write_bytes", limited)
+
+
+@pytest.mark.parametrize("room", range(10))
+def test_a_full_disk_leaves_visr_whole(tmp_path, monkeypatch, room):
+    """Its own files were "put back" from half a backup, and VISR didn't start any more."""
+    app = _app(tmp_path)
+    z = _bundle(app / core.SOURCE_UPDATE_NAME, {n: "new" * 9 for n in ("visr.py", "VISR.pyw", "rules.md", "start.sh", "visr_more.py")})
+    before = _files(app)
+    FullDisk(monkeypatch, room)
+    assert core.apply_source_update(app, z) is False
+    assert _files(app) == before                               # no half files, and nothing offered to go back to
+    monkeypatch.undo()
+    assert core.apply_source_update(app, z) and (app / "visr.py").read_text() == "new" * 9
+
+
+def test_a_file_that_cant_be_replaced_brings_the_old_version_back(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+    z = _bundle(app / core.SOURCE_UPDATE_NAME, {"visr.py": "new", "VISR.pyw": "new", "rules.md": "new"})
+    before, replace = _files(app), os.replace
+
+    def locked(src, dest):
+        if Path(dest).name == "rules.md":
+            raise PermissionError(13, "in use")
+        replace(src, dest)
+    monkeypatch.setattr(os, "replace", locked)
+    assert core.apply_source_update(app, z) is False
+    kept = _files(app / core.SOURCE_BACKUP_DIR)                # in case a file couldn't be put back either
+    shutil.rmtree(app / core.SOURCE_BACKUP_DIR)
+    assert _files(app) == before and kept["visr.py"] == b"old visr"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="PowerShell")
+def test_the_windows_swap_keeps_the_old_program_whole(tmp_path):
+    import subprocess
+    exe = tmp_path / "VISR.cmd"
+    new, old = core.update_names(exe)
+    exe.write_text("@echo old\n")
+    old.write_text("@echo older\n")
+    new.write_text('@echo %1> "%~dp0started.txt"\n')
+    text, was = new.read_text(), exe.read_text()
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", core.swap_script(str(exe), str(new), [0])],
+                   timeout=90, stdin=subprocess.DEVNULL)
+    end = time.time() + 20
+    while time.time() < end and not (tmp_path / "started.txt").exists():
+        time.sleep(0.1)
+    assert (tmp_path / "started.txt").exists()
+    assert exe.read_text() == text and old.read_text() == was
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["VISR-previous.cmd", "VISR.cmd", "started.txt"]
 
 
 def test_launch_command_from_source():
