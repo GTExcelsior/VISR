@@ -18,8 +18,9 @@ Don't build or propose it again. Rares stay without a price.
   what GGG patched and what Path of Building 2 changed since then.
 - Last round: 2026-12-29 late night UTC (pull request 185)
 - Path of Building 2 last tested: 74d3d22 (2026-12-29, Spectre Spirit costs only: none of VISR's data changed), all fine; pob2-patch still applies (`git ls-remote` tells if there's more)
-- Latest release: 1.14.0 (2026-12-30, holds everything up to 187). Waiting: nothing.
-- Dependabot's pull request 120 (six 1.17.0) is open: not the loop's own, so left for the owner.
+- Latest release: 1.14.0 (2026-12-30, holds everything up to 187). Waiting: 188 (patched PoB2 and a Linux library only, no release needed for it).
+- During the pause (2027-01-01): pull request 188 merged, with Dependabot's 120 (six 1.17.0) in it. It fits pob2-patch to PoB2 dev 27afeca
+  (a56a38b changed the line next to its hook); all build jobs passed. VISR's own answers weren't checked against the PoB2 changes since 74d3d22.
 
 ## Areas to look at
 Take the one that was looked at longest ago, unless a bug or an open item is more urgent.
