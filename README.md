@@ -1,0 +1,1 @@
+VISR builds from ffeb978276545e8e2cb80da9092df840a20e23bb. VISR-src.zip = run from source on Windows or Linux (recommended; drop it next to visr.py as VISR-new.zip to update), VISR.exe = Windows exe, VISR = Linux binary (x86-64, glibc 2.38+), game-data* = the game data an older VISR can download. This branch is overwritten on every build.

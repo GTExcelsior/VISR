@@ -1,0 +1,71 @@
+{
+ "format": 1,
+ "built": 1798574963,
+ "digest": "5021c33ee8db8609795b926c9456718fdfd2251f802e75f464a6a27cb76cb402",
+ "file": "game-data-3f353201203e.json.gz",
+ "size": 314041,
+ "sha256": "3f353201203e3f280b1a3dbad508d538bdc90f4613c6107ae582908eb71276ea",
+ "changes": [
+  {
+   "built": 1798574963,
+   "lines": [
+    "Build notes updated: Radiant Grief."
+   ]
+  },
+  {
+   "built": 1798488198,
+   "lines": [
+    "Build notes updated: Cyclone Master at Arms, Worldcutter Duelist."
+   ]
+  },
+  {
+   "built": 1798477511,
+   "lines": [
+    "Build notes updated: Herald of Ice Ritualist (Fellflight)."
+   ]
+  },
+  {
+   "built": 1798402332,
+   "lines": [
+    "New or changed in the item and gem data: 99 gems."
+   ]
+  },
+  {
+   "built": 1798369066,
+   "lines": [
+    "Build notes updated: Gas Arrow Infiltrator."
+   ]
+  },
+  {
+   "built": 1798314891,
+   "lines": [
+    "Build notes updated: Quarterstaff Martial Artist."
+   ]
+  },
+  {
+   "built": 1798169026,
+   "lines": [
+    "VISR's game notes were updated.",
+    "New or changed in the item and gem data: 90 runes."
+   ]
+  },
+  {
+   "built": 1798133390,
+   "lines": [
+    "New or changed in the item and gem data: 58 bases, 49 desecrated mods, 26 gems."
+   ]
+  },
+  {
+   "built": 1798081184,
+   "lines": [
+    "The passive tree data was updated."
+   ]
+  },
+  {
+   "built": 1798064604,
+   "lines": [
+    "Build notes updated: Dagger Acolyte of Chayula."
+   ]
+  }
+ ]
+}
