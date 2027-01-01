@@ -25,7 +25,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 
 diff --git a/spec/System/TestImportRefreshAll_spec.lua b/spec/System/TestImportRefreshAll_spec.lua
 new file mode 100644
-index 0000000..83c8ec6
+index 0000000..52a0abc
 --- /dev/null
 +++ b/spec/System/TestImportRefreshAll_spec.lua
 @@ -0,0 +1,400 @@
@@ -430,12 +430,12 @@ index 0000000..83c8ec6
 +	end)
 +end)
 diff --git a/src/Classes/ImportTab.lua b/src/Classes/ImportTab.lua
-index 631cc47..c3c63c4 100644
+index 3c1c58a..bb19409 100644
 --- a/src/Classes/ImportTab.lua
 +++ b/src/Classes/ImportTab.lua
 @@ -128,6 +128,8 @@ function ImportTabClass:ImportTab(build)
  	self.controls.charImportItemsClearSkills = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 85, 0, 18 }, "Delete skills:", nil, "Delete all existing skills when importing.", true)
- 	self.controls.charImportItemsClearItems = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 220, 0, 18 }, "Delete equipment:", nil, "Delete all equipped items when importing.", true)
+ 	self.controls.charImportItemsClearItems = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 220, 0, 18 }, "Delete equipment:", nil, "Delete all equipped items when importing.\nItems that other item sets use are kept.", true)
  	self.controls.charImportItemsIgnoreWeaponSwap = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 380, 0, 18 }, "Ignore weapon swap:", nil, "Ignore items and skills in weapon swap.", false)
 +	-- Fork: one-click import of tree, jewels, items and skills (see Modules/ImportRefreshAll.lua)
 +	LoadModule("Modules/ImportRefreshAll", self)
